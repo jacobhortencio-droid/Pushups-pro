@@ -166,6 +166,72 @@ class WorkoutRecord {
   }
 }
 
+class TrainingPlan {
+  final String id;
+  final String phase;
+  final String level;
+  final String title;
+  final String description;
+  final String focus;
+  final int weeks;
+  final List<int> weeklyTargets;
+  final int hydrationMl;
+  final String nutritionTip;
+  final PushUpRoutine starterRoutine;
+
+  const TrainingPlan({
+    required this.id,
+    required this.phase,
+    required this.level,
+    required this.title,
+    required this.description,
+    required this.focus,
+    required this.weeks,
+    required this.weeklyTargets,
+    required this.hydrationMl,
+    required this.nutritionTip,
+    required this.starterRoutine,
+  });
+
+  int get totalTarget => weeklyTargets.fold(0, (sum, value) => sum + value);
+}
+
+class PushUpChallenge {
+  final String id;
+  final String title;
+  final String subtitle;
+  final String target;
+  final int days;
+  final String hydrationTip;
+  final String nutritionTip;
+
+  const PushUpChallenge({
+    required this.id,
+    required this.title,
+    required this.subtitle,
+    required this.target,
+    required this.days,
+    required this.hydrationTip,
+    required this.nutritionTip,
+  });
+}
+
+const List<TrainingPlan> kTrainingPlans = [
+  TrainingPlan(id: 'foundation', phase: 'Fase 1', level: 'Iniciante', title: 'Fundação Técnica', description: 'Constrói consistência com repetições limpas e pausas generosas.', focus: 'Técnica e hábito', weeks: 4, weeklyTargets: [30, 40, 50, 60], hydrationMl: 2000, nutritionTip: 'Inclui proteína em 2–3 refeições e um hidrato simples antes do treino.', starterRoutine: PushUpRoutine(id: 'plan_foundation', name: 'Fundação Técnica', sets: [5, 5, 5], restSeconds: 90, description: '3×5 com amplitude confortável')),
+  TrainingPlan(id: 'volume', phase: 'Fase 2', level: 'Base', title: 'Volume Progressivo', description: 'Aumenta o volume semanal sem sacrificar o controlo do movimento.', focus: 'Volume e resistência', weeks: 6, weeklyTargets: [60, 75, 90, 105, 120, 135], hydrationMl: 2200, nutritionTip: 'Após treinar, combina proteína, hidratos e vegetais dentro das próximas refeições.', starterRoutine: PushUpRoutine(id: 'plan_volume', name: 'Volume Progressivo', sets: [8, 8, 8, 8], restSeconds: 75, description: '4×8 com ritmo constante')),
+  TrainingPlan(id: 'strength', phase: 'Fase 3', level: 'Intermédio', title: 'Força e Densidade', description: 'Menos pausa, mais qualidade: aprende a produzir força sob fadiga moderada.', focus: 'Força relativa', weeks: 6, weeklyTargets: [90, 105, 120, 135, 150, 165], hydrationMl: 2400, nutritionTip: 'Prioriza refeições completas; não uses jejum para compensar excesso de treino.', starterRoutine: PushUpRoutine(id: 'plan_strength', name: 'Força e Densidade', sets: [12, 10, 8, 8], restSeconds: 90, description: 'Séries descendentes com técnica')),
+  TrainingPlan(id: 'advanced', phase: 'Fase 4', level: 'Avançado', title: 'Atleta de Peso Corporal', description: 'Mistura variantes, tempo sob tensão e dias de recuperação inteligente.', focus: 'Potência e variantes', weeks: 8, weeklyTargets: [140, 160, 180, 200, 220, 240, 260, 280], hydrationMl: 2600, nutritionTip: 'Distribui proteína ao longo do dia e acrescenta sal/eletrólitos apenas quando fizer sentido.', starterRoutine: PushUpRoutine(id: 'plan_advanced', name: 'Atleta de Peso Corporal', sets: [15, 15, 12, 12, 10], restSeconds: 75, description: 'Volume alto com variantes controladas')),
+  TrainingPlan(id: 'pro', phase: 'Fase 5', level: 'Pro', title: 'Performance Pro', description: 'Ciclo de performance para quem já domina volume e procura desafios técnicos.', focus: 'Performance e domínio', weeks: 8, weeklyTargets: [220, 250, 280, 310, 340, 370, 400, 430], hydrationMl: 2800, nutritionTip: 'Planeia energia e recuperação; sono e alimentação são parte do treino, não extras.', starterRoutine: PushUpRoutine(id: 'plan_pro', name: 'Performance Pro', sets: [20, 18, 16, 14, 12], restSeconds: 90, description: 'Pirâmide avançada com margem técnica')),
+];
+
+const List<PushUpChallenge> kPushUpChallenges = [
+  PushUpChallenge(id: 'seven_day_streak', title: 'Sequência de 7 dias', subtitle: 'Aparece todos os dias, mesmo que seja para uma sessão leve.', target: '7 sessões consistentes', days: 7, hydrationTip: 'Começa o dia com água e mantém pequenos copos ao longo do dia.', nutritionTip: 'Não treines em défice agressivo; uma rotina sustentável vence a pressa.'),
+  PushUpChallenge(id: 'hundred_week', title: '100 com qualidade', subtitle: 'Acumula 100 repetições na semana, em séries confortáveis.', target: '100 repetições/semana', days: 7, hydrationTip: 'Usa a meta diária da aba Guia como referência, ajustada ao teu contexto.', nutritionTip: 'Inclui proteína e hidratos nas refeições próximas do treino.'),
+  PushUpChallenge(id: 'tempo_control', title: 'Tempo sob tensão', subtitle: 'Desce em 3 segundos e sobe com controlo durante cinco sessões.', target: '5 sessões técnicas', days: 10, hydrationTip: 'Sessões lentas também geram calor: hidrata-te antes e depois.', nutritionTip: 'Uma refeição simples pré-treino ajuda a manter a qualidade.'),
+  PushUpChallenge(id: 'variant_explorer', title: 'Explorador de variantes', subtitle: 'Experimenta quatro variações mantendo amplitude e postura.', target: '4 variantes dominadas', days: 14, hydrationTip: 'Mantém água disponível durante o treino, sem forçar excesso.', nutritionTip: 'Começa pelas variantes mais fáceis e progride apenas quando a técnica for estável.'),
+  PushUpChallenge(id: 'pyramid_peak', title: 'Pico da pirâmide', subtitle: 'Sobe e desce numa pirâmide sem falhar a forma.', target: '10–15–20–15–10', days: 14, hydrationTip: 'Em dias de maior volume, aumenta líquidos conforme suor e clima.', nutritionTip: 'Recupera com uma refeição completa e prioriza uma boa noite de sono.'),
+];
+
 const List<NatalDayPlan> kNatalPlan = [
   NatalDayPlan(day: '2026-12-03', label: '03/12 (Qui)', total: 50, sets: [10, 10, 10, 10, 10], note: 'Início do desafio'),
   NatalDayPlan(day: '2026-12-04', label: '04/12 (Sex)', total: 55, sets: [15, 10, 10, 10, 10], note: 'Subida gradual'),

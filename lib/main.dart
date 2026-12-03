@@ -138,6 +138,8 @@ class _HomeShellState extends State<HomeShell> {
       ),
       RoutinesScreen(
         routines: _routines,
+        plans: kTrainingPlans,
+        challenges: kPushUpChallenges,
         onStartRoutine: (r) => setState(() {
           _activeRoutine = r;
           _tabIndex = 0;

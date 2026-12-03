@@ -1,5 +1,13 @@
 # Flexões Pro — registo de evolução
 
+## 1.4.0 — Fase 2B: Progressão e desafios
+
+- Criada uma progressão em cinco fases: Fundação Técnica, Volume Progressivo, Força e Densidade, Atleta de Peso Corporal e Performance Pro.
+- Cada plano inclui duração, metas semanais, foco, hidratação diária e orientação de nutrição.
+- Adicionados cinco desafios independentes: sequência de 7 dias, 100 com qualidade, tempo sob tensão, explorador de variantes e pico da pirâmide.
+- A tela Rotinas foi transformada numa central de evolução com cartões premium, metas e início imediato do treino-base de cada plano.
+- Versão atualizada para `1.4.0+5`; APK ARM64 será gerado como Fase 2B.
+
 ## 1.3.0 — Fase 2A: Guia e hábitos
 
 - Criada a aba Guia com ilustração vetorial de execução perfeita e cues de posição, descida e subida.
