@@ -1,0 +1,42 @@
+# Flexões Pro — registo de evolução
+
+## 1.3.0 — Fase 2A: Guia e hábitos
+
+- Criada a aba Guia com ilustração vetorial de execução perfeita e cues de posição, descida e subida.
+- Adicionada biblioteca inicial de variações: clássica, diamante, aberta, inclinada, declinada e pike.
+- Adicionado contador de hidratação diário com meta orientativa de 2,2 L e incrementos de 250/500 ml.
+- Adicionadas sugestões gerais de nutrição pré/pós-treino e uma opção conservadora de jejum noturno.
+- Incluídas salvaguardas explícitas para gravidez, diabetes, menores e histórico de distúrbios alimentares.
+- APK desta fase será gerado como `1.3.0+4` para `arm64-v8a`.
+
+## 1.2.0 — Fase 1: motor de treino
+
+- Extraído o anti-duplo-toque para `TouchCounterController`, com cooldown configurável e reset explícito.
+- Ligado o ecrã de treino ao controlador testável, evitando lógica de tempo duplicada na UI.
+- Adicionados testes unitários para bloqueio no limite do cooldown e reset do contador.
+- APK desta fase será gerado para `arm64-v8a` com build incremental `3`.
+
+## 1.1.0 — Fundação premium
+
+- Criado um tema Material 3 centralizado em `lib/core/theme/app_theme.dart`, com paleta OLED azul-noite, acento mint e estados de foco/seleção consistentes.
+- Criado `LiquidGlassCard`, componente reutilizável com blur, borda especular e sombra tonal para iniciar a linguagem Liquid Glass sem introduzir dependências externas.
+- Atualizado o shell da aplicação para usar o novo tema e a barra de navegação Material 3.
+- Corrigido o cronómetro de treino e de pausa para calcular o tempo através de `DateTime`, evitando perder precisão quando a aplicação é minimizada ou sofre atrasos de frame.
+- Tornado o botão `-1` seguro: nunca reduz o total abaixo de zero e não altera contagens durante uma pausa ativa.
+- Tornada a persistência local tolerante a JSON inválido/corrompido, recuperando para valores predefinidos em vez de bloquear o arranque.
+- Adicionados testes unitários iniciais para volume das rotinas e round-trip das preferências.
+- O feedback da Fase 0 usa beep/vibração offline; a síntese de voz foi isolada para a fase de áudio porque o plugin atual introduz `jni`/NDK x86-64 e impede builds ARM64 neste ambiente.
+- O WakeLock fica reservado para a fase de integrações nativas; a preferência já está presente e persistida, mas a Fase 0 não depende de plugins Android que exigem API 36.
+
+## Validação
+
+O SDK Flutter não está instalado no ambiente de edição atual. Por isso, a validação executada foi estrutural/estática. Num ambiente com Flutter, executar:
+
+```bash
+flutter pub get
+dart format lib test
+flutter analyze
+flutter test
+```
+
+As funcionalidades ainda previstas no roadmap — proximidade, pose detection, Drift, Health Connect, widgets nativos, IA offline e sincronização social — permanecem separadas para uma fase posterior, evitando simular integrações que ainda não foram configuradas no projeto.

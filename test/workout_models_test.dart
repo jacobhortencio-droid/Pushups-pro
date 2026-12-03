@@ -1,0 +1,46 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/core/workout/touch_counter_controller.dart';
+
+void main() {
+  group('PushUpRoutine', () {
+    test('calcula o volume total das séries', () {
+      const routine = PushUpRoutine(
+        id: 'test',
+        name: 'Teste',
+        sets: [10, 12, 8],
+        restSeconds: 60,
+        description: 'Rotina de teste',
+      );
+      expect(routine.totalReps, 30);
+    });
+  });
+
+  group('AppSettings', () {
+    test('mantém configurações ao serializar e restaurar', () {
+      final settings = AppSettings(cooldownMs: 900, restSeconds: 75, vibrate: false);
+      final restored = AppSettings.fromJson(settings.toJson());
+      expect(restored.cooldownMs, 900);
+      expect(restored.restSeconds, 75);
+      expect(restored.vibrate, isFalse);
+    });
+  });
+
+  group('TouchCounterController', () {
+    test('bloqueia toques dentro do cooldown configurado', () {
+      final counter = TouchCounterController(cooldownMs: 600);
+      final start = DateTime(2026, 12, 3, 8, 0, 0);
+      expect(counter.tryRegister(at: start), isTrue);
+      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 599))), isFalse);
+      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 600))), isTrue);
+    });
+
+    test('reset permite uma nova contagem imediata', () {
+      final counter = TouchCounterController(cooldownMs: 1000);
+      final start = DateTime(2026, 12, 3, 8, 0, 0);
+      counter.tryRegister(at: start);
+      counter.reset();
+      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 10))), isTrue);
+    });
+  });
+}
