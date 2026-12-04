@@ -43,4 +43,29 @@ void main() {
       expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 10))), isTrue);
     });
   });
+
+  group('GamificationState', () {
+    test('atribui XP e sobe de nível ao concluir fases', () {
+      final state = GamificationState();
+      state.completePlan('foundation');
+      expect(state.xp, 250);
+      expect(state.level, 2);
+      expect(state.completedCount, 1);
+    });
+
+    test('não duplica XP ao concluir a mesma conquista', () {
+      final state = GamificationState();
+      state.completeChallenge('seven_day_streak');
+      state.completeChallenge('seven_day_streak');
+      expect(state.xp, 100);
+    });
+
+    test('mantém sequência em dias consecutivos', () {
+      final state = GamificationState();
+      state.registerWorkout(DateTime(2026, 12, 3));
+      state.registerWorkout(DateTime(2026, 12, 4));
+      expect(state.streak, 2);
+      expect(state.xp, 20);
+    });
+  });
 }

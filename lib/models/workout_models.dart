@@ -216,6 +216,51 @@ class PushUpChallenge {
   });
 }
 
+class GamificationState {
+  int xp;
+  int streak;
+  String? lastActivityDate;
+  final Set<String> completedPlanIds;
+  final Set<String> completedChallengeIds;
+
+  GamificationState({this.xp = 0, this.streak = 0, this.lastActivityDate, Set<String>? completedPlanIds, Set<String>? completedChallengeIds})
+      : completedPlanIds = completedPlanIds ?? <String>{},
+        completedChallengeIds = completedChallengeIds ?? <String>{};
+
+  int get level => (xp ~/ 250) + 1;
+  int get currentLevelXp => xp % 250;
+  double get levelProgress => currentLevelXp / 250;
+  int get completedCount => completedPlanIds.length + completedChallengeIds.length;
+
+  void completePlan(String id) {
+    if (completedPlanIds.add(id)) xp += 250;
+  }
+
+  void completeChallenge(String id) {
+    if (completedChallengeIds.add(id)) xp += 100;
+  }
+
+  void registerWorkout(DateTime date) {
+    final day = date.toIso8601String().substring(0, 10);
+    if (lastActivityDate == day) return;
+    final previous = lastActivityDate == null ? null : DateTime.tryParse(lastActivityDate!);
+    final yesterday = DateTime(date.year, date.month, date.day - 1);
+    streak = previous != null && DateTime(previous.year, previous.month, previous.day) == yesterday ? streak + 1 : 1;
+    lastActivityDate = day;
+    xp += 10;
+  }
+
+  Map<String, dynamic> toJson() => {'xp': xp, 'streak': streak, 'lastActivityDate': lastActivityDate, 'completedPlanIds': completedPlanIds.toList(), 'completedChallengeIds': completedChallengeIds.toList()};
+
+  factory GamificationState.fromJson(Map<String, dynamic> json) => GamificationState(
+        xp: (json['xp'] as num?)?.toInt() ?? 0,
+        streak: (json['streak'] as num?)?.toInt() ?? 0,
+        lastActivityDate: json['lastActivityDate'] as String?,
+        completedPlanIds: ((json['completedPlanIds'] as List<dynamic>?) ?? []).whereType<String>().toSet(),
+        completedChallengeIds: ((json['completedChallengeIds'] as List<dynamic>?) ?? []).whereType<String>().toSet(),
+      );
+}
+
 const List<TrainingPlan> kTrainingPlans = [
   TrainingPlan(id: 'foundation', phase: 'Fase 1', level: 'Iniciante', title: 'Fundação Técnica', description: 'Constrói consistência com repetições limpas e pausas generosas.', focus: 'Técnica e hábito', weeks: 4, weeklyTargets: [30, 40, 50, 60], hydrationMl: 2000, nutritionTip: 'Inclui proteína em 2–3 refeições e um hidrato simples antes do treino.', starterRoutine: PushUpRoutine(id: 'plan_foundation', name: 'Fundação Técnica', sets: [5, 5, 5], restSeconds: 90, description: '3×5 com amplitude confortável')),
   TrainingPlan(id: 'volume', phase: 'Fase 2', level: 'Base', title: 'Volume Progressivo', description: 'Aumenta o volume semanal sem sacrificar o controlo do movimento.', focus: 'Volume e resistência', weeks: 6, weeklyTargets: [60, 75, 90, 105, 120, 135], hydrationMl: 2200, nutritionTip: 'Após treinar, combina proteína, hidratos e vegetais dentro das próximas refeições.', starterRoutine: PushUpRoutine(id: 'plan_volume', name: 'Volume Progressivo', sets: [8, 8, 8, 8], restSeconds: 75, description: '4×8 com ritmo constante')),

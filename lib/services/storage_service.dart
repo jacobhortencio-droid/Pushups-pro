@@ -7,6 +7,7 @@ class StorageService {
   static const _routinesKey = 'flexoes_pro_routines_v1';
   static const _historyKey = 'flexoes_pro_history_v1';
   static const _natalDoneKey = 'flexoes_pro_natal_v1';
+  static const _gamificationKey = 'flexoes_pro_gamification_v1';
 
   Future<AppSettings> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
@@ -74,6 +75,22 @@ class StorageService {
   Future<void> saveNatalDone(Map<String, bool> natalDone) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_natalDoneKey, jsonEncode(natalDone));
+  }
+
+  Future<GamificationState> loadGamification() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(_gamificationKey);
+    if (raw == null) return GamificationState();
+    try {
+      return GamificationState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+    } catch (_) {
+      return GamificationState();
+    }
+  }
+
+  Future<void> saveGamification(GamificationState state) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_gamificationKey, jsonEncode(state.toJson()));
   }
 
   String buildCsv(List<WorkoutRecord> history) {

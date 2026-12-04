@@ -1,5 +1,25 @@
 # Flexões Pro — registo de evolução
 
+## 1.6.0 — Fase 3: Dashboard fitness e modernização UI/UX
+
+- Criado dashboard de visão geral inspirado no modelo visual fornecido: saudação contextual, métricas rápidas, gráfico de atividade, plano recomendado, desafio em foco e recuperação nutricional.
+- Reorganizada a navegação para separar Resumo, Treino, Natal, Planos, Stats, Ajustes e Guia.
+- Adicionado gráfico vetorial offline de atividade semanal, sem dependências nativas adicionais.
+- Mantida a linguagem Liquid Glass com composição assimétrica, hierarquia de cartões e chamadas de ação mais claras.
+- O dashboard reaproveita o histórico de treino, XP, streak, planos, desafios e orientações de hidratação/nutrição existentes.
+- Versão atualizada para `1.6.0+7`; APK ARM64 será gerado como Fase 3.
+
+## 1.5.0 — Fase 2C: Conquistas e gamificação
+
+- Adicionado sistema persistente de XP, níveis e progresso até ao próximo nível.
+- Cada treino concluído atribui XP e atualiza a sequência de dias consecutivos.
+- Fases concluídas atribuem 250 XP; desafios concluídos atribuem 100 XP.
+- Conclusões são idempotentes: repetir uma conquista não duplica XP.
+- Adicionado painel de conquistas na central de Rotinas, com nível, XP, progresso, streak e contador de conquistas.
+- Adicionadas ações para marcar planos e desafios como concluídos, com estados visuais verificados.
+- Estado guardado localmente através do `SharedPreferences` existente.
+- Versão atualizada para `1.5.0+6`; APK ARM64 será gerado como Fase 2C.
+
 ## 1.4.0 — Fase 2B: Progressão e desafios
 
 - Criada uma progressão em cinco fases: Fundação Técnica, Volume Progressivo, Força e Densidade, Atleta de Peso Corporal e Performance Pro.
