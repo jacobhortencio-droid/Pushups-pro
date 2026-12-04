@@ -35,17 +35,21 @@ class AppTheme {
         foregroundColor: Colors.white,
         elevation: 0,
         centerTitle: false,
-        titleTextStyle: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
+        titleTextStyle: TextStyle(
+            fontSize: 22, fontWeight: FontWeight.w800, letterSpacing: -0.5),
       ),
       navigationBarTheme: NavigationBarThemeData(
         backgroundColor: AppColors.surface,
         indicatorColor: AppColors.mint.withOpacity(0.18),
-        labelTextStyle: MaterialStateProperty.all(const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+        labelTextStyle: MaterialStateProperty.all(
+            const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: AppColors.surface,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16), borderSide: BorderSide.none),
+        border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(16),
+            borderSide: BorderSide.none),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: const BorderSide(color: Color(0x2637F0A4)),
@@ -55,7 +59,8 @@ class AppTheme {
           borderSide: const BorderSide(color: AppColors.mint, width: 1.5),
         ),
       ),
-      sliderTheme: const SliderThemeData(showValueIndicator: ShowValueIndicator.always),
+      sliderTheme:
+          const SliderThemeData(showValueIndicator: ShowValueIndicator.always),
     );
   }
 }

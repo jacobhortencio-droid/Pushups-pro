@@ -18,13 +18,17 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Sensor de Toque & Pausas', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const Text('Sensor de Toque & Pausas',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
         DropdownButtonFormField<BodyPartTarget>(
           value: settings.bodyPart,
-          decoration: const InputDecoration(labelText: 'Parte do corpo para toque', border: OutlineInputBorder()),
+          decoration: const InputDecoration(
+              labelText: 'Parte do corpo para toque',
+              border: OutlineInputBorder()),
           items: BodyPartTarget.values
-              .map((b) => DropdownMenuItem(value: b, child: Text(b.instruction)))
+              .map(
+                  (b) => DropdownMenuItem(value: b, child: Text(b.instruction)))
               .toList(),
           onChanged: (v) {
             if (v != null) {
@@ -34,7 +38,8 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 16),
-        Text('Anti-Duplo-Toque (Cooldown): ${settings.cooldownMs} ms', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Anti-Duplo-Toque (Cooldown): ${settings.cooldownMs} ms',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
         Slider(
           value: settings.cooldownMs.toDouble(),
           min: 300,
@@ -47,7 +52,8 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 8),
-        Text('Tempo de Pausa Padrão: ${settings.restSeconds} s', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text('Tempo de Pausa Padrão: ${settings.restSeconds} s',
+            style: const TextStyle(fontWeight: FontWeight.w600)),
         Slider(
           value: settings.restSeconds.toDouble(),
           min: 15,
@@ -62,8 +68,11 @@ class SettingsScreen extends StatelessWidget {
         const SizedBox(height: 12),
         DropdownButtonFormField<SoundMode>(
           value: settings.soundMode,
-          decoration: const InputDecoration(labelText: 'Feedback Sonoro', border: OutlineInputBorder()),
-          items: SoundMode.values.map((s) => DropdownMenuItem(value: s, child: Text(s.label))).toList(),
+          decoration: const InputDecoration(
+              labelText: 'Feedback Sonoro', border: OutlineInputBorder()),
+          items: SoundMode.values
+              .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
+              .toList(),
           onChanged: (v) {
             if (v != null) {
               settings.soundMode = v;
@@ -95,9 +104,12 @@ class SettingsScreen extends StatelessWidget {
               context: context,
               builder: (ctx) => AlertDialog(
                 title: const Text('Apagar histórico?'),
-                content: const Text('Remove todas as sessões e marcações do Desafio de Natal.'),
+                content: const Text(
+                    'Remove todas as sessões e marcações do Desafio de Natal.'),
                 actions: [
-                  TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+                  TextButton(
+                      onPressed: () => Navigator.pop(ctx),
+                      child: const Text('Cancelar')),
                   FilledButton(
                     onPressed: () {
                       Navigator.pop(ctx);
@@ -110,7 +122,8 @@ class SettingsScreen extends StatelessWidget {
             );
           },
           icon: const Icon(Icons.delete_forever, color: Color(0xFFF87171)),
-          label: const Text('Limpar Histórico', style: TextStyle(color: Color(0xFFF87171))),
+          label: const Text('Limpar Histórico',
+              style: TextStyle(color: Color(0xFFF87171))),
         ),
       ],
     );

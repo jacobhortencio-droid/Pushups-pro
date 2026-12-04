@@ -124,7 +124,9 @@ class _HomeShellState extends State<HomeShell> {
           _storage.saveNatalDone(_natalDone);
           _storage.saveGamification(_gamification);
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Treino concluído! $totalReps flexões guardadas.')),
+            SnackBar(
+                content:
+                    Text('Treino concluído! $totalReps flexões guardadas.')),
           );
         },
       ),
@@ -140,7 +142,9 @@ class _HomeShellState extends State<HomeShell> {
           _storage.saveNatalDone(_natalDone);
         },
         onStartDay: (plan, slot) {
-          final slotLabel = _settings.doubleSessionNatal ? (slot == 'manha' ? ' (07h)' : ' (18h)') : '';
+          final slotLabel = _settings.doubleSessionNatal
+              ? (slot == 'manha' ? ' (07h)' : ' (18h)')
+              : '';
           setState(() {
             _activeRoutine = PushUpRoutine(
               id: 'natal_${plan.day}_$slot',
@@ -214,9 +218,11 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tabIndex,
         onDestinationSelected: (i) => setState(() => _tabIndex = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.space_dashboard_outlined), label: 'Resumo'),
+          NavigationDestination(
+              icon: Icon(Icons.space_dashboard_outlined), label: 'Resumo'),
           NavigationDestination(icon: Icon(Icons.touch_app), label: 'Treino'),
-          NavigationDestination(icon: Icon(Icons.calendar_month), label: 'Natal'),
+          NavigationDestination(
+              icon: Icon(Icons.calendar_month), label: 'Natal'),
           NavigationDestination(icon: Icon(Icons.layers), label: 'Planos'),
           NavigationDestination(icon: Icon(Icons.bar_chart), label: 'Stats'),
           NavigationDestination(icon: Icon(Icons.tune), label: 'Ajustes'),

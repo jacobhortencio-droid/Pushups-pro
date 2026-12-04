@@ -18,7 +18,8 @@ void main() {
 
   group('AppSettings', () {
     test('mantém configurações ao serializar e restaurar', () {
-      final settings = AppSettings(cooldownMs: 900, restSeconds: 75, vibrate: false);
+      final settings =
+          AppSettings(cooldownMs: 900, restSeconds: 75, vibrate: false);
       final restored = AppSettings.fromJson(settings.toJson());
       expect(restored.cooldownMs, 900);
       expect(restored.restSeconds, 75);
@@ -31,8 +32,12 @@ void main() {
       final counter = TouchCounterController(cooldownMs: 600);
       final start = DateTime(2026, 12, 3, 8, 0, 0);
       expect(counter.tryRegister(at: start), isTrue);
-      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 599))), isFalse);
-      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 600))), isTrue);
+      expect(
+          counter.tryRegister(at: start.add(const Duration(milliseconds: 599))),
+          isFalse);
+      expect(
+          counter.tryRegister(at: start.add(const Duration(milliseconds: 600))),
+          isTrue);
     });
 
     test('reset permite uma nova contagem imediata', () {
@@ -40,7 +45,9 @@ void main() {
       final start = DateTime(2026, 12, 3, 8, 0, 0);
       counter.tryRegister(at: start);
       counter.reset();
-      expect(counter.tryRegister(at: start.add(const Duration(milliseconds: 10))), isTrue);
+      expect(
+          counter.tryRegister(at: start.add(const Duration(milliseconds: 10))),
+          isTrue);
     });
   });
 

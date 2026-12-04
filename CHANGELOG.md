@@ -1,5 +1,15 @@
 # Flexões Pro — registo de evolução
 
+## 1.7.0 — Fase 4: Microanimação offline de hidratação
+
+- Adicionada uma microanimação vetorial offline na área de hidratação: uma pessoa bebe água enquanto a garrafa recebe um pulso subtil.
+- A animação usa apenas `AnimationController`, `CustomPainter` e os tokens visuais existentes, sem WebView, motor 3D, CDN ou dependência nativa adicional.
+- A composição mantém um fallback funcional para texto, progresso e botões mesmo que animações sejam desativadas pelo sistema ou por uma futura preferência de acessibilidade.
+- O desenho é isolado num `RepaintBoundary` para reduzir o impacto da atualização contínua no restante dashboard.
+- Guardada a pesquisa comparativa de Rive, `flutter_3d_controller`, `flutter3d`, Flutter Scene, MediaPipe e Mixamo em `docs/ANIMATION_RESEARCH.md`.
+- Esta fase não introduz ainda uma personagem 3D; o spike 3D fica condicionado à validação de assets licenciados, tamanho do APK, FPS, memória e fallback em Android ARM64.
+- Versão atualizada para `1.7.0+8`; APK ARM64 será gerado como Fase 4.
+
 ## 1.6.0 — Fase 3: Dashboard fitness e modernização UI/UX
 
 - Criado dashboard de visão geral inspirado no modelo visual fornecido: saudação contextual, métricas rápidas, gráfico de atividade, plano recomendado, desafio em foco e recuperação nutricional.

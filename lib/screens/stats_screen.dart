@@ -18,7 +18,8 @@ class StatsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totalReps = history.fold<int>(0, (sum, h) => sum + h.totalReps);
-    final best = history.fold<int>(0, (m, h) => h.totalReps > m ? h.totalReps : m);
+    final best =
+        history.fold<int>(0, (m, h) => h.totalReps > m ? h.totalReps : m);
     final activeDays = history.map((h) => h.dateISO).toSet().length;
 
     final Map<String, int> byDate = {};
@@ -51,14 +52,18 @@ class StatsScreen extends StatelessWidget {
             border: Border.all(color: const Color(0xFF1E293B)),
           ),
           child: sortedDates.isEmpty
-              ? const Center(child: Text('Conclua um treino para ver o gráfico.', style: TextStyle(color: Color(0xFF94A3B8))))
+              ? const Center(
+                  child: Text('Conclua um treino para ver o gráfico.',
+                      style: TextStyle(color: Color(0xFF94A3B8))))
               : BarChart(
                   BarChartData(
                     gridData: const FlGridData(show: false),
                     borderData: FlBorderData(show: false),
                     titlesData: const FlTitlesData(
-                      topTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
-                      rightTitles: AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      topTitles:
+                          AxisTitles(sideTitles: SideTitles(showTitles: false)),
+                      rightTitles:
+                          AxisTitles(sideTitles: SideTitles(showTitles: false)),
                     ),
                     barGroups: List.generate(sortedDates.length, (i) {
                       return BarChartGroupData(
@@ -80,12 +85,15 @@ class StatsScreen extends StatelessWidget {
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Histórico', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+            const Text('Histórico',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
             TextButton.icon(
               onPressed: () {
                 Clipboard.setData(ClipboardData(text: csvContent));
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('CSV copiado para a área de transferência!')),
+                  const SnackBar(
+                      content:
+                          Text('CSV copiado para a área de transferência!')),
                 );
               },
               icon: const Icon(Icons.copy, size: 16),
@@ -96,22 +104,31 @@ class StatsScreen extends StatelessWidget {
         if (history.isEmpty)
           const Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Center(child: Text('Nenhum registo ainda.', style: TextStyle(color: Color(0xFF94A3B8)))),
+            child: Center(
+                child: Text('Nenhum registo ainda.',
+                    style: TextStyle(color: Color(0xFF94A3B8)))),
           )
         else
           ...history.map((h) => Card(
                 color: const Color(0xFF0F172A),
                 margin: const EdgeInsets.only(bottom: 8),
                 child: ListTile(
-                  title: Text(h.routineName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                  subtitle: Text('${h.dateISO} · Séries: ${h.setsCompleted.join('+')}'),
+                  title: Text(h.routineName,
+                      style: const TextStyle(
+                          fontWeight: FontWeight.bold, fontSize: 14)),
+                  subtitle: Text(
+                      '${h.dateISO} · Séries: ${h.setsCompleted.join('+')}'),
                   trailing: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text('${h.totalReps}',
-                          style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.w900, fontSize: 18)),
+                          style: const TextStyle(
+                              color: Color(0xFF34D399),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 18)),
                       IconButton(
-                        icon: const Icon(Icons.delete_outline, color: Color(0xFFF87171), size: 20),
+                        icon: const Icon(Icons.delete_outline,
+                            color: Color(0xFFF87171), size: 20),
                         onPressed: () => onDeleteRecord(h.id),
                       ),
                     ],
@@ -140,9 +157,14 @@ class _StatCard extends StatelessWidget {
         ),
         child: Column(
           children: [
-            Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
+            Text(label,
+                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11)),
             const SizedBox(height: 4),
-            Text(value, style: const TextStyle(color: Color(0xFF34D399), fontSize: 18, fontWeight: FontWeight.w800)),
+            Text(value,
+                style: const TextStyle(
+                    color: Color(0xFF34D399),
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800)),
           ],
         ),
       ),

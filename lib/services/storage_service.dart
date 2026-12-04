@@ -31,8 +31,12 @@ class StorageService {
     if (raw == null) return List<PushUpRoutine>.from(kDefaultRoutines);
     try {
       final list = jsonDecode(raw) as List<dynamic>;
-      final routines = list.map((e) => PushUpRoutine.fromJson(e as Map<String, dynamic>)).toList();
-      return routines.isEmpty ? List<PushUpRoutine>.from(kDefaultRoutines) : routines;
+      final routines = list
+          .map((e) => PushUpRoutine.fromJson(e as Map<String, dynamic>))
+          .toList();
+      return routines.isEmpty
+          ? List<PushUpRoutine>.from(kDefaultRoutines)
+          : routines;
     } catch (_) {
       return List<PushUpRoutine>.from(kDefaultRoutines);
     }
@@ -40,7 +44,8 @@ class StorageService {
 
   Future<void> saveRoutines(List<PushUpRoutine> routines) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_routinesKey, jsonEncode(routines.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _routinesKey, jsonEncode(routines.map((e) => e.toJson()).toList()));
   }
 
   Future<List<WorkoutRecord>> loadHistory() async {
@@ -49,7 +54,9 @@ class StorageService {
     if (raw == null) return [];
     try {
       final list = jsonDecode(raw) as List<dynamic>;
-      return list.map((e) => WorkoutRecord.fromJson(e as Map<String, dynamic>)).toList();
+      return list
+          .map((e) => WorkoutRecord.fromJson(e as Map<String, dynamic>))
+          .toList();
     } catch (_) {
       return [];
     }
@@ -57,7 +64,8 @@ class StorageService {
 
   Future<void> saveHistory(List<WorkoutRecord> history) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
+    await prefs.setString(
+        _historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
   }
 
   Future<Map<String, bool>> loadNatalDone() async {
@@ -82,7 +90,8 @@ class StorageService {
     final raw = prefs.getString(_gamificationKey);
     if (raw == null) return GamificationState();
     try {
-      return GamificationState.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return GamificationState.fromJson(
+          jsonDecode(raw) as Map<String, dynamic>);
     } catch (_) {
       return GamificationState();
     }
@@ -94,10 +103,12 @@ class StorageService {
   }
 
   String buildCsv(List<WorkoutRecord> history) {
-    final buffer = StringBuffer('Data,Rotina,Total Flexoes,Series,Duracao (s),Parte do Corpo\n');
+    final buffer = StringBuffer(
+        'Data,Rotina,Total Flexoes,Series,Duracao (s),Parte do Corpo\n');
     for (final h in history) {
       final safeName = h.routineName.replaceAll('"', '""');
-      buffer.writeln('${h.dateISO},"$safeName",${h.totalReps},"${h.setsCompleted.join('+')}",${h.durationSec},${h.bodyPart}');
+      buffer.writeln(
+          '${h.dateISO},"$safeName",${h.totalReps},"${h.setsCompleted.join('+')}",${h.durationSec},${h.bodyPart}');
     }
     return buffer.toString();
   }

@@ -31,7 +31,10 @@ class LiquidGlassCard extends StatelessWidget {
             borderRadius: borderRadius,
             border: Border.all(color: Colors.white.withOpacity(0.10)),
             boxShadow: [
-              BoxShadow(color: AppColors.mintStrong.withOpacity(0.08), blurRadius: 28, offset: const Offset(0, 12)),
+              BoxShadow(
+                  color: AppColors.mintStrong.withOpacity(0.08),
+                  blurRadius: 28,
+                  offset: const Offset(0, 12)),
             ],
           ),
           child: child,
@@ -40,6 +43,9 @@ class LiquidGlassCard extends StatelessWidget {
     );
     return onTap == null
         ? content
-        : Semantics(button: true, child: InkWell(onTap: onTap, borderRadius: borderRadius, child: content));
+        : Semantics(
+            button: true,
+            child: InkWell(
+                onTap: onTap, borderRadius: borderRadius, child: content));
   }
 }

@@ -19,7 +19,8 @@ class NatalScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final totalSlots = doubleSession ? kNatalPlan.length * 2 : kNatalPlan.length;
+    final totalSlots =
+        doubleSession ? kNatalPlan.length * 2 : kNatalPlan.length;
     int doneCount = 0;
     for (final item in kNatalPlan) {
       if (natalDone['${item.day}_manha'] == true) doneCount++;
@@ -40,13 +41,18 @@ class NatalScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               const Text('Desafio de Natal (03/12 a 25/12)',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Colors.white)),
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white)),
               const SizedBox(height: 4),
               Text('Progresso: $doneCount / $totalSlots sessões concluídas',
-                  style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.w600)),
+                  style: const TextStyle(
+                      color: Color(0xFF34D399), fontWeight: FontWeight.w600)),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('2 sessões por dia (07:00 e 18:00)', style: TextStyle(fontSize: 14)),
+                title: const Text('2 sessões por dia (07:00 e 18:00)',
+                    style: TextStyle(fontSize: 14)),
                 value: doubleSession,
                 onChanged: onToggleDouble,
               ),
@@ -74,22 +80,30 @@ class NatalScreen extends StatelessWidget {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(item.label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
+                      Text(item.label,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 15)),
                       Text('$dailyTotal flexões/dia',
-                          style: const TextStyle(color: Color(0xFF34D399), fontWeight: FontWeight.bold, fontSize: 13)),
+                          style: const TextStyle(
+                              color: Color(0xFF34D399),
+                              fontWeight: FontWeight.bold,
+                              fontSize: 13)),
                     ],
                   ),
                   const SizedBox(height: 4),
                   Text(
                     'Séries: ${item.sets.join(' + ')}${item.note.isNotEmpty ? ' · ${item.note}' : ''}',
-                    style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                    style:
+                        const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
                   ),
                   const SizedBox(height: 10),
                   Row(
                     children: [
                       Expanded(
                         child: _SlotTile(
-                          label: doubleSession ? '07:00 (${item.total})' : 'Sessão (${item.total})',
+                          label: doubleSession
+                              ? '07:00 (${item.total})'
+                              : 'Sessão (${item.total})',
                           checked: natalDone[mKey] ?? false,
                           onCheck: (v) => onToggleDone(mKey, v),
                           onStart: () => onStartDay(item, 'manha'),
@@ -147,11 +161,17 @@ class _SlotTile extends StatelessWidget {
             onChanged: (v) => onCheck(v ?? false),
             visualDensity: VisualDensity.compact,
           ),
-          Expanded(child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
+          Expanded(
+              child: Text(label,
+                  style: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600))),
           TextButton(
             onPressed: onStart,
-            style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: Size.zero),
-            child: const Text('Treinar', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+            style: TextButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                minimumSize: Size.zero),
+            child: const Text('Treinar',
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
           ),
         ],
       ),

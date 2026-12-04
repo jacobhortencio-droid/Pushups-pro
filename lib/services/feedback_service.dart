@@ -10,7 +10,8 @@ class FeedbackService {
     if (settings.vibrate) {
       await HapticFeedback.mediumImpact();
     }
-    if (settings.soundMode == SoundMode.beep || settings.soundMode == SoundMode.voice) {
+    if (settings.soundMode == SoundMode.beep ||
+        settings.soundMode == SoundMode.voice) {
       await SystemSound.play(SystemSoundType.click);
     }
   }
@@ -19,7 +20,8 @@ class FeedbackService {
     if (settings.vibrate) {
       await HapticFeedback.heavyImpact();
     }
-    if (settings.soundMode == SoundMode.beep || settings.soundMode == SoundMode.voice) {
+    if (settings.soundMode == SoundMode.beep ||
+        settings.soundMode == SoundMode.voice) {
       await SystemSound.play(SystemSoundType.alert);
     }
   }

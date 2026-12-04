@@ -11,7 +11,8 @@ class WorkoutScreen extends StatefulWidget {
   final AppSettings settings;
   final FeedbackService feedback;
   final ValueChanged<PushUpRoutine> onSelectRoutine;
-  final void Function(List<int> setsCompleted, int totalReps, int durationSec) onFinishWorkout;
+  final void Function(List<int> setsCompleted, int totalReps, int durationSec)
+      onFinishWorkout;
 
   const WorkoutScreen({
     super.key,
@@ -66,7 +67,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       if (_isRunning || _isResting) {
         final startedAt = _sessionStartedAt;
         if (startedAt != null && mounted) {
-          setState(() => _elapsedSeconds = DateTime.now().difference(startedAt).inSeconds);
+          setState(() =>
+              _elapsedSeconds = DateTime.now().difference(startedAt).inSeconds);
         }
       }
     });
@@ -207,7 +209,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     final sets = widget.activeRoutine.sets;
     final isRoutine = sets.isNotEmpty;
     final target = isRoutine ? sets[_currentSetIndex] : 0;
-    final progress = isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
+    final progress =
+        isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
 
     return Stack(
       children: [
@@ -224,36 +227,46 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     Row(
                       children: [
                         Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(
                             color: const Color(0xFF10B981).withOpacity(0.15),
                             borderRadius: BorderRadius.circular(6),
                           ),
                           child: Text(
                             isRoutine ? 'ROTINA' : 'LIVRE',
-                            style: const TextStyle(color: Color(0xFF34D399), fontSize: 11, fontWeight: FontWeight.bold),
+                            style: const TextStyle(
+                                color: Color(0xFF34D399),
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold),
                           ),
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
-                              value: widget.routines.any((r) => r.id == widget.activeRoutine.id)
+                              value: widget.routines.any(
+                                      (r) => r.id == widget.activeRoutine.id)
                                   ? widget.activeRoutine.id
                                   : null,
                               hint: Text(widget.activeRoutine.name,
-                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14)),
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 14)),
                               dropdownColor: const Color(0xFF0F172A),
                               isExpanded: true,
                               items: widget.routines
                                   .map((r) => DropdownMenuItem(
                                         value: r.id,
-                                        child: Text(r.name, overflow: TextOverflow.ellipsis),
+                                        child: Text(r.name,
+                                            overflow: TextOverflow.ellipsis),
                                       ))
                                   .toList(),
                               onChanged: (id) {
                                 if (id == null) return;
-                                final r = widget.routines.firstWhere((e) => e.id == id);
+                                final r = widget.routines
+                                    .firstWhere((e) => e.id == id);
                                 widget.onSelectRoutine(r);
                               },
                             ),
@@ -266,7 +279,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       isRoutine
                           ? 'Séries: ${sets.join(' · ')}  |  Pausa: ${widget.activeRoutine.restSeconds}s'
                           : 'Sem meta fixa · Pausa: ${widget.activeRoutine.restSeconds}s',
-                      style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+                      style: const TextStyle(
+                          color: Color(0xFF94A3B8), fontSize: 12),
                     ),
                   ],
                 ),
@@ -276,9 +290,16 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
               // KPI Row
               Row(
                 children: [
-                  _MiniStat(label: 'Série', value: isRoutine ? '${_currentSetIndex + 1}/${sets.length}' : 'S${_currentSetIndex + 1}'),
+                  _MiniStat(
+                      label: 'Série',
+                      value: isRoutine
+                          ? '${_currentSetIndex + 1}/${sets.length}'
+                          : 'S${_currentSetIndex + 1}'),
                   const SizedBox(width: 8),
-                  _MiniStat(label: 'Total Sessão', value: '$_totalRepsSession', highlight: true),
+                  _MiniStat(
+                      label: 'Total Sessão',
+                      value: '$_totalRepsSession',
+                      highlight: true),
                   const SizedBox(width: 8),
                   _MiniStat(label: 'Duração', value: _fmt(_elapsedSeconds)),
                 ],
@@ -300,7 +321,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                       colors: [Color(0xFF1E293B), Color(0xFF090D16)],
                     ),
                     border: Border.all(
-                      color: _cooldownActive ? const Color(0xFFF59E0B) : const Color(0xFF10B981),
+                      color: _cooldownActive
+                          ? const Color(0xFFF59E0B)
+                          : const Color(0xFF10B981),
                       width: 4,
                     ),
                     boxShadow: [
@@ -318,35 +341,50 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         width: 252,
                         height: 252,
                         child: CircularProgressIndicator(
-                          value: isRoutine ? progress : (_currentReps % 10) / 10.0,
+                          value:
+                              isRoutine ? progress : (_currentReps % 10) / 10.0,
                           strokeWidth: 7,
                           backgroundColor: Colors.white10,
-                          valueColor: const AlwaysStoppedAnimation(Color(0xFF10B981)),
+                          valueColor:
+                              const AlwaysStoppedAnimation(Color(0xFF10B981)),
                         ),
                       ),
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
                               color: const Color(0xFF10B981).withOpacity(0.15),
                               borderRadius: BorderRadius.circular(20),
                             ),
                             child: Text(
                               widget.settings.bodyPart.instruction,
-                              style: const TextStyle(color: Color(0xFF6EE7B7), fontSize: 12, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                  color: Color(0xFF6EE7B7),
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600),
                             ),
                           ),
                           const SizedBox(height: 8),
                           Text(
                             '$_currentReps',
-                            style: const TextStyle(fontSize: 72, fontWeight: FontWeight.w900, color: Colors.white, height: 1),
+                            style: const TextStyle(
+                                fontSize: 72,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                height: 1),
                           ),
                           const SizedBox(height: 6),
                           Text(
-                            isRoutine ? 'Meta da série: $target' : 'Toque para contar',
-                            style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 14, fontWeight: FontWeight.w600),
+                            isRoutine
+                                ? 'Meta da série: $target'
+                                : 'Toque para contar',
+                            style: const TextStyle(
+                                color: Color(0xFF94A3B8),
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600),
                           ),
                         ],
                       ),
@@ -360,7 +398,9 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                     ? 'Proteção anti-duplo-toque ativa (${widget.settings.cooldownMs} ms)'
                     : 'Pronto para o próximo toque (${widget.settings.cooldownMs} ms)',
                 style: TextStyle(
-                  color: _cooldownActive ? const Color(0xFFFBBF24) : const Color(0xFF34D399),
+                  color: _cooldownActive
+                      ? const Color(0xFFFBBF24)
+                      : const Color(0xFF34D399),
                   fontSize: 12,
                   fontWeight: FontWeight.w600,
                 ),
@@ -395,8 +435,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                   ),
                   TextButton.icon(
                     onPressed: _resetWorkout,
-                    icon: const Icon(Icons.refresh, size: 18, color: Color(0xFFF87171)),
-                    label: const Text('Reiniciar', style: TextStyle(color: Color(0xFFF87171))),
+                    icon: const Icon(Icons.refresh,
+                        size: 18, color: Color(0xFFF87171)),
+                    label: const Text('Reiniciar',
+                        style: TextStyle(color: Color(0xFFF87171))),
                   ),
                 ],
               ),
@@ -414,32 +456,41 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     decoration: BoxDecoration(
                       color: const Color(0xFFF59E0B).withOpacity(0.18),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: const Text('TEMPO DE PAUSA',
-                        style: TextStyle(color: Color(0xFFFBBF24), fontWeight: FontWeight.bold, letterSpacing: 1.2)),
+                        style: TextStyle(
+                            color: Color(0xFFFBBF24),
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 1.2)),
                   ),
                   const SizedBox(height: 14),
                   Text(
                     isRoutine
                         ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
                         : 'Prepare-se para a próxima série',
-                    style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 15),
+                    style:
+                        const TextStyle(color: Color(0xFFCBD5E1), fontSize: 15),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     _fmt(_restRemaining),
-                    style: const TextStyle(fontSize: 72, fontWeight: FontWeight.w900, color: Color(0xFFFBBF24)),
+                    style: const TextStyle(
+                        fontSize: 72,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFFFBBF24)),
                   ),
                   const SizedBox(height: 24),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       OutlinedButton(
-                        onPressed: () => setState(() => _restRemaining = (_restRemaining - 15).clamp(5, 600)),
+                        onPressed: () => setState(() => _restRemaining =
+                            (_restRemaining - 15).clamp(5, 600)),
                         child: const Text('-15s'),
                       ),
                       const SizedBox(width: 10),
@@ -468,7 +519,8 @@ class _MiniStat extends StatelessWidget {
   final String value;
   final bool highlight;
 
-  const _MiniStat({required this.label, required this.value, this.highlight = false});
+  const _MiniStat(
+      {required this.label, required this.value, this.highlight = false});
 
   @override
   Widget build(BuildContext context) {
@@ -477,7 +529,11 @@ class _MiniStat extends StatelessWidget {
         padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
         child: Column(
           children: [
-            Text(label, style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 11, fontWeight: FontWeight.w600)),
+            Text(label,
+                style: const TextStyle(
+                    color: Color(0xFF94A3B8),
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600)),
             const SizedBox(height: 4),
             Text(
               value,
