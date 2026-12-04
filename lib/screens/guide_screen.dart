@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme/app_theme.dart';
+import '../core/widgets/exercise_3d_demo.dart';
 import '../core/widgets/liquid_glass_card.dart';
 
 class GuideScreen extends StatefulWidget {
@@ -83,6 +84,8 @@ class _GuideScreenState extends State<GuideScreen> {
         const Text('Treina melhor quando cada repetição tem intenção.',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 16),
+        const Exercise3DDemo(),
+        const SizedBox(height: 14),
         LiquidGlassCard(
           tint: AppColors.surfaceRaised.withOpacity(0.82),
           child: Column(

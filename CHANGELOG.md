@@ -1,5 +1,18 @@
 # Flexões Pro — registo de evolução
 
+## 1.8.0 — Fase 5: Spike 3D de flexões
+
+- Integrado um visor 3D isolado na aba Guia através de `flutter_3d_controller 2.3.0`, com reprodução, repetição e reinício do clip local.
+- Adicionado `assets/models/push_up.glb`, personagem humanoide rigged com animação de flexão, proveniente do pacote OpenGym3D.
+- O pacote OpenGym3D e o modelo exportado incluem licença MIT; o movimento de origem Mesh2Motion está documentado como CC0. Os avisos foram preservados em `licenses/`.
+- O modelo é empacotado no APK e não depende de URL, CDN ou download durante o treino.
+- Implementado fallback automático para modo leve com ilustração/estado informativo quando o WebView, asset ou renderer 3D falha.
+- Mantida a ilustração vetorial anterior como referência didática, sem tornar o 3D obrigatório para concluir o treino.
+- Adicionada a permissão Android mínima `INTERNET` requerida pelo componente WebView do pacote; não foi ativado `usesCleartextTraffic`.
+- Adicionado override local de `flutter_inappwebview_android` para substituir a regra ProGuard obsoleta e manter o build compatível com o Gradle atual.
+- APK debug ARM64 validado com hash `2c7bc94c05929470900010f03ab23d811d4b96e393474a4a5235a4759c05f403`; o tamanho de debug observado foi elevado, pelo que a próxima validação deve medir release e perfis de qualidade.
+- Versão atualizada para `1.8.0+9`; APK ARM64 será gerado como Fase 5.
+
 ## 1.7.0 — Fase 4: Microanimação offline de hidratação
 
 - Adicionada uma microanimação vetorial offline na área de hidratação: uma pessoa bebe água enquanto a garrafa recebe um pulso subtil.

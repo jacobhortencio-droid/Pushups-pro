@@ -65,6 +65,10 @@ Criar uma animação local leve de uma pessoa a beber água, integrada no aviso 
 
 Preparar um personagem humanoide licenciado e um clip de flexão. Integrar um único GLB local via `flutter_3d_controller`, com carregamento, loop, pausa, reset, perfil de qualidade e fallback. Testar offline e em aparelhos ARM64 representativos.
 
+Para este spike foi selecionado o `push_up.glb` distribuído pelo repositório [OpenGym3D](https://github.com/AssiamahS/opengym3d). O pacote publicado contém um modelo humanoide rigged com animação de flexão e declara licença MIT para o pack; a fonte Mesh2Motion usada para o movimento está acompanhada de licença CC0. Os ficheiros de licença foram copiados para `licenses/`, e o SHA-256 do GLB integrado é `71308ea9b76e1de0aa079c51314f1c9d6c2977f068664c4e8d0c001b8b3681fe`.
+
+O primeiro build revelou que `flutter_inappwebview_android 1.1.3` usa a regra ProGuard antiga `proguard-android.txt`, rejeitada pelo Gradle atual. O projeto passou a usar uma cópia local versionada do plugin em `third_party/flutter_inappwebview_android`, com `proguard-android-optimize.txt`. O APK debug ARM64 foi então gerado com sucesso; o tamanho observado foi elevado em modo debug, portanto a promoção do 3D exige uma medição release antes da distribuição.
+
 ### Fase 6 — decisão e endurecimento 3D
 
 Promover 3D apenas se o build release, primeiro frame, FPS, memória, temperatura, tamanho do APK e fallback forem aceitáveis. Caso contrário, manter poster/frames/vídeo local como experiência oficial.
