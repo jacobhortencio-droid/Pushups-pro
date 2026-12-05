@@ -1,7 +1,9 @@
 import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../core/theme/app_theme.dart';
-import '../core/widgets/liquid_glass_card.dart';
 import '../models/workout_models.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -9,368 +11,595 @@ class DashboardScreen extends StatelessWidget {
   final List<TrainingPlan> plans;
   final List<PushUpChallenge> challenges;
   final GamificationState gamification;
-  final int hydrationMl;
   final VoidCallback onStartWorkout;
   final ValueChanged<TrainingPlan> onStartPlan;
 
-  const DashboardScreen(
-      {super.key,
-      required this.history,
-      required this.plans,
-      required this.challenges,
-      required this.gamification,
-      required this.hydrationMl,
-      required this.onStartWorkout,
-      required this.onStartPlan});
-
-  int get _weekReps => history
-      .where((record) =>
-          DateTime.tryParse(record.dateISO)
-              ?.isAfter(DateTime.now().subtract(const Duration(days: 7))) ??
-          false)
-      .fold(0, (sum, record) => sum + record.totalReps);
+  const DashboardScreen({
+    super.key,
+    required this.history,
+    required this.plans,
+    required this.challenges,
+    required this.gamification,
+    required this.onStartWorkout,
+    required this.onStartPlan,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final featuredPlan = plans.firstWhere(
-        (plan) => !gamification.completedPlanIds.contains(plan.id),
-        orElse: () => plans.last);
-    final featuredChallenge = challenges.firstWhere(
-        (challenge) =>
-            !gamification.completedChallengeIds.contains(challenge.id),
-        orElse: () => challenges.first);
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 32),
-      children: [
-        _DashboardHeader(
-            onStartWorkout: onStartWorkout, streak: gamification.streak),
-        const SizedBox(height: 18),
-        _MetricGrid(
-            weekReps: _weekReps,
-            streak: gamification.streak,
-            level: gamification.level,
-            hydrationMl: hydrationMl),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-            flex: 3,
-            child: LiquidGlassCard(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _CardLabel(
-                        icon: Icons.insights, text: 'Atividade da semana'),
-                    const SizedBox(height: 12),
-                    Text('O teu ritmo está a construir consistência.',
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 4),
-                    Text('Volume acumulado · $_weekReps repetições',
-                        style: const TextStyle(
-                            color: AppColors.muted, fontSize: 12)),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                        height: 130,
-                        child: CustomPaint(
-                            painter: _ActivityChartPainter(),
-                            child: const SizedBox.expand())),
-                  ]),
+    final now = DateTime.now();
+    final days = List.generate(
+      7,
+      (i) => DateTime(now.year, now.month, now.day - 6 + i),
+    );
+    final dayIndex = {
+      for (var i = 0; i < days.length; i++) _dayKey(days[i]): i,
+    };
+    final dailyReps = List<int>.filled(7, 0);
+    final dailySessions = List<int>.filled(7, 0);
+    for (final record in history) {
+      final index = dayIndex[record.dateISO];
+      if (index == null || record.totalReps <= 0) continue;
+      dailyReps[index] += record.totalReps;
+      dailySessions[index]++;
+    }
+
+    final nextPlan = _firstPending(
+      plans,
+      (plan) => gamification.completedPlanIds.contains(plan.id),
+    );
+    final nextChallenge = _firstPending(
+      challenges,
+      (challenge) => gamification.completedChallengeIds.contains(challenge.id),
+    );
+    final featuredPlan = nextPlan ?? (plans.isEmpty ? null : plans.last);
+    final featuredChallenge =
+        nextChallenge ?? (challenges.isEmpty ? null : challenges.first);
+    final todayKey = _dayKey(days.last);
+    final yesterdayKey = _dayKey(days[5]);
+    final lastActivity = gamification.lastActivityDate;
+    final activeStreak =
+        lastActivity == todayKey || lastActivity == yesterdayKey
+            ? gamification.streak
+            : 0;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final largeText = MediaQuery.textScalerOf(context).scale(14) > 21;
+        // Keep text and navigation viable even on compact phones at high scale.
+        final wide = constraints.maxWidth >= 760 && !largeText;
+        final padding = constraints.maxWidth < 360 ? 14.0 : 22.0;
+        final horizontal =
+            padding + (math.max(0, constraints.maxWidth - 1110) / 2);
+        return ListView(
+          key: const PageStorageKey('flexoes-pro-dashboard'),
+          padding: EdgeInsets.fromLTRB(horizontal, 12, horizontal, 32),
+          children: [
+            _TrainingHero(
+              wide: wide,
+              repsToday: dailyReps.last,
+              sessionsToday: dailySessions.last,
+              onStartWorkout: onStartWorkout,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-              flex: 2,
-              child: _PlanSpotlight(
+            const SizedBox(height: 18),
+            _ResponsivePair(
+              wide: wide,
+              primary: _WeekPanel(
+                days: days,
+                dailyReps: dailyReps,
+                sessions:
+                    dailySessions.fold<int>(0, (sum, value) => sum + value),
+              ),
+              secondary: _LevelPanel(
+                gamification: gamification,
+                activeStreak: activeStreak,
+              ),
+            ),
+            if (featuredPlan != null || featuredChallenge != null) ...[
+              const SizedBox(height: 26),
+              _Heading('Próxima etapa', Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 10),
+              if (featuredPlan != null && featuredChallenge != null)
+                _ResponsivePair(
+                  wide: wide,
+                  primary: _PlanPanel(
+                    plan: featuredPlan,
+                    completed: nextPlan == null,
+                    onStart: () => onStartPlan(featuredPlan),
+                  ),
+                  secondary: _ChallengePanel(
+                    challenge: featuredChallenge,
+                    completed: nextChallenge == null,
+                  ),
+                )
+              else if (featuredPlan != null)
+                _PlanPanel(
                   plan: featuredPlan,
-                  onStart: () => onStartPlan(featuredPlan))),
-        ]),
-        const SizedBox(height: 14),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(
-              child: _ChallengeSpotlight(
-                  challenge: featuredChallenge,
-                  completed: gamification.completedChallengeIds
-                      .contains(featuredChallenge.id))),
-          const SizedBox(width: 12),
-          Expanded(
-            child: LiquidGlassCard(
-              child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _CardLabel(
-                        icon: Icons.restaurant, text: 'Recuperação'),
-                    const SizedBox(height: 12),
-                    const Text('Nutrição simples',
-                        style: TextStyle(
-                            fontSize: 17, fontWeight: FontWeight.w800)),
-                    const SizedBox(height: 6),
-                    const Text('Proteína + hidratos + vegetais após o treino.',
-                        style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: 12,
-                            height: 1.35)),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(11),
-                      decoration: BoxDecoration(
-                          color: AppColors.amber.withOpacity(0.12),
-                          borderRadius: BorderRadius.circular(14)),
-                      child: const Row(children: [
-                        Icon(Icons.water_drop,
-                            color: AppColors.amber, size: 20),
-                        SizedBox(width: 8),
-                        Expanded(
-                            child: Text(
-                                'Bebe água em pequenos intervalos. Evita forçar excesso.',
-                                style: TextStyle(
-                                    color: AppColors.muted, fontSize: 11)))
-                      ]),
-                    ),
-                  ]),
-            ),
-          ),
-        ]),
-      ],
+                  completed: nextPlan == null,
+                  onStart: () => onStartPlan(featuredPlan),
+                )
+              else
+                _ChallengePanel(
+                  challenge: featuredChallenge!,
+                  completed: nextChallenge == null,
+                ),
+            ],
+          ],
+        );
+      },
     );
   }
 }
 
-class _DashboardHeader extends StatelessWidget {
+T? _firstPending<T>(List<T> items, bool Function(T) isDone) {
+  for (final item in items) {
+    if (!isDone(item)) return item;
+  }
+  return null;
+}
+
+String _dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
+
+class _ResponsivePair extends StatelessWidget {
+  final bool wide;
+  final Widget primary;
+  final Widget secondary;
+
+  const _ResponsivePair({
+    required this.wide,
+    required this.primary,
+    required this.secondary,
+  });
+
+  @override
+  Widget build(BuildContext context) => wide
+      ? Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(flex: 6, child: primary),
+            const SizedBox(width: 14),
+            Expanded(flex: 4, child: secondary),
+          ],
+        )
+      : Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [primary, const SizedBox(height: 12), secondary],
+        );
+}
+
+class _TrainingHero extends StatelessWidget {
+  final bool wide;
+  final int repsToday;
+  final int sessionsToday;
   final VoidCallback onStartWorkout;
-  final int streak;
-  const _DashboardHeader({required this.onStartWorkout, required this.streak});
-  @override
-  Widget build(BuildContext context) =>
-      Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-        Expanded(
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Bom dia, atleta',
-              style: TextStyle(color: AppColors.muted, fontSize: 13)),
-          const SizedBox(height: 4),
-          Text('Pronto para superar\no teu melhor?',
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.w900,
-                  height: 0.98,
-                  letterSpacing: -1.2)),
-          const SizedBox(height: 8),
-          Text(
-              streak > 0
-                  ? 'Sequência atual: $streak dias'
-                  : 'Começa hoje a tua sequência',
-              style: const TextStyle(
-                  color: AppColors.mint,
-                  fontWeight: FontWeight.w700,
-                  fontSize: 12))
-        ])),
-        FilledButton.icon(
-            onPressed: onStartWorkout,
-            icon: const Icon(Icons.play_arrow_rounded),
-            label: const Text('Treinar'))
-      ]);
-}
 
-class _MetricGrid extends StatelessWidget {
-  final int weekReps;
-  final int streak;
-  final int level;
-  final int hydrationMl;
-  const _MetricGrid(
-      {required this.weekReps,
-      required this.streak,
-      required this.level,
-      required this.hydrationMl});
-  @override
-  Widget build(BuildContext context) => Row(children: [
-        _MetricCard(
-            icon: Icons.bolt,
-            label: 'Esta semana',
-            value: '$weekReps',
-            suffix: ' reps'),
-        const SizedBox(width: 8),
-        _MetricCard(
-            icon: Icons.local_fire_department,
-            label: 'Sequência',
-            value: '$streak',
-            suffix: ' dias',
-            accent: AppColors.amber),
-        const SizedBox(width: 8),
-        _MetricCard(
-            icon: Icons.emoji_events,
-            label: 'Nível',
-            value: '$level',
-            suffix: ' XP',
-            accent: AppColors.amber),
-        const SizedBox(width: 8),
-        _MetricCard(
-            icon: Icons.water_drop,
-            label: 'Hidratação',
-            value: '${(hydrationMl / 1000).toStringAsFixed(1)}',
-            suffix: ' L'),
-      ]);
-}
+  const _TrainingHero({
+    required this.wide,
+    required this.repsToday,
+    required this.sessionsToday,
+    required this.onStartWorkout,
+  });
 
-class _MetricCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final String suffix;
-  final Color accent;
-  const _MetricCard(
-      {required this.icon,
-      required this.label,
-      required this.value,
-      required this.suffix,
-      this.accent = AppColors.mint});
   @override
-  Widget build(BuildContext context) => Expanded(
-        child: LiquidGlassCard(
-          padding: const EdgeInsets.all(11),
-          borderRadius: const BorderRadius.all(Radius.circular(17)),
-          child:
-              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(icon, color: accent, size: 18),
-            const SizedBox(height: 8),
-            Text(label,
-                style: const TextStyle(color: AppColors.muted, fontSize: 10)),
-            const SizedBox(height: 2),
-            Text.rich(TextSpan(children: [
-              TextSpan(
-                  text: value,
-                  style: const TextStyle(
-                      fontSize: 19, fontWeight: FontWeight.w900)),
-              TextSpan(
-                  text: suffix,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 10)),
-            ])),
-          ]),
+  Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
+    final showCompactGlyph = !wide &&
+        MediaQuery.sizeOf(context).width >= 380 &&
+        MediaQuery.textScalerOf(context).scale(14) <= 17.5;
+    final start = FilledButton.icon(
+      onPressed: onStartWorkout,
+      icon: const Icon(Icons.play_arrow_rounded),
+      label: const Text('Treinar'),
+    );
+    return _Panel(
+      highlight: true,
+      child: Stack(
+        children: [
+          if (wide)
+            Positioned.fill(
+              right: 0,
+              child: ExcludeSemantics(
+                child: IgnorePointer(
+                  child: Align(
+                    alignment: Alignment.centerRight,
+                    child: _glyph(255, 180),
+                  ),
+                ),
+              ),
+            ),
+          Padding(
+            padding: EdgeInsets.only(right: wide ? 278 : 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const _Eyebrow('O teu treino de hoje', Icons.adjust_rounded,
+                    AppColors.mint),
+                const SizedBox(height: 10),
+                _Heading(
+                  'Treina com intenção.',
+                  text.displaySmall?.copyWith(fontWeight: FontWeight.w800),
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  sessionsToday == 0
+                      ? 'O próximo treino começa com uma flexão.'
+                      : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
+                  style: text.bodyLarge?.copyWith(color: AppColors.muted),
+                ),
+                const SizedBox(height: 20),
+                if (showCompactGlyph)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      start,
+                      const SizedBox(width: 8),
+                      ExcludeSemantics(child: _glyph(89, 62)),
+                    ],
+                  )
+                else
+                  start,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _glyph(double width, double height) => SizedBox(
+        width: width,
+        height: height,
+        child: FittedBox(
+          child: SizedBox(
+            width: 255,
+            height: 180,
+            child: CustomPaint(painter: _TrainingGlyph()),
+          ),
         ),
       );
 }
 
-class _PlanSpotlight extends StatelessWidget {
-  final TrainingPlan plan;
-  final VoidCallback onStart;
-  const _PlanSpotlight({required this.plan, required this.onStart});
+String _sessions(int count) => '$count ${count == 1 ? 'treino' : 'treinos'}';
+
+class _WeekPanel extends StatelessWidget {
+  final List<DateTime> days;
+  final List<int> dailyReps;
+  final int sessions;
+
+  const _WeekPanel({
+    required this.days,
+    required this.dailyReps,
+    required this.sessions,
+  });
+
   @override
-  Widget build(BuildContext context) => LiquidGlassCard(
-        tint: AppColors.mintStrong.withOpacity(0.22),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const _CardLabel(icon: Icons.trending_up, text: 'Plano recomendado'),
-          const SizedBox(height: 13),
-          Text(plan.level,
-              style: const TextStyle(
-                  color: AppColors.mint,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text(plan.title,
-              style: const TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.w900, height: 1.05)),
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final total = dailyReps.fold<int>(0, (sum, reps) => sum + reps);
+    final activeDays = dailyReps.where((reps) => reps > 0).length;
+    final showDayLabels = MediaQuery.textScalerOf(context).scale(12) <= 18;
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const _Eyebrow(
+              'Ritmo de treino', Icons.show_chart_rounded, AppColors.mint),
           const SizedBox(height: 8),
-          Text(plan.focus,
-              style: const TextStyle(color: AppColors.muted, fontSize: 12)),
-          const SizedBox(height: 12),
-          SizedBox(
-              width: double.infinity,
-              child: FilledButton.tonal(
-                  onPressed: onStart, child: const Text('Abrir plano'))),
-        ]),
+          _Heading('Atividade dos últimos 7 dias', theme.textTheme.titleLarge),
+          const SizedBox(height: 8),
+          if (total == 0)
+            const Text(
+              'Ainda não há treinos neste período. Regista um treino para veres a tua atividade.',
+              style: TextStyle(color: AppColors.muted),
+            )
+          else ...[
+            Text(
+              'Volume acumulado · $total ${total == 1 ? 'repetição' : 'repetições'}',
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${_sessions(sessions)} · $activeDays ${activeDays == 1 ? 'dia ativo' : 'dias ativos'}',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+            const SizedBox(height: 12),
+            ExcludeSemantics(
+              child: SizedBox(
+                height: 92,
+                width: double.infinity,
+                child: CustomPaint(painter: _ActivityChartPainter(dailyReps)),
+              ),
+            ),
+            if (showDayLabels)
+              ExcludeSemantics(
+                child: Row(
+                  children: [
+                    for (final day in days)
+                      Expanded(
+                        child: Center(
+                          child: Text('${day.day}',
+                              style: theme.textTheme.bodySmall),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            const SizedBox(height: 4),
+            ExpansionTile(
+              key: const PageStorageKey('weekly-repetitions-details'),
+              tilePadding: EdgeInsets.zero,
+              childrenPadding: const EdgeInsets.only(bottom: 4),
+              title: const Text('Ver contagem por dia'),
+              shape: const Border(),
+              collapsedShape: const Border(),
+              children: [
+                for (var i = 0; i < days.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(
+                        '${days[i].day}/${days[i].month}: ${dailyReps[i]} ${dailyReps[i] == 1 ? 'repetição' : 'repetições'}',
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LevelPanel extends StatelessWidget {
+  final GamificationState gamification;
+  final int activeStreak;
+
+  const _LevelPanel({required this.gamification, required this.activeStreak});
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const _Eyebrow('Evolução', Icons.bolt_rounded, AppColors.amber),
+            const SizedBox(height: 8),
+            _Heading('Nível ${gamification.level}',
+                Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(
+              activeStreak == 0
+                  ? 'Sem sequência ativa'
+                  : 'Sequência ativa: $activeStreak ${activeStreak == 1 ? 'dia' : 'dias'}',
+              style: const TextStyle(color: AppColors.muted),
+            ),
+            const SizedBox(height: 14),
+            LinearProgressIndicator(
+              value: gamification.levelProgress.clamp(0.0, 1.0),
+              semanticsLabel: 'Progresso para o próximo nível',
+            ),
+            const SizedBox(height: 8),
+            Text(
+                '${gamification.currentLevelXp} / 250 XP para o próximo nível'),
+          ],
+        ),
       );
 }
 
-class _ChallengeSpotlight extends StatelessWidget {
+class _PlanPanel extends StatelessWidget {
+  final TrainingPlan plan;
+  final bool completed;
+  final VoidCallback onStart;
+
+  const _PlanPanel({
+    required this.plan,
+    required this.completed,
+    required this.onStart,
+  });
+
+  @override
+  Widget build(BuildContext context) => _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Eyebrow(
+              completed ? 'Plano já concluído' : 'Plano por concluir',
+              Icons.layers_outlined,
+              AppColors.mint,
+            ),
+            const SizedBox(height: 8),
+            _Heading(plan.title, Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(plan.focus, style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 10),
+            Text(
+              '${plan.weeks} ${plan.weeks == 1 ? 'semana' : 'semanas'} · ${plan.level}',
+            ),
+            const SizedBox(height: 10),
+            FilledButton.tonalIcon(
+              onPressed: onStart,
+              icon: const Icon(Icons.arrow_forward_rounded),
+              label: const Text('Iniciar treino do plano'),
+            ),
+          ],
+        ),
+      );
+}
+
+class _ChallengePanel extends StatelessWidget {
   final PushUpChallenge challenge;
   final bool completed;
-  const _ChallengeSpotlight({required this.challenge, required this.completed});
+
+  const _ChallengePanel({required this.challenge, required this.completed});
+
   @override
-  Widget build(BuildContext context) => LiquidGlassCard(
-      tint: AppColors.amber.withOpacity(0.10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const _CardLabel(icon: Icons.flag_outlined, text: 'Desafio em foco'),
-          const Spacer(),
-          if (completed)
-            const Icon(Icons.verified, color: AppColors.mint, size: 19)
-        ]),
-        const SizedBox(height: 13),
-        Text(challenge.title,
-            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
-        const SizedBox(height: 5),
-        Text(challenge.subtitle,
-            style: const TextStyle(
-                color: AppColors.muted, fontSize: 12, height: 1.35)),
-        const SizedBox(height: 12),
-        Row(children: [
-          const Icon(Icons.water_drop, color: AppColors.amber, size: 16),
-          const SizedBox(width: 5),
-          Expanded(
-              child: Text(challenge.hydrationTip,
-                  style: const TextStyle(color: AppColors.muted, fontSize: 10)))
-        ]),
-        const SizedBox(height: 12),
-        LinearProgressIndicator(
-            value: completed ? 1 : 0.24,
-            minHeight: 7,
-            borderRadius: BorderRadius.circular(8),
-            backgroundColor: Colors.white10,
-            valueColor: const AlwaysStoppedAnimation(AppColors.amber))
-      ]));
+  Widget build(BuildContext context) => _Panel(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Eyebrow(
+              completed ? 'Desafio já concluído' : 'Desafio em foco',
+              completed ? Icons.verified_outlined : Icons.flag_outlined,
+              AppColors.amber,
+            ),
+            const SizedBox(height: 8),
+            _Heading(challenge.title, Theme.of(context).textTheme.titleLarge),
+            const SizedBox(height: 6),
+            Text(challenge.subtitle,
+                style: const TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 10),
+            Text('Meta: ${challenge.target}'),
+          ],
+        ),
+      );
 }
 
-class _CardLabel extends StatelessWidget {
-  final IconData icon;
+class _Heading extends StatelessWidget {
   final String text;
-  const _CardLabel({required this.icon, required this.text});
+  final TextStyle? style;
+
+  const _Heading(this.text, this.style);
+
   @override
-  Widget build(BuildContext context) => Row(children: [
-        Icon(icon, color: AppColors.mint, size: 17),
-        const SizedBox(width: 7),
-        Text(text,
-            style: const TextStyle(
-                color: AppColors.muted,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.2))
-      ]);
+  Widget build(BuildContext context) =>
+      Semantics(header: true, child: Text(text, style: style));
 }
 
-class _ActivityChartPainter extends CustomPainter {
+class _Eyebrow extends StatelessWidget {
+  final String text;
+  final IconData icon;
+  final Color color;
+
+  const _Eyebrow(this.text, this.icon, this.color);
+
+  @override
+  Widget build(BuildContext context) => Row(
+        children: [
+          Icon(icon, color: color, size: 17),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(color: color, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      );
+}
+
+class _Panel extends StatelessWidget {
+  final Widget child;
+  final bool highlight;
+
+  const _Panel({required this.child, this.highlight = false});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: highlight ? AppColors.field : AppColors.surface,
+          border: Border.all(
+            color: highlight ? AppColors.fieldOutline : AppColors.line,
+          ),
+          borderRadius: BorderRadius.circular(highlight ? 26 : 20),
+          gradient: highlight
+              ? const LinearGradient(
+                  begin: Alignment.bottomLeft,
+                  end: Alignment.topRight,
+                  colors: [AppColors.ink, AppColors.field],
+                )
+              : null,
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(highlight ? 20 : 16),
+          child: child,
+        ),
+      );
+}
+
+class _TrainingGlyph extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
     final grid = Paint()
-      ..color = Colors.white.withOpacity(0.07)
+      ..color = AppColors.mint.withValues(alpha: 0.12)
       ..strokeWidth = 1;
-    for (var i = 1; i < 4; i++)
-      canvas.drawLine(Offset(0, size.height * i / 4),
-          Offset(size.width, size.height * i / 4), grid);
-    final line = Paint()
+    for (var x = 18.0; x < size.width; x += 18) {
+      canvas.drawLine(Offset(x, 12), Offset(x, size.height - 12), grid);
+    }
+    for (var y = 18.0; y < size.height; y += 18) {
+      canvas.drawLine(Offset(6, y), Offset(size.width - 6, y), grid);
+    }
+    canvas.save();
+    canvas.clipRect(bounds);
+    const feet = Offset(25, 137);
+    const hips = Offset(112, 105);
+    const shoulders = Offset(184, 81);
+    const elbow = Offset(166, 109);
+    const hand = Offset(185, 137);
+    const neck = Offset(199, 85);
+    const head = Offset(210, 79);
+    final path = Path()
+      ..moveTo(feet.dx, feet.dy)
+      ..lineTo(hips.dx, hips.dy)
+      ..lineTo(shoulders.dx, shoulders.dy)
+      ..lineTo(neck.dx, neck.dy)
+      ..moveTo(shoulders.dx, shoulders.dy)
+      ..lineTo(elbow.dx, elbow.dy)
+      ..lineTo(hand.dx, hand.dy);
+    final rail = Paint()
+      ..color = AppColors.mint.withValues(alpha: 0.46)
+      ..strokeWidth = 2;
+    final figure = Paint()
       ..color = AppColors.mint
       ..strokeWidth = 3
       ..style = PaintingStyle.stroke
+      ..strokeJoin = StrokeJoin.round
       ..strokeCap = StrokeCap.round;
-    final fill = Paint()
-      ..color = AppColors.mint.withOpacity(0.12)
-      ..style = PaintingStyle.fill;
-    final points = List.generate(
-        9,
-        (i) => Offset(size.width * i / 8,
-            size.height * (0.72 - 0.18 * math.sin(i * 1.15) - (i / 8) * 0.23)));
-    final path = Path()..moveTo(points.first.dx, size.height);
-    for (final point in points) path.lineTo(point.dx, point.dy);
-    path.lineTo(points.last.dx, size.height);
-    path.close();
-    canvas.drawPath(path, fill);
-    final curve = Path()..moveTo(points.first.dx, points.first.dy);
-    for (var i = 1; i < points.length; i++)
-      curve.lineTo(points[i].dx, points[i].dy);
-    canvas.drawPath(curve, line);
-    for (final point in points)
-      canvas.drawCircle(point, 3.5, Paint()..color = AppColors.mint);
+    canvas.drawLine(const Offset(12, 145), const Offset(238, 145), rail);
+    canvas.drawPath(path, figure);
+    canvas.drawCircle(head, 9, figure);
+    final joint = Paint()..color = AppColors.mint;
+    for (final point in [feet, hips, shoulders, elbow, hand]) {
+      canvas.drawCircle(point, 3.5, joint);
+    }
+    canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _TrainingGlyph oldDelegate) => false;
+}
+
+class _ActivityChartPainter extends CustomPainter {
+  final List<int> dailyReps;
+
+  _ActivityChartPainter(this.dailyReps);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final highest = dailyReps.reduce(math.max);
+    if (highest == 0) return;
+    final grid = Paint()..color = AppColors.line;
+    for (var i = 1; i <= 4; i++) {
+      final y = (size.height - 1) * i / 4;
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), grid);
+    }
+    final cell = size.width / dailyReps.length;
+    for (var i = 0; i < dailyReps.length; i++) {
+      final h = (size.height - 4) * dailyReps[i] / highest;
+      if (h == 0) continue;
+      final bar = Paint()
+        ..color =
+            i == dailyReps.length - 1 ? AppColors.mint : AppColors.mintStrong;
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromLTWH(cell * (i + 0.24), size.height - h, cell * 0.52, h),
+          const Radius.circular(5),
+        ),
+        bar,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ActivityChartPainter oldDelegate) =>
+      !listEquals(oldDelegate.dailyReps, dailyReps);
 }
