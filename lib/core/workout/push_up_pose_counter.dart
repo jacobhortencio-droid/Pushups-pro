@@ -36,6 +36,7 @@ class PushUpPoseCounter {
   PushUpPosePhaseConfig config;
   PushUpPhase phase = PushUpPhase.unknown;
   DateTime? _lastRepAt;
+  DateTime? _lastTrackedAt;
   double _smoothedElbow = 180;
   double _smoothedBody = 0;
   bool _hasSample = false;
@@ -44,14 +45,13 @@ class PushUpPoseCounter {
       : config = config ?? const PushUpPosePhaseConfig();
 
   PushUpPoseResult add(PushUpPoseSample sample) {
-    if (sample.confidence < config.minimumConfidence) {
-      return PushUpPoseResult(
-        phase: phase,
-        confidence: sample.confidence,
-        repCompleted: false,
-        message: 'Aproxime-se e mantenha o corpo visível',
-      );
+    if (!sample.confidence.isFinite ||
+        sample.confidence < config.minimumConfidence ||
+        !sample.elbowAngle.isFinite ||
+        !sample.bodyDeviation.isFinite) {
+      return trackingUnavailable(sample.at, confidence: sample.confidence);
     }
+    _expireTracking(sample.at);
 
     if (!_hasSample) {
       _smoothedElbow = sample.elbowAngle;
@@ -72,6 +72,8 @@ class PushUpPoseCounter {
         message: 'Alinhe ombros, ancas e pernas',
       );
     }
+
+    _lastTrackedAt = sample.at;
 
     final top = _smoothedElbow >= config.topEnterAngle;
     final bottom = _smoothedElbow <= config.bottomEnterAngle;
@@ -128,12 +130,40 @@ class PushUpPoseCounter {
         PushUpPhase.ascending => 'Subida reconhecida',
       };
 
-  void reset() {
+  /// Short tracking losses are tolerated; a long gap discards the partial rep.
+  /// Call this even when the detector returns no pose.
+  PushUpPoseResult trackingUnavailable(DateTime at, {double confidence = 0}) {
+    _expireTracking(at);
+    return PushUpPoseResult(
+      phase: phase,
+      confidence: confidence.isFinite ? confidence.clamp(0.0, 1.0) : 0,
+      repCompleted: false,
+      message: 'Aproxime-se e mantenha o corpo visível',
+    );
+  }
+
+  void _expireTracking(DateTime at) {
+    final last = _lastTrackedAt;
+    if (last == null) return;
+    final gap = at.difference(last);
+    if (gap.isNegative) {
+      reset();
+    } else if (gap >= config.maximumTrackingGap) {
+      _resetMovement();
+    }
+  }
+
+  void _resetMovement() {
     phase = PushUpPhase.unknown;
-    _lastRepAt = null;
+    _lastTrackedAt = null;
     _hasSample = false;
     _smoothedElbow = 180;
     _smoothedBody = 0;
+  }
+
+  void reset() {
+    _resetMovement();
+    _lastRepAt = null;
   }
 }
 
@@ -146,6 +176,7 @@ class PushUpPosePhaseConfig {
   final double minimumConfidence;
   final double smoothing;
   final int cooldownMs;
+  final Duration maximumTrackingGap;
 
   const PushUpPosePhaseConfig({
     this.topEnterAngle = 155,
@@ -156,6 +187,7 @@ class PushUpPosePhaseConfig {
     this.minimumConfidence = 0.62,
     this.smoothing = 0.45,
     this.cooldownMs = 450,
+    this.maximumTrackingGap = const Duration(milliseconds: 800),
   }) : assert(smoothing > 0 && smoothing <= 1);
 
   double get range => math.max(0, topEnterAngle - bottomEnterAngle);
