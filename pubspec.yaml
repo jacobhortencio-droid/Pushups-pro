@@ -1,7 +1,7 @@
 name: flexoes_pro
 description: Aplicativo multiplataforma em Flutter para contagem de flexões por toque no ecrã, pausas configuráveis, rotinas e Desafio de Natal.
 publish_to: 'none'
-version: 1.9.2+12
+version: 1.9.3+13
 
 environment:
   sdk: '>=3.3.0 <4.0.0'

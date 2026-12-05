@@ -6,6 +6,7 @@ import 'dart:typed_data';
 // ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flexoes_pro/screens/camera_workout_screen.dart';
+import 'package:flexoes_pro/services/screen_awake.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
@@ -15,6 +16,8 @@ class _FakeCamera extends CameraPlatform {
   final streamingIds = <int>[];
   final stoppedIds = <int>[];
   final openedIds = <int>[];
+  final presets = <ResolutionPreset?>[];
+  bool rejectHd = false;
   final _frames = <int, StreamController<CameraImageData>>{};
   Completer<void>? firstInitialization;
 
@@ -39,6 +42,10 @@ class _FakeCamera extends CameraPlatform {
   ) async {
     final id = openedIds.length + 1;
     openedIds.add(id);
+    presets.add(mediaSettings.resolutionPreset);
+    if (rejectHd && mediaSettings.resolutionPreset == ResolutionPreset.high) {
+      throw CameraException('ResolutionUnsupported', 'HD unavailable');
+    }
     return id;
   }
 
@@ -117,8 +124,18 @@ void main() {
   const detectorChannel = MethodChannel('google_mlkit_pose_detector');
   late CameraPlatform previousPlatform;
   late _FakeCamera camera;
+  late List<bool> wakeCalls;
 
   setUp(() {
+    wakeCalls = [];
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      ScreenAwake.channel,
+      (call) async {
+        expect(call.arguments['scope'], 'camera');
+        wakeCalls.add(call.arguments['enabled'] as bool);
+        return null;
+      },
+    );
     previousPlatform = CameraPlatform.instance;
     camera = _FakeCamera();
     CameraPlatform.instance = camera;
@@ -130,6 +147,10 @@ void main() {
   });
 
   tearDown(() {
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      ScreenAwake.channel,
+      null,
+    );
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       detectorChannel,
       null,
@@ -170,6 +191,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     expect(camera.disposedIds, [1, 2]);
+    expect(wakeCalls, [true, false, true, false]);
   });
 
   testWidgets('liberta uma abertura tardia sem ativar o fluxo obsoleto', (
@@ -310,6 +332,78 @@ void main() {
     await tester.pump();
     expect(counted, 1);
     expect(find.text('1 flexão nesta câmara'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('pede HD, mostra a resolução efetiva e permite modo fluido',
+      (tester) async {
+    await open(tester);
+    expect(camera.presets, [ResolutionPreset.high]);
+    expect(find.text('Pré-visualização: 640 × 480'), findsOneWidget);
+    await tester.tap(find.byTooltip('Qualidade da câmara'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.ancestor(
+      of: find.text('Mais fluida'),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    ));
+    await tester.pumpAndSettle();
+    expect(camera.presets, [ResolutionPreset.high, ResolutionPreset.medium]);
+    expect(camera.disposedIds, [1]);
+    expect(wakeCalls, [true]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(wakeCalls, [true, false]);
+  });
+
+  testWidgets('usa o perfil médio se o dispositivo recusar HD', (tester) async {
+    camera.rejectHd = true;
+    await open(tester);
+    expect(camera.presets, [ResolutionPreset.high, ResolutionPreset.medium]);
+    expect(camera.streamingIds, [2]);
+    expect(find.byKey(const ValueKey('camera-2')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(wakeCalls, [true, false]);
+  });
+
+  testWidgets('reinicia após ausência de imagem sem desligar o ecrã',
+      (tester) async {
+    await open(tester);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.tap(find.text('Reiniciar câmara'));
+    await tester.pumpAndSettle();
+    expect(camera.streamingIds, [1, 2]);
+    expect(wakeCalls, [true]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('reiniciar abandona uma inferência que deixou de responder',
+      (tester) async {
+    final stuck = Completer<Object?>();
+    var called = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      if (++called == 1) return stuck.future;
+      return <Object>[];
+    });
+    await open(tester);
+    camera.emitFrame(1);
+    await tester.pump();
+    expect(called, 1);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pump();
+    await tester.tap(find.text('Reiniciar câmara'));
+    await tester.pumpAndSettle();
+    camera.emitFrame(2);
+    await tester.pumpAndSettle();
+    expect(called, 2);
+    expect(find.textContaining('cotovelo, pulso e anca'), findsOneWidget);
+    stuck.complete(<Object>[]);
+    await tester.pumpAndSettle();
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });

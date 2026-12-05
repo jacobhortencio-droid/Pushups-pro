@@ -12,6 +12,7 @@ import 'screens/guide_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/feedback_service.dart';
 import 'services/storage_service.dart';
+import 'services/screen_awake.dart';
 
 void main() {
   runApp(const FlexoesProApp());
@@ -52,6 +53,7 @@ class _HomeShellState extends State<HomeShell> {
       _tabIndex = index;
       if (_primaryTabs.contains(index)) _lastPrimaryTab = index;
     });
+    _applyWakelock();
   }
 
   bool _loaded = false;
@@ -182,9 +184,21 @@ class _HomeShellState extends State<HomeShell> {
         : 'Treino parcial guardado: $totalReps flexões.');
   }
 
-  Future<void> _applyWakelock() async {
-    // A integração nativa WakeLock será ativada na fase de plataforma.
-    // A preferência continua guardada para não alterar o contrato da UI.
+  bool _holdingWorkoutScreen = false;
+
+  void _applyWakelock() {
+    final active = _loaded && _tabIndex == 1 && _settings.keepScreenOn;
+    if (active == _holdingWorkoutScreen) return;
+    _holdingWorkoutScreen = active;
+    ScreenAwake.set(ScreenAwakeScope.workout, active);
+  }
+
+  @override
+  void dispose() {
+    if (_holdingWorkoutScreen) {
+      ScreenAwake.set(ScreenAwakeScope.workout, false);
+    }
+    super.dispose();
   }
 
   Future<void> _openRoutine(PushUpRoutine routine) async {
@@ -199,6 +213,7 @@ class _HomeShellState extends State<HomeShell> {
       _tabIndex = 1;
       _lastPrimaryTab = 1;
     });
+    _applyWakelock();
   }
 
   @override

@@ -192,22 +192,83 @@ jobs:
             cat "$RUNNER_TEMP/flex-ui.xml"
             exit 1
           fi
+          analyzing=0
           for lens in front back; do
             for i in 1 2 3 4; do
               sleep 3
               if dump && grep -F 'cotovelo, pulso e anca' "$RUNNER_TEMP/flex-ui.xml" > /dev/null; then
                 echo "Camera frames from the $lens lens reached native ML Kit."
-                exit 0
+                analyzing=1
+                break 2
               fi
             done
             if [ "$lens" = front ]; then
               press_label 'Trocar de câmara' || true
             fi
           done
-          cat "$RUNNER_TEMP/flex-ui.xml"
-          adb logcat -d | grep -Ei 'FlexPose|ImageError|MLKit|Camera2CameraImpl|UnsatisfiedLinkError|MlKitException|PoseDetector|CameraDevice' | tail -140 || true
-          adb logcat -d -b crash -t 120 || true
-          exit 1
+          if [ "$analyzing" -ne 1 ]; then
+            cat "$RUNNER_TEMP/flex-ui.xml"
+            adb logcat -d | grep -Ei 'FlexPose|ImageError|MLKit|Camera2CameraImpl|UnsatisfiedLinkError|MlKitException|PoseDetector|CameraDevice' | tail -140 || true
+            adb logcat -d -b crash -t 120 || true
+            exit 1
+          fi
+          python3 - "$RUNNER_TEMP/flex-ui.xml" <<'PY'
+          import sys, xml.etree.ElementTree as ET
+          for node in ET.parse(sys.argv[1]).iter('node'):
+              label = node.get('content-desc', '') or node.get('text', '')
+              if label.startswith('Pré-visualização:'):
+                  print(label)
+                  break
+          else:
+              sys.exit('No negotiated preview dimensions shown')
+          PY
+          expect_keep_screen_on() {
+            adb shell dumpsys window windows > "$RUNNER_TEMP/flex-windows.txt"
+            python3 - "$RUNNER_TEMP/flex-windows.txt" "$pkg" "$1" <<'PY'
+          import re, sys
+          data = open(sys.argv[1]).read()
+          chunks = re.split(r'(?m)^\s*Window #\d+ ', data)
+          matched = [z for z in chunks[1:]
+                     if sys.argv[2] in z.splitlines()[0]
+                     and 'MainActivity' in z.splitlines()[0]]
+          if not matched:
+              sys.exit('App window not found')
+          def kept(z):
+              for line in z.splitlines():
+                  value = re.search(r'\bfl=(0x[0-9a-fA-F]+)', line)
+                  if value and int(value[1], 16) & 0x80:
+                      return True
+                  if re.search(r'\bKEEP_SCREEN_ON\b', line):
+                      return True
+              return False
+          enabled = any(map(kept, matched))
+          print('Keep-screen-on flag:', enabled)
+          if enabled != (sys.argv[3] == 'true'):
+              print(matched[0][:4000])
+              sys.exit('Unexpected keep-screen-on flag')
+          PY
+          }
+          expect_keep_screen_on true
+          adb shell settings put global stay_on_while_plugged_in 0
+          adb shell settings put system screen_off_timeout 5000
+          sleep 12
+          adb shell dumpsys power | grep -F 'mWakefulness=Awake' > /dev/null
+          dump
+          grep -F 'Contagem inteligente' "$RUNNER_TEMP/flex-ui.xml" > /dev/null
+          adb shell settings put system screen_off_timeout 60000
+          adb shell input keyevent 4
+          sleep 1
+          dump
+          press_label Hoje || {
+            xy=$(adb shell wm size | tail -1 | awk '{print $NF}' | tr x ' ')
+            read -r width height <<< "$xy"
+            adb shell input tap "$((width / 8))" "$((height - height / 12))"
+          }
+          sleep 1
+          dump
+          grep -F 'Treina com intenção.' "$RUNNER_TEMP/flex-ui.xml" > /dev/null
+          expect_keep_screen_on false
+          echo 'Display remained awake past timeout in camera mode and the flag cleared on return to Hoje.'
           BASH
 
       - name: Start the release APK and verify the home screen

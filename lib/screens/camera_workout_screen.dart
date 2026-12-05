@@ -10,6 +10,16 @@ import '../core/theme/app_theme.dart';
 import '../core/workout/pose_camera_image.dart';
 import '../core/workout/push_up_pose_counter.dart';
 import '../core/workout/push_up_pose_geometry.dart';
+import '../services/screen_awake.dart';
+
+enum _CameraQuality {
+  sharp('Mais nítida', ResolutionPreset.high),
+  smooth('Mais fluida', ResolutionPreset.medium);
+
+  const _CameraQuality(this.label, this.preset);
+  final String label;
+  final ResolutionPreset preset;
+}
 
 class CameraWorkoutScreen extends StatefulWidget {
   final ValueChanged<PushUpPoseResult> onPoseResult;
@@ -23,7 +33,7 @@ class CameraWorkoutScreen extends StatefulWidget {
 class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     with WidgetsBindingObserver {
   CameraController? _controller;
-  late final PoseDetector _detector;
+  PoseDetector _detector = _newDetector();
   final _counter = PushUpPoseCounter();
   final _geometry = PushUpPoseGeometry();
   List<CameraDescription> _cameras = const [];
@@ -32,6 +42,11 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   DeviceOrientation? _lastOrientation;
   int _reps = 0;
   int _frameFailures = 0;
+  bool _holdingScreen = false;
+  bool _recoveryAvailable = false;
+  _CameraQuality _quality = _CameraQuality.sharp;
+  _CameraQuality _activeQuality = _CameraQuality.sharp;
+  int _hudConfidence = 0;
   final _frameClock = Stopwatch()..start();
   final _frameEpoch = DateTime.utc(2000);
   Future<void> _cameraOperations = Future<void>.value();
@@ -52,14 +67,15 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _detector = PoseDetector(
-      options: PoseDetectorOptions(mode: PoseDetectionMode.stream),
-    );
     final state = WidgetsBinding.instance.lifecycleState;
     if (state == null || state == AppLifecycleState.resumed) {
       _resumeCamera();
     }
   }
+
+  static PoseDetector _newDetector() => PoseDetector(
+        options: PoseDetectorOptions(mode: PoseDetectionMode.stream),
+      );
 
   bool _isCurrent(int generation) =>
       mounted && !_disposed && _foreground && generation == _generation;
@@ -77,10 +93,22 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void _resumeCamera() {
     if (_foreground || _disposed) return;
     _foreground = true;
+    _setScreenAwake(true);
     final generation = ++_generation;
     setState(() => _status = 'A iniciar câmara…');
     _enqueueCameraOperation(() => _initCamera(generation));
   }
+
+  void _setScreenAwake(bool value) {
+    if (_holdingScreen == value) return;
+    _holdingScreen = value;
+    unawaited(ScreenAwake.set(ScreenAwakeScope.camera, value));
+  }
+
+  static bool _isPermissionError(Object error) =>
+      error is CameraException &&
+      (error.code.contains('AccessDenied') ||
+          error.code.contains('AccessRestricted'));
 
   Future<void> _initCamera(int generation) async {
     if (!_isCurrent(generation)) return;
@@ -99,25 +127,47 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       );
       _preferredCamera = camera;
       final android = defaultTargetPlatform == TargetPlatform.android;
-      final controller = CameraController(
-        camera,
-        ResolutionPreset.medium,
-        enableAudio: false,
-        imageFormatGroup:
-            android ? ImageFormatGroup.yuv420 : ImageFormatGroup.bgra8888,
-      );
-      pending = controller;
-      await controller.initialize();
-      if (!_isCurrent(generation)) return;
-      await controller.startImageStream(
-        (image) => _onFrame(image, controller, generation),
-      );
-      if (!_isCurrent(generation)) return;
-      setState(() => _controller = controller);
-      _armFrameWatchdog(generation);
-      pending = null;
+      final quality = _quality;
+      for (final attempt in [
+        quality,
+        if (quality != _CameraQuality.smooth) _CameraQuality.smooth,
+      ]) {
+        final controller = CameraController(
+          camera,
+          attempt.preset,
+          enableAudio: false,
+          imageFormatGroup:
+              android ? ImageFormatGroup.yuv420 : ImageFormatGroup.bgra8888,
+        );
+        pending = controller;
+        try {
+          await controller.initialize();
+          if (!_isCurrent(generation)) return;
+          await controller.startImageStream(
+            (image) => _onFrame(image, controller, generation),
+          );
+          if (!_isCurrent(generation)) return;
+          setState(() {
+            _controller = controller;
+            _activeQuality = attempt;
+          });
+          _armFrameWatchdog(generation);
+          pending = null;
+          return;
+        } catch (error) {
+          if (!_isCurrent(generation) ||
+              _isPermissionError(error) ||
+              attempt == _CameraQuality.smooth) {
+            rethrow;
+          }
+          pending = null;
+          await _releaseController(controller);
+          if (!_isCurrent(generation)) return;
+        }
+      }
     } catch (_) {
       if (_isCurrent(generation)) {
+        _setScreenAwake(false);
         setState(() => _status =
             'Câmara indisponível. Confirma a permissão ou usa o modo manual.');
       }
@@ -144,13 +194,17 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       _geometry.reset();
     }
     final at = _frameEpoch.add(_frameClock.elapsed);
-    _inference = _analyzeFrame(
+    final inference = _analyzeFrame(
       image,
       controller,
       orientation,
       generation,
       at,
-    ).whenComplete(() => _inference = null);
+    );
+    _inference = inference;
+    unawaited(inference.whenComplete(() {
+      if (identical(_inference, inference)) _inference = null;
+    }));
   }
 
   Future<void> _analyzeFrame(
@@ -207,13 +261,13 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     if (!_isCurrent(generation)) return;
     final tracking = _counter.trackingUnavailable(at);
     if (++_frameFailures < 3) return;
+    if (!_recoveryAvailable) setState(() => _recoveryAvailable = true);
     _publishResult(
       PushUpPoseResult(
         phase: tracking.phase,
         confidence: 0,
         repCompleted: false,
-        message:
-            'Não consegui analisar a imagem. Experimenta trocar de câmara.',
+        message: 'Não consegui analisar a imagem. Podes reiniciar a câmara.',
       ),
       generation,
     );
@@ -236,12 +290,18 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       return;
     }
     final last = _lastResult;
+    // Confidence jitter alone should not rebuild the camera for every frame.
+    final confidence = (result.confidence.clamp(0.0, 1.0) * 10).round();
+    final recovered = _recoveryAvailable && _frameFailures == 0;
     if (result.repCompleted ||
+        recovered ||
         result.phase != last.phase ||
         result.message != last.message ||
-        result.confidence != last.confidence) {
+        confidence != _hudConfidence) {
       setState(() {
         _lastResult = result;
+        _hudConfidence = confidence;
+        if (recovered) _recoveryAvailable = false;
         if (result.repCompleted) _reps++;
       });
     }
@@ -257,21 +317,64 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       orElse: () =>
           _cameras.firstWhere((c) => c.name != current.description.name),
     );
+    _restartCamera('A trocar de câmara…');
+  }
+
+  void _changeQuality(_CameraQuality value) {
+    if (!_foreground || _controller == null || _activeQuality == value) return;
+    _quality = value;
+    _restartCamera('A ajustar a qualidade…');
+  }
+
+  void _clearFrameState() {
     _frameWatchdog?.cancel();
     _counter.reset();
     _geometry.reset();
     _lastOrientation = null;
     _frameFailures = 0;
+    _hudConfidence = 0;
+    _recoveryAvailable = false;
+  }
+
+  void _restartCamera(String status) {
+    final controller = _controller;
+    if (!_foreground || controller == null) return;
+    // A native call can stall. Retire that detector so a manual restart
+    // can use a fresh one rather than waiting forever for the old callback.
+    if (_recoveryAvailable && _inference != null) {
+      final oldDetector = _detector;
+      final oldInference = _inference;
+      _detector = _newDetector();
+      _inference = null;
+      unawaited(_closeDetector(oldDetector, oldInference));
+    }
+    _clearFrameState();
     final generation = ++_generation;
     setState(() {
       _controller = null;
       _lastResult = _initialResult;
-      _status = 'A trocar de câmara…';
+      _status = status;
     });
     _enqueueCameraOperation(() async {
-      await _releaseController(current);
+      await _releaseController(controller);
       await _initCamera(generation);
     });
+  }
+
+  Future<void> _closeDetector(
+    PoseDetector detector,
+    Future<void>? pending,
+  ) async {
+    try {
+      await pending?.timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      // Closing cancels/abandons the stuck native detector.
+    }
+    try {
+      await detector.close().timeout(const Duration(seconds: 2));
+    } catch (error) {
+      debugPrint('FlexPose: detector cleanup (${error.runtimeType})');
+    }
   }
 
   Future<void> _releaseController(CameraController? controller) async {
@@ -293,12 +396,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     }
     if (!_foreground) return;
     _foreground = false;
+    _setScreenAwake(false);
     ++_generation;
-    _frameWatchdog?.cancel();
-    _counter.reset();
-    _geometry.reset();
-    _lastOrientation = null;
-    _frameFailures = 0;
+    _clearFrameState();
     final controller = _controller;
     setState(() {
       _controller = null;
@@ -312,6 +412,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void dispose() {
     _disposed = true;
     _foreground = false;
+    _setScreenAwake(false);
     ++_generation;
     _frameClock.stop();
     _frameWatchdog?.cancel();
@@ -322,8 +423,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       try {
         await _releaseController(controller);
       } finally {
-        await _inference;
-        await _detector.close();
+        await _closeDetector(_detector, _inference);
       }
     });
     super.dispose();
@@ -336,6 +436,20 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       appBar: AppBar(
         title: const Text('Contagem inteligente'),
         actions: [
+          if (controller != null)
+            PopupMenuButton<_CameraQuality>(
+              tooltip: 'Qualidade da câmara',
+              icon: const Icon(Icons.hd_outlined),
+              onSelected: _changeQuality,
+              itemBuilder: (_) => [
+                for (final quality in _CameraQuality.values)
+                  CheckedPopupMenuItem(
+                    value: quality,
+                    checked: quality == _activeQuality,
+                    child: Text(quality.label),
+                  ),
+              ],
+            ),
           if (controller != null && _cameras.length > 1)
             IconButton(
               tooltip: 'Trocar de câmara',
@@ -347,7 +461,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       body: controller?.value.isInitialized == true
           ? Stack(children: [
               Positioned.fill(child: Center(child: CameraPreview(controller!))),
-              _hud(),
+              _hud(controller.value.previewSize),
             ])
           : Center(
               child: Padding(
@@ -367,7 +481,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     );
   }
 
-  Widget _hud() => Positioned(
+  Widget _hud(Size? previewSize) => Positioned(
         left: 12,
         right: 12,
         bottom: 12,
@@ -389,6 +503,11 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                       '$_reps ${_reps == 1 ? 'flexão nesta câmara' : 'flexões nesta câmara'}',
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
+                    if (previewSize != null)
+                      Text(
+                        'Pré-visualização: ${previewSize.width.round()} × ${previewSize.height.round()}',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     const SizedBox(height: 3),
                     Text(
                       _lastResult.confidence <= 0
@@ -416,9 +535,15 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                       ),
                     const SizedBox(height: 8),
                     LinearProgressIndicator(
-                      value: _lastResult.confidence.clamp(0.0, 1.0),
+                      value: _hudConfidence / 10,
                       semanticsLabel: 'Confiança do enquadramento',
                     ),
+                    if (_recoveryAvailable)
+                      TextButton.icon(
+                        onPressed: () => _restartCamera('A reiniciar câmara…'),
+                        icon: const Icon(Icons.refresh),
+                        label: const Text('Reiniciar câmara'),
+                      ),
                     Align(
                       alignment: Alignment.centerLeft,
                       child: TextButton.icon(

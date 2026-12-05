@@ -111,7 +111,9 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         SwitchListTile(
-          title: const Text('Manter ecrã ligado durante o treino'),
+          title: const Text('Manter o ecrã ligado no treino manual'),
+          subtitle:
+              const Text('Na contagem por câmara, o ecrã fica sempre ligado.'),
           value: settings.keepScreenOn,
           onChanged: (v) {
             settings.keepScreenOn = v;
