@@ -4,6 +4,7 @@ import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
+import '../core/theme/app_theme.dart';
 import '../core/workout/push_up_pose_counter.dart';
 
 class CameraWorkoutScreen extends StatefulWidget {
@@ -338,29 +339,54 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   Widget _hud() => Positioned(
-        left: 16,
-        right: 16,
-        bottom: 24,
-        child: Card(
-          color: const Color(0xEE0B1220),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child:
-                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(_lastResult.phase.name.toUpperCase(),
-                  style: const TextStyle(
-                      color: Color(0xFF6EE7B7), fontWeight: FontWeight.bold)),
-              const SizedBox(height: 6),
-              Text(_lastResult.message,
-                  style: const TextStyle(color: Colors.white)),
-              const SizedBox(height: 8),
-              LinearProgressIndicator(
-                  value: _lastResult.confidence.clamp(0.0, 1.0)),
-              const SizedBox(height: 5),
-              Text(
-                  'Confiança ${(100 * _lastResult.confidence).round()}% · só conta cima → baixo → cima',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ]),
+        left: 12,
+        right: 12,
+        bottom: 12,
+        child: SafeArea(
+          top: false,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(context).height * 0.49,
+            ),
+            child: Card(
+              margin: EdgeInsets.zero,
+              color: AppColors.surface.withValues(alpha: 0.96),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      switch (_lastResult.phase) {
+                        PushUpPhase.unknown => 'Enquadramento',
+                        PushUpPhase.top => 'Posição superior',
+                        PushUpPhase.descending => 'Descida',
+                        PushUpPhase.bottom => 'Posição inferior',
+                        PushUpPhase.ascending => 'Subida',
+                      },
+                      style: const TextStyle(
+                          color: AppColors.violet, fontWeight: FontWeight.w900),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(_lastResult.message,
+                        style: const TextStyle(color: AppColors.text)),
+                    const SizedBox(height: 8),
+                    LinearProgressIndicator(
+                      value: _lastResult.confidence.clamp(0.0, 1.0),
+                      semanticsLabel: 'Confiança do enquadramento',
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: () => Navigator.maybePop(context),
+                        icon: const Icon(Icons.touch_app_outlined),
+                        label: const Text('Usar modo manual'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       );
@@ -370,7 +396,7 @@ class _GuidePainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()
-      ..color = const Color(0xAA6EE7B7)
+      ..color = AppColors.violet.withValues(alpha: 0.66)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2;
     final rect = Rect.fromCenter(
