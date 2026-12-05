@@ -144,6 +144,8 @@ void main() {
     );
     expect(builds, 0);
     final copy = find.text('Copiar CSV');
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -260));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(copy);
     await tester.tap(copy);
     await tester.pumpAndSettle();
