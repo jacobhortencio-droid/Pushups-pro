@@ -1,7 +1,8 @@
-import 'dart:ui';
 import 'package:flutter/material.dart';
+
 import '../theme/app_theme.dart';
 
+/// A frosted-looking surface without a per-card backdrop blur pass.
 class LiquidGlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -20,32 +21,34 @@ class LiquidGlassCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = ClipRRect(
+    final background = tint == null
+        ? AppColors.surfaceRaised
+        : Color.alphaBlend(tint!, AppColors.surfaceRaised);
+    final decoration = BoxDecoration(
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [background, AppColors.surface],
+      ),
       borderRadius: borderRadius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          padding: padding,
-          decoration: BoxDecoration(
-            color: tint ?? AppColors.surface.withOpacity(0.78),
-            borderRadius: borderRadius,
-            border: Border.all(color: Colors.white.withOpacity(0.10)),
-            boxShadow: [
-              BoxShadow(
-                  color: AppColors.mintStrong.withOpacity(0.08),
-                  blurRadius: 28,
-                  offset: const Offset(0, 12)),
-            ],
-          ),
-          child: child,
+      border: Border.all(color: AppColors.line),
+    );
+    final content = Padding(padding: padding, child: child);
+    if (onTap == null) {
+      return DecoratedBox(decoration: decoration, child: content);
+    }
+    return Material(
+      color: Colors.transparent,
+      borderRadius: borderRadius,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: decoration,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: borderRadius,
+          child: content,
         ),
       ),
     );
-    return onTap == null
-        ? content
-        : Semantics(
-            button: true,
-            child: InkWell(
-                onTap: onTap, borderRadius: borderRadius, child: content));
   }
 }
