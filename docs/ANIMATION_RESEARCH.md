@@ -87,6 +87,25 @@ Integrar MediaPipe Pose Landmarker Lite/CPU em módulo separado. Implementar vis
 - Dependências experimentais ficam pinadas e protegidas por feature flag.
 - A experiência acessível mantém texto, estados sem cor e controlos sem animação.
 
+## Contagem de flexões sem usar o queixo
+
+O sensor de proximidade do telefone não é uma boa solução. No Android ele foi pensado principalmente para detetar quando o rosto está próximo do ecrã durante uma chamada. Alguns aparelhos devolvem apenas `near/far`, outros devolvem centímetros, e o alcance típico varia por dispositivo; a documentação indica que o estado distante costuma ser superior a 5 cm. Isso não mede a distância do peito ao chão e não acompanha o corpo durante uma flexão. [15]
+
+O acelerómetro e o giroscópio podem reconhecer padrões de movimento, mas só são úteis se o telefone estiver preso ao corpo ou colocado numa posição muito controlada. Um telefone pousado no chão não fornece uma medida fiável da altura do peito. A integração também ficaria dependente da orientação, do local onde o aparelho é colocado e de filtros para remover gravidade e ruído. [16]
+
+A solução recomendada é usar a câmera em visão lateral ou a cerca de 45 graus. O detector deve acompanhar ombro, cotovelo, punho, anca, joelho e tornozelo, em vez do queixo. MediaPipe Pose Landmarker fornece 33 landmarks 3D, coordenadas normalizadas e coordenadas de mundo, além de `visibility` e `presence`, e foi desenhado para análise de postura e movimentos em imagens, vídeo e streams de câmera. [17]
+
+O contador deve usar uma máquina de estados com histerese:
+
+1. **Preparado:** confirmar que existe uma pessoa, que o perfil é lateral/oblíquo e que ombro, cotovelo, punho e anca têm confiança suficiente.
+2. **Em cima:** calcular o ângulo ombro–cotovelo–punho. Uma extensão próxima de 155–170 graus pode marcar a posição superior, com limiares calibráveis por utilizador.
+3. **Em baixo:** aceitar a repetição quando o ângulo do cotovelo descer para uma faixa configurável, por exemplo 70–105 graus, e o corpo continuar alinhado entre ombro e anca. Não exigir contacto com o chão.
+4. **Concluída:** contar apenas quando a pessoa regressar à posição superior. Um cooldown temporal, suavização e exigência de sequência cima → baixo → cima evitam contagem dupla.
+
+Para aparelhos modestos, o pipeline deve analisar uma resolução mínima próxima de 480×360, limitar a taxa de inferência e descartar frames antigos quando o processamento ficar atrasado. O CameraX documenta `KEEP_ONLY_LATEST` como estratégia apropriada para manter baixa latência em análises que não conseguem acompanhar todos os frames. [18] Como alternativa Android mais simples, o ML Kit Pose Detection também acompanha 33 landmarks em modo de stream e oferece fallback CPU; a documentação publica um impacto aproximado de 10,1 MB para o SDK rápido, mas a API está em beta. [19]
+
+O telefone deve ficar apoiado a uma distância suficiente para enquadrar o corpo inteiro, com boa iluminação e sem pessoas adicionais no campo de visão. A primeira versão deve mostrar um guia de posicionamento, indicador de confiança e modo manual de reserva. A inferência pode ser local, sem enviar imagens para um servidor, mas a app deve pedir permissão de câmera, explicar o processamento e permitir desligá-lo.
+
 ## Skills e agentes encontrados
 
 A pesquisa de skills verificadas nos repositórios consultados não encontrou uma skill específica já pronta para animação fitness/Flutter 3D. As fontes verificadas apontam para uso de agentes de programação generalistas com instruções especializadas, combinados com documentação oficial dos runtimes. Para este projeto, é mais seguro manter as decisões de arquitetura e licenciamento no repositório do que importar uma skill não específica.
@@ -107,3 +126,8 @@ A pesquisa de skills verificadas nos repositórios consultados não encontrou um
 [12]: https://www.mixamo.com/ "Adobe Mixamo"
 [13]: https://helpx.adobe.com/creative-cloud/faq/mixamo-faq.html "Mixamo FAQ"
 [14]: https://developer.android.com/ndk/guides/abis "Android ABIs"
+[15]: https://developer.android.com/develop/sensors-and-location/sensors/sensors_position "Android position and proximity sensors"
+[16]: https://developer.android.com/develop/sensors-and-location/sensors/sensors_motion "Android motion sensors"
+[17]: https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker "MediaPipe Pose Landmarker"
+[18]: https://developer.android.com/media/camera/camerax/analyze "CameraX ImageAnalysis"
+[19]: https://developers.google.com/ml-kit/vision/pose-detection/android "ML Kit Pose Detection for Android"
