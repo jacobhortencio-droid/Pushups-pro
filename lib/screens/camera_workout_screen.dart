@@ -1,8 +1,9 @@
 import 'dart:math' as math;
-import 'dart:typed_data';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
+
 import '../core/workout/push_up_pose_counter.dart';
 
 class CameraWorkoutScreen extends StatefulWidget {
@@ -19,14 +20,21 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   CameraController? _controller;
   late final PoseDetector _detector;
   final _counter = PushUpPoseCounter();
-  bool _processing = false;
+  final _frameClock = Stopwatch()..start();
+  final _frameEpoch = DateTime.utc(2000);
+  Future<void> _cameraOperations = Future<void>.value();
+  Future<void>? _inference;
+  int _generation = 0;
+  bool _foreground = false;
+  bool _disposed = false;
   String _status = 'A iniciar câmera…';
-  PushUpPoseResult _lastResult = const PushUpPoseResult(
+  static const _initialResult = PushUpPoseResult(
     phase: PushUpPhase.unknown,
     confidence: 0,
     repCompleted: false,
     message: 'Coloque-se de lado a cerca de 2 metros',
   );
+  PushUpPoseResult _lastResult = _initialResult;
 
   @override
   void initState() {
@@ -35,12 +43,39 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _detector = PoseDetector(
       options: PoseDetectorOptions(mode: PoseDetectionMode.stream),
     );
-    _initCamera();
+    final state = WidgetsBinding.instance.lifecycleState;
+    if (state == null || state == AppLifecycleState.resumed) {
+      _resumeCamera();
+    }
   }
 
-  Future<void> _initCamera() async {
+  bool _isCurrent(int generation) =>
+      mounted && !_disposed && _foreground && generation == _generation;
+
+  void _enqueueCameraOperation(Future<void> Function() operation) {
+    _cameraOperations = _cameraOperations.then((_) => operation()).catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      // A failed cleanup must not prevent a new foreground session.
+      debugPrint('Falha no ciclo de vida da câmera: ${error.runtimeType}');
+    });
+  }
+
+  void _resumeCamera() {
+    if (_foreground || _disposed) return;
+    _foreground = true;
+    final generation = ++_generation;
+    setState(() => _status = 'A iniciar câmera…');
+    _enqueueCameraOperation(() => _initCamera(generation));
+  }
+
+  Future<void> _initCamera(int generation) async {
+    if (!_isCurrent(generation)) return;
+    CameraController? pending;
     try {
       final cameras = await availableCameras();
+      if (!_isCurrent(generation)) return;
       if (cameras.isEmpty) throw StateError('Nenhuma câmera encontrada');
       final camera = cameras.firstWhere(
         (c) => c.lensDirection == CameraLensDirection.front,
@@ -52,76 +87,138 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         enableAudio: false,
         imageFormatGroup: ImageFormatGroup.nv21,
       );
+      pending = controller;
       await controller.initialize();
-      if (!mounted) {
-        await controller.dispose();
-        return;
+      if (!_isCurrent(generation)) return;
+      await controller.startImageStream(
+        (image) => _onFrame(image, controller, generation),
+      );
+      if (!_isCurrent(generation)) return;
+      setState(() => _controller = controller);
+      pending = null;
+    } catch (_) {
+      if (_isCurrent(generation)) {
+        setState(
+          () => _status =
+              'Câmera indisponível. Verifique a permissão ou use o modo manual.',
+        );
       }
-      _controller = controller;
-      await controller.startImageStream(_processImage);
-      setState(() => _status =
-          'Procure a posição lateral e mantenha o corpo inteiro visível');
-    } catch (error) {
-      if (mounted)
-        setState(() => _status =
-            'Câmera indisponível: ${error.toString().split(':').last.trim()}');
+    } finally {
+      await _releaseController(pending);
     }
   }
 
-  Future<void> _processImage(CameraImage image) async {
-    final controller = _controller;
-    if (_processing || controller == null || !controller.value.isInitialized)
+  void _onFrame(
+    CameraImage image,
+    CameraController controller,
+    int generation,
+  ) {
+    if (!_isCurrent(generation) ||
+        !identical(controller, _controller) ||
+        _inference != null) {
       return;
-    _processing = true;
+    }
+    final at = _frameEpoch.add(_frameClock.elapsed);
+    _inference = _analyzeFrame(
+      image,
+      controller,
+      generation,
+      at,
+    ).whenComplete(() => _inference = null);
+  }
+
+  Future<void> _analyzeFrame(
+    CameraImage image,
+    CameraController controller,
+    int generation,
+    DateTime at,
+  ) async {
     try {
-      final bytes = image.planes.fold<List<int>>(
-        <int>[],
-        (all, plane) => all..addAll(plane.bytes),
-      );
+      // The bundled Android camera adapter converts YUV to packed NV21.
+      // Do not concatenate unexpected planes and label them as valid NV21.
+      if (image.format.group != ImageFormatGroup.nv21 ||
+          image.planes.length != 1) {
+        _publishResult(_counter.trackingUnavailable(at), generation);
+        return;
+      }
+      final plane = image.planes.single;
       final rotation = _rotation(controller.description.sensorOrientation);
       final input = InputImage.fromBytes(
-        bytes: Uint8List.fromList(bytes),
+        bytes: plane.bytes,
         metadata: InputImageMetadata(
           size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: rotation,
           format: InputImageFormat.nv21,
-          bytesPerRow: image.planes.first.bytesPerRow,
+          bytesPerRow: plane.bytesPerRow,
         ),
       );
       final poses = await _detector.processImage(input);
-      if (poses.isEmpty) return;
-      final result = _counter.add(_toSample(poses.first));
-      if (!mounted) return;
-      setState(() => _lastResult = result);
-      widget.onPoseResult(result);
+      if (!mounted ||
+          !_isCurrent(generation) ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        return;
+      }
+      final sample = poses.isEmpty ? null : _toSample(poses.first, at);
+      final result = sample == null
+          ? _counter.trackingUnavailable(at)
+          : _counter.add(sample);
+      _publishResult(result, generation);
     } catch (_) {
-      // Frames individuais podem ser descartados; o stream continua ativo.
-    } finally {
-      _processing = false;
+      if (_isCurrent(generation)) {
+        _publishResult(_counter.trackingUnavailable(at), generation);
+      }
     }
   }
 
-  PushUpPoseSample _toSample(Pose pose) {
+  void _publishResult(PushUpPoseResult result, int generation) {
+    if (!_isCurrent(generation) || ModalRoute.of(context)?.isCurrent == false) {
+      return;
+    }
+    final last = _lastResult;
+    if (result.repCompleted ||
+        result.phase != last.phase ||
+        result.message != last.message ||
+        result.confidence != last.confidence) {
+      setState(() => _lastResult = result);
+    }
+    widget.onPoseResult(result);
+  }
+
+  PushUpPoseSample? _toSample(Pose pose, DateTime at) {
     final lm = pose.landmarks;
-    final shoulder = lm[PoseLandmarkType.leftShoulder] ??
-        lm[PoseLandmarkType.rightShoulder]!;
-    final elbow =
-        lm[PoseLandmarkType.leftElbow] ?? lm[PoseLandmarkType.rightElbow]!;
-    final wrist =
-        lm[PoseLandmarkType.leftWrist] ?? lm[PoseLandmarkType.rightWrist]!;
-    final hip = lm[PoseLandmarkType.leftHip] ?? lm[PoseLandmarkType.rightHip]!;
-    final ankle =
-        lm[PoseLandmarkType.leftAnkle] ?? lm[PoseLandmarkType.rightAnkle]!;
-    final elbowAngle = _angle(shoulder, elbow, wrist);
-    final bodyDeviation = _lineDeviation(shoulder, hip, ankle);
-    final confidence = [shoulder, elbow, wrist, hip, ankle]
-        .map((p) => p.likelihood)
-        .reduce(math.min);
+    final left = [
+      lm[PoseLandmarkType.leftShoulder],
+      lm[PoseLandmarkType.leftElbow],
+      lm[PoseLandmarkType.leftWrist],
+      lm[PoseLandmarkType.leftHip],
+      lm[PoseLandmarkType.leftAnkle],
+    ].whereType<PoseLandmark>().toList();
+    final right = [
+      lm[PoseLandmarkType.rightShoulder],
+      lm[PoseLandmarkType.rightElbow],
+      lm[PoseLandmarkType.rightWrist],
+      lm[PoseLandmarkType.rightHip],
+      lm[PoseLandmarkType.rightAnkle],
+    ].whereType<PoseLandmark>().toList();
+    double confidence(List<PoseLandmark> side) {
+      if (side.length != 5 ||
+          side.any(
+            (p) => !p.x.isFinite || !p.y.isFinite || !p.likelihood.isFinite,
+          )) {
+        return -1;
+      }
+      return side.map((p) => p.likelihood).reduce(math.min);
+    }
+
+    final leftConfidence = confidence(left);
+    final rightConfidence = confidence(right);
+    if (leftConfidence < 0 && rightConfidence < 0) return null;
+    final side = leftConfidence >= rightConfidence ? left : right;
     return PushUpPoseSample(
-      elbowAngle: elbowAngle,
-      bodyDeviation: bodyDeviation,
-      confidence: confidence,
-      at: DateTime.now(),
+      elbowAngle: _angle(side[0], side[1], side[2]),
+      bodyDeviation: _lineDeviation(side[0], side[3], side[4]),
+      confidence: math.max(leftConfidence, rightConfidence),
+      at: at,
     );
   }
 
@@ -131,21 +228,24 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     final dot = abx * cbx + aby * cby;
     final den =
         math.sqrt(abx * abx + aby * aby) * math.sqrt(cbx * cbx + cby * cby);
-    if (den == 0) return 180;
+    if (den == 0) return double.nan;
     return math.acos((dot / den).clamp(-1.0, 1.0)) * 180 / math.pi;
   }
 
   double _lineDeviation(
-      PoseLandmark shoulder, PoseLandmark hip, PoseLandmark ankle) {
+    PoseLandmark shoulder,
+    PoseLandmark hip,
+    PoseLandmark ankle,
+  ) {
     final dx = ankle.x - shoulder.x;
     final dy = ankle.y - shoulder.y;
     final angle = math.atan2(dy.abs(), dx.abs()) * 180 / math.pi;
     final hipDistance =
         ((hip.x - shoulder.x) * dy - (hip.y - shoulder.y) * dx).abs();
     final length = math.sqrt(dx * dx + dy * dy);
-    final lateral = length == 0
-        ? 90
-        : math.asin((hipDistance / length).clamp(0.0, 1.0)) * 180 / math.pi;
+    if (length == 0) return double.nan;
+    final lateral =
+        math.asin((hipDistance / length).clamp(0.0, 1.0)) * 180 / math.pi;
     return math.min(angle, lateral).toDouble();
   }
 
@@ -156,24 +256,53 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         _ => InputImageRotation.rotation0deg,
       };
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    final controller = _controller;
-    if (controller == null || !controller.value.isInitialized) return;
-    if (state == AppLifecycleState.inactive) {
-      controller.stopImageStream();
-      controller.dispose();
-      _controller = null;
-    } else if (state == AppLifecycleState.resumed) {
-      _initCamera();
+  Future<void> _releaseController(CameraController? controller) async {
+    if (controller == null) return;
+    try {
+      if (controller.value.isStreamingImages) {
+        await controller.stopImageStream();
+      }
+    } finally {
+      await controller.dispose();
     }
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _resumeCamera();
+      return;
+    }
+    if (!_foreground) return;
+    _foreground = false;
+    ++_generation;
+    _counter.reset();
+    final controller = _controller;
+    setState(() {
+      _controller = null;
+      _lastResult = _initialResult;
+      _status = 'Câmera em pausa';
+    });
+    _enqueueCameraOperation(() => _releaseController(controller));
+  }
+
+  @override
   void dispose() {
+    _disposed = true;
+    _foreground = false;
+    ++_generation;
+    _frameClock.stop();
     WidgetsBinding.instance.removeObserver(this);
-    _controller?.dispose();
-    _detector.close();
+    final controller = _controller;
+    _controller = null;
+    _enqueueCameraOperation(() async {
+      try {
+        await _releaseController(controller);
+      } finally {
+        await _inference;
+        await _detector.close();
+      }
+    });
     super.dispose();
   }
 
