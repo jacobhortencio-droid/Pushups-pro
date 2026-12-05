@@ -87,6 +87,34 @@ jobs:
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
 
+      - name: Prepare the Android release startup test
+        if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
+        run: |
+          cat > "$RUNNER_TEMP/flex-startup-smoke.sh" <<'BASH'
+          set -eu
+          pkg=com.example.flexoes_pro.teste.v11.compat
+          apk=build/app/outputs/flutter-apk/app-x86_64-release.apk
+          adb install -r "$apk"
+          adb logcat -c
+          adb shell am start -W -n "$pkg/com.example.flexoes_pro.MainActivity"
+          ready=0
+          for i in 1 2 3 4 5 6; do
+            sleep 3
+            adb shell uiautomator dump /sdcard/flex-launch.xml > /dev/null || true
+            if adb shell cat /sdcard/flex-launch.xml | grep -F 'Treina com intenção.' > /dev/null; then
+              ready=1
+              break
+            fi
+          done
+          if [ "$ready" -ne 1 ]; then
+            adb logcat -d -b crash -t 160 || true
+            adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
+            exit 1
+          fi
+          adb shell pidof "$pkg"
+          echo 'Flexões Pro home screen verified on Android API 35 (x86_64 release APK).'
+          BASH
+
       - name: Start the release APK and verify the home screen
         if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
@@ -97,29 +125,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-boot-timeout: 900
-          script: |
-            set -eu
-            pkg=com.example.flexoes_pro.teste.v11.compat
-            apk=build/app/outputs/flutter-apk/app-x86_64-release.apk
-            adb install -r "$apk"
-            adb logcat -c
-            adb shell am start -W -n "$pkg/com.example.flexoes_pro.MainActivity"
-            ready=0
-            for i in 1 2 3 4 5 6; do
-              sleep 3
-              adb shell uiautomator dump /sdcard/flex-launch.xml > /dev/null || true
-              if adb shell cat /sdcard/flex-launch.xml | grep -F 'Treina com intenção.' > /dev/null; then
-                ready=1
-                break
-              fi
-            done
-            if [ "$ready" -ne 1 ]; then
-              adb logcat -d -b crash -t 160 || true
-              adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
-              exit 1
-            fi
-            adb shell pidof "$pkg"
-            echo 'Flexões Pro home screen verified on Android API 35 (x86_64 release APK).'
+          script: bash "$RUNNER_TEMP/flex-startup-smoke.sh"
 
       - name: Rename ARM64 artifact
         shell: bash
