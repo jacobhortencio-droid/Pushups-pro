@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/training_editorial_photo.dart';
 import '../models/workout_models.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -182,80 +183,75 @@ class _TrainingHero extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final showCompactGlyph = !wide &&
-        MediaQuery.sizeOf(context).width >= 380 &&
-        MediaQuery.textScalerOf(context).scale(14) <= 17.5;
-    final start = FilledButton.icon(
-      onPressed: onStartWorkout,
-      icon: const Icon(Icons.play_arrow_rounded),
-      label: const Text('Treinar'),
-    );
-    return _Panel(
-      highlight: true,
-      child: Stack(
+    final copy = Padding(
+      padding: const EdgeInsets.fromLTRB(22, 19, 22, 22),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (wide)
-            Positioned.fill(
-              right: 0,
-              child: ExcludeSemantics(
-                child: IgnorePointer(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: _glyph(255, 180),
-                  ),
-                ),
-              ),
-            ),
-          Padding(
-            padding: EdgeInsets.only(right: wide ? 278 : 0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const _Eyebrow('O teu treino de hoje', Icons.adjust_rounded,
-                    AppColors.mint),
-                const SizedBox(height: 10),
-                _Heading(
-                  'Treina com intenção.',
-                  text.displaySmall?.copyWith(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  sessionsToday == 0
-                      ? 'O próximo treino começa com uma flexão.'
-                      : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
-                  style: text.bodyLarge?.copyWith(color: AppColors.muted),
-                ),
-                const SizedBox(height: 20),
-                if (showCompactGlyph)
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      start,
-                      const SizedBox(width: 8),
-                      ExcludeSemantics(child: _glyph(89, 62)),
-                    ],
-                  )
-                else
-                  start,
-              ],
+          const _Eyebrow(
+              'O teu treino de hoje', Icons.bolt_rounded, AppColors.mint),
+          const SizedBox(height: 9),
+          _Heading(
+            'Treina com intenção.',
+            text.displaySmall,
+          ),
+          const SizedBox(height: 9),
+          Text(
+            sessionsToday == 0
+                ? 'O próximo treino começa com uma flexão.'
+                : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
+            style: text.bodyLarge?.copyWith(color: AppColors.muted),
+          ),
+          const SizedBox(height: 17),
+          SizedBox(
+            width: wide ? null : double.infinity,
+            child: FilledButton.icon(
+              onPressed: onStartWorkout,
+              icon: const Icon(Icons.play_arrow_rounded),
+              label: const Text('Treinar'),
             ),
           ),
         ],
       ),
     );
-  }
-
-  Widget _glyph(double width, double height) => SizedBox(
-        width: width,
-        height: height,
-        child: FittedBox(
-          child: SizedBox(
-            width: 255,
-            height: 180,
-            child: CustomPaint(painter: _TrainingGlyph()),
-          ),
+    const artwork = TrainingEditorialPhoto(
+      key: ValueKey('dashboard-editorial-photo'),
+    );
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border.all(color: AppColors.fieldOutline),
+        borderRadius: BorderRadius.circular(30),
+        gradient: const LinearGradient(
+          begin: Alignment.topRight,
+          end: Alignment.bottomLeft,
+          colors: [Color(0xFF2D2442), Color(0xFF191820)],
         ),
-      );
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(1),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(29),
+          child: wide
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    Expanded(flex: 6, child: copy),
+                    const Expanded(
+                        flex: 5, child: SizedBox(height: 258, child: artwork)),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 172, child: artwork),
+                    copy,
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
 }
 
 String _sessions(int count) => '$count ${count == 1 ? 'treino' : 'treinos'}';
@@ -364,7 +360,7 @@ class _LevelPanel extends StatelessWidget {
             const _Eyebrow('Evolução', Icons.bolt_rounded, AppColors.amber),
             const SizedBox(height: 8),
             _Heading('Nível ${gamification.level}',
-                Theme.of(context).textTheme.titleLarge),
+                Theme.of(context).textTheme.headlineSmall),
             const SizedBox(height: 6),
             Text(
               activeStreak == 0
@@ -398,13 +394,14 @@ class _PlanPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Panel(
+        accent: AppColors.violet,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _Eyebrow(
               completed ? 'Plano já concluído' : 'Plano por concluir',
               Icons.layers_outlined,
-              AppColors.mint,
+              AppColors.violet,
             ),
             const SizedBox(height: 8),
             _Heading(plan.title, Theme.of(context).textTheme.titleLarge),
@@ -433,6 +430,7 @@ class _ChallengePanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => _Panel(
+        accent: AppColors.amber,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -488,84 +486,33 @@ class _Eyebrow extends StatelessWidget {
 
 class _Panel extends StatelessWidget {
   final Widget child;
-  final bool highlight;
+  final Color? accent;
 
-  const _Panel({required this.child, this.highlight = false});
+  const _Panel({required this.child, this.accent});
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
         decoration: BoxDecoration(
-          color: highlight ? AppColors.field : AppColors.surface,
-          border: Border.all(
-            color: highlight ? AppColors.fieldOutline : AppColors.line,
-          ),
-          borderRadius: BorderRadius.circular(highlight ? 26 : 20),
-          gradient: highlight
-              ? const LinearGradient(
-                  begin: Alignment.bottomLeft,
-                  end: Alignment.topRight,
-                  colors: [AppColors.ink, AppColors.field],
-                )
-              : null,
+          color: AppColors.surface,
+          border: Border.all(color: AppColors.line),
+          borderRadius: BorderRadius.circular(24),
+          gradient: accent == null
+              ? null
+              : LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color.alphaBlend(
+                        accent!.withValues(alpha: 0.12), AppColors.surface),
+                    AppColors.surface,
+                  ],
+                ),
         ),
         child: Padding(
-          padding: EdgeInsets.all(highlight ? 20 : 16),
+          padding: const EdgeInsets.all(16),
           child: child,
         ),
       );
-}
-
-class _TrainingGlyph extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final bounds = Offset.zero & size;
-    final grid = Paint()
-      ..color = AppColors.mint.withValues(alpha: 0.12)
-      ..strokeWidth = 1;
-    for (var x = 18.0; x < size.width; x += 18) {
-      canvas.drawLine(Offset(x, 12), Offset(x, size.height - 12), grid);
-    }
-    for (var y = 18.0; y < size.height; y += 18) {
-      canvas.drawLine(Offset(6, y), Offset(size.width - 6, y), grid);
-    }
-    canvas.save();
-    canvas.clipRect(bounds);
-    const feet = Offset(25, 137);
-    const hips = Offset(112, 105);
-    const shoulders = Offset(184, 81);
-    const elbow = Offset(166, 109);
-    const hand = Offset(185, 137);
-    const neck = Offset(199, 85);
-    const head = Offset(210, 79);
-    final path = Path()
-      ..moveTo(feet.dx, feet.dy)
-      ..lineTo(hips.dx, hips.dy)
-      ..lineTo(shoulders.dx, shoulders.dy)
-      ..lineTo(neck.dx, neck.dy)
-      ..moveTo(shoulders.dx, shoulders.dy)
-      ..lineTo(elbow.dx, elbow.dy)
-      ..lineTo(hand.dx, hand.dy);
-    final rail = Paint()
-      ..color = AppColors.mint.withValues(alpha: 0.46)
-      ..strokeWidth = 2;
-    final figure = Paint()
-      ..color = AppColors.mint
-      ..strokeWidth = 3
-      ..style = PaintingStyle.stroke
-      ..strokeJoin = StrokeJoin.round
-      ..strokeCap = StrokeCap.round;
-    canvas.drawLine(const Offset(12, 145), const Offset(238, 145), rail);
-    canvas.drawPath(path, figure);
-    canvas.drawCircle(head, 9, figure);
-    final joint = Paint()..color = AppColors.mint;
-    for (final point in [feet, hips, shoulders, elbow, hand]) {
-      canvas.drawCircle(point, 3.5, joint);
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrainingGlyph oldDelegate) => false;
 }
 
 class _ActivityChartPainter extends CustomPainter {
