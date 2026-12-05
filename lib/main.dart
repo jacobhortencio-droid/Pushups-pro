@@ -390,26 +390,57 @@ class _HomeShellState extends State<HomeShell> {
         ),
         bottomNavigationBar: secondary
             ? null
-            : NavigationBar(
-                selectedIndex: _primaryTabs.indexOf(_tabIndex),
-                onDestinationSelected: (index) =>
-                    _selectTab(_primaryTabs[index]),
-                destinations: const [
-                  NavigationDestination(
-                    icon: Icon(Icons.space_dashboard_outlined),
-                    label: 'Hoje',
+            : SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(14, 2, 14, 10),
+                child: Align(
+                  heightFactor: 1,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 570),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(27),
+                        border: Border.all(color: AppColors.line),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(1),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(26),
+                          child: NavigationBar(
+                            height: 68,
+                            labelBehavior:
+                                MediaQuery.textScalerOf(context).scale(12) > 18
+                                    ? NavigationDestinationLabelBehavior
+                                        .onlyShowSelected
+                                    : NavigationDestinationLabelBehavior
+                                        .alwaysShow,
+                            selectedIndex: _primaryTabs.indexOf(_tabIndex),
+                            onDestinationSelected: (index) =>
+                                _selectTab(_primaryTabs[index]),
+                            destinations: const [
+                              NavigationDestination(
+                                icon: Icon(Icons.space_dashboard_outlined),
+                                label: 'Hoje',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.touch_app),
+                                label: 'Treino',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.bar_chart),
+                                label: 'Progresso',
+                              ),
+                              NavigationDestination(
+                                icon: Icon(Icons.layers),
+                                label: 'Planos',
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ),
-                  NavigationDestination(
-                    icon: Icon(Icons.touch_app),
-                    label: 'Treino',
-                  ),
-                  NavigationDestination(
-                    icon: Icon(Icons.bar_chart),
-                    label: 'Progresso',
-                  ),
-                  NavigationDestination(
-                      icon: Icon(Icons.layers), label: 'Planos'),
-                ],
+                ),
               ),
       ),
     );
