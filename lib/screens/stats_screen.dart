@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../core/theme/app_theme.dart';
 import '../models/workout_models.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -130,10 +131,27 @@ class _StatsScreenState extends State<StatsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: AppColors.field,
+                    borderRadius: BorderRadius.circular(30),
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    child: Text('REGISTO DE TREINO',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: AppColors.violet,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.8,
+                        )),
+                  ),
+                ),
+                const SizedBox(height: 9),
                 Semantics(
                   header: true,
                   child: Text('A tua evolução',
-                      style: theme.textTheme.headlineSmall),
+                      style: theme.textTheme.displaySmall),
                 ),
                 const SizedBox(height: 6),
                 Text(
@@ -258,11 +276,13 @@ class _MetricGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const lime = AppColors.mint;
+    const violet = AppColors.violet;
     final metrics = [
-      ('Repetições', repetitions),
-      ('Sessões', sessions),
-      ('Dias ativos', activeDays),
-      ('Melhor sessão', best),
+      ('Repetições', repetitions, Icons.bolt_rounded, lime),
+      ('Sessões', sessions, Icons.layers_outlined, violet),
+      ('Dias ativos', activeDays, Icons.calendar_today_outlined, violet),
+      ('Melhor sessão', best, Icons.emoji_events_outlined, lime),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -273,12 +293,13 @@ class _MetricGrid extends StatelessWidget {
                 ? 2
                 : 1;
         final width = (constraints.maxWidth - (columns - 1) * 8) / columns;
-        final scheme = Theme.of(context).colorScheme;
+        final theme = Theme.of(context);
+        final scheme = theme.colorScheme;
         return Wrap(
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final (label, value) in metrics)
+            for (final (label, value, icon, accent) in metrics)
               SizedBox(
                 width: width,
                 child: Card(
@@ -289,16 +310,16 @@ class _MetricGrid extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(label,
-                            style: Theme.of(context).textTheme.bodyMedium),
+                        Icon(icon, color: accent, size: 19),
+                        const SizedBox(height: 5),
+                        Text(label, style: theme.textTheme.bodyMedium),
                         Text(
                           '$value',
                           style: Theme.of(context)
                               .textTheme
                               .headlineSmall
                               ?.copyWith(
-                                  color: scheme.primary,
-                                  fontWeight: FontWeight.bold),
+                                  color: accent, fontWeight: FontWeight.w900),
                         ),
                       ],
                     ),
