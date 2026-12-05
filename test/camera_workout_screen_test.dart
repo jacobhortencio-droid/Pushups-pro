@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 // The platform interface is used only to replace the device plugin in tests.
@@ -23,6 +24,11 @@ class _FakeCamera extends CameraPlatform {
           name: 'fake',
           lensDirection: CameraLensDirection.front,
           sensorOrientation: 90,
+        ),
+        CameraDescription(
+          name: 'rear',
+          lensDirection: CameraLensDirection.back,
+          sensorOrientation: 270,
         ),
       ];
 
@@ -84,10 +90,13 @@ class _FakeCamera extends CameraPlatform {
     return controller.stream;
   }
 
-  void emitFrame(int cameraId) => _frames[cameraId]!.add(
+  void emitFrame(int cameraId, {bool invalid = false}) =>
+      _frames[cameraId]!.add(
         CameraImageData(
           format: const CameraImageFormat(ImageFormatGroup.nv21, raw: 17),
-          planes: [CameraImagePlane(bytes: Uint8List(24), bytesPerRow: 4)],
+          planes: [
+            CameraImagePlane(bytes: Uint8List(invalid ? 3 : 24), bytesPerRow: 4)
+          ],
           height: 4,
           width: 4,
         ),
@@ -115,7 +124,8 @@ void main() {
     CameraPlatform.instance = camera;
     binding.defaultBinaryMessenger.setMockMethodCallHandler(
       detectorChannel,
-      (_) async => null,
+      (call) async =>
+          call.method == 'vision#startPoseDetector' ? <Object>[] : null,
     );
   });
 
@@ -220,6 +230,86 @@ void main() {
     expect(detections, 2);
     expect(published, 1);
 
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('distingue imagem inválida de ausência de pessoa',
+      (tester) async {
+    await open(tester);
+    for (var n = 0; n < 3; n++) {
+      camera.emitFrame(1, invalid: true);
+      await tester.pump();
+    }
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('Não consegui analisar a imagem'), findsOneWidget);
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('cotovelo, pulso e anca'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('muda de lente e liberta a anterior', (tester) async {
+    await open(tester);
+    await tester.tap(find.byTooltip('Trocar de câmara'));
+    await tester.pumpAndSettle();
+    expect(camera.disposedIds, [1]);
+    expect(camera.streamingIds, [1, 2]);
+    expect(find.byKey(const ValueKey('camera-2')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('conta uma flexão por fotogramas sem o tornozelo visível',
+      (tester) async {
+    var counted = 0;
+    var elbowAngle = 172.0;
+    Map<String, num> landmark(int type, double x, double y) =>
+        {'type': type, 'x': x, 'y': y, 'z': 0.0, 'likelihood': .9};
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      final radians = elbowAngle * math.pi / 180;
+      return [
+        [
+          landmark(11, 90, 70),
+          landmark(13, 90, 100),
+          landmark(
+              15, 90 + math.sin(radians) * 35, 100 - math.cos(radians) * 35),
+          landmark(23, 160, 80),
+        ],
+      ];
+    });
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(
+        onPoseResult: (result) {
+          if (result.repCompleted) counted++;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    camera.emitFrame(1);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Posição inicial detetada'), findsOneWidget);
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 170)));
+    elbowAngle = 88;
+    camera.emitFrame(1);
+    await tester.pump();
+    await tester.pump();
+    expect(find.textContaining('Amplitude detetada'), findsOneWidget);
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 170)));
+    elbowAngle = 172;
+    camera.emitFrame(1);
+    await tester.pump();
+    await tester.pump();
+    expect(counted, 1);
+    expect(find.text('1 flexão nesta câmara'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });

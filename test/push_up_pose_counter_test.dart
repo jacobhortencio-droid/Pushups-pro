@@ -123,4 +123,26 @@ void main() {
     expect(counter.phase, PushUpPhase.unknown);
     expect(counter.add(s(170, ms: 100)).phase, PushUpPhase.top);
   });
+
+  test('conta os extremos separados quando a câmara perde frames intermédios',
+      () {
+    final counter = PushUpPoseCounter();
+    expect(counter.add(s(171)).phase, PushUpPhase.top);
+    expect(counter.add(s(92, ms: 220)).phase, PushUpPhase.bottom);
+    expect(counter.add(s(169, ms: 410)).repCompleted, isTrue);
+  });
+
+  test('recusa mudanças instantâneas e movimentos com o tronco vertical', () {
+    final counter = PushUpPoseCounter();
+    counter.add(s(171));
+    counter.add(s(92, ms: 40));
+    expect(counter.add(s(169, ms: 95)).repCompleted, isFalse);
+
+    counter.reset();
+    for (final entry in [(171.0, 0), (92.0, 300), (169.0, 650)]) {
+      final result = counter.add(s(entry.$1, ms: entry.$2, bodyDeviation: 82));
+      expect(result.phase, PushUpPhase.unknown);
+      expect(result.repCompleted, isFalse);
+    }
+  });
 }

@@ -363,7 +363,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
           _registerRep();
           // Auto-finishing the final set must not leave the camera counting
           // repetitions into a new, invisible workout.
-          if ((!_isRunning || _commitPending != null) && route.isCurrent) {
+          if ((!_isRunning || _isResting || _commitPending != null) &&
+              route.isCurrent) {
             navigator.pop();
           }
         },
@@ -820,7 +821,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                       OutlinedButton.icon(
                         onPressed: _isResting ? null : _openCamera,
                         icon: const Icon(Icons.videocam_outlined, size: 20),
-                        label: const Text('Contar com câmera'),
+                        label: const Text('Contar com câmara'),
                       ),
                       const SizedBox(height: 8),
                       Wrap(

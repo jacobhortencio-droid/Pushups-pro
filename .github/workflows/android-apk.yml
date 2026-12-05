@@ -37,16 +37,12 @@ jobs:
               raise SystemExit('Unexpected release block; not building with the main package ID')
           text = text.replace(marker, marker + '            applicationIdSuffix = ".teste.v' + version + '.fix"\n')
           gradle.write_text(text)
-          rules = Path('android/app/proguard-rules.pro')
-          with rules.open('a') as output:
-              output.write('\n# Room constructs WorkDatabase_Impl by reflection.\n')
-              output.write('-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }\n')
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           text = manifest.read_text()
           label = 'android:label="flexoes_pro"'
           if text.count(label) != 1:
               raise SystemExit('Unexpected launcher label; refusing to make an ambiguous preview')
-          text = text.replace(label, 'android:label="Flexões Pro Corrigido"')
+          text = text.replace(label, 'android:label="Flexões Pro Câmara"')
           app_open = 'android:icon="@mipmap/ic_launcher">'
           if text.count(app_open) != 1:
               raise SystemExit('Unexpected application block')
@@ -124,9 +120,9 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/flex-startup-smoke.sh" <<'BASH'
           set -eu
-          pkg=com.example.flexoes_pro.teste.v11.fix
+          pkg="com.example.flexoes_pro.teste.v$(sed -n 's/^version: .*+//p' pubspec.yaml).fix"
           apk=build/app/outputs/flutter-apk/app-x86_64-release.apk
-          adb install -r "$apk"
+          adb install -r -g "$apk"
           adb logcat -c
           adb shell am start -W -n "$pkg/com.example.flexoes_pro.MainActivity"
           ready=0
@@ -145,6 +141,60 @@ jobs:
           fi
           adb shell pidof "$pkg"
           echo 'Flexões Pro home screen verified on Android API 35 (x86_64 release APK).'
+          dump() {
+            adb shell uiautomator dump /sdcard/flex-launch.xml >/dev/null &&
+              adb exec-out cat /sdcard/flex-launch.xml > "$RUNNER_TEMP/flex-ui.xml"
+          }
+          press_label() {
+            local xy
+            xy=$(python3 - "$RUNNER_TEMP/flex-ui.xml" "$1" <<'PY'
+          import re, sys, xml.etree.ElementTree as ET
+          for node in ET.parse(sys.argv[1]).iter('node'):
+              if sys.argv[2] not in (node.get('text'), node.get('content-desc')):
+                  continue
+              x1, y1, x2, y2 = map(int, re.findall(r'\d+', node.get('bounds', '')))
+              if x2 > x1 and y2 > y1:
+                  print((x1+x2)//2, (y1+y2)//2)
+                  break
+          else:
+              sys.exit(1)
+          PY
+            ) || return 1
+            adb shell input tap $xy
+          }
+          dump
+          press_label Treino || {
+            # The Flutter bottom tab can be exposed as a merged semantics label.
+            xy=$(adb shell wm size | tail -1 | awk '{print $NF}' | tr x ' ')
+            read -r width height <<< "$xy"
+            adb shell input tap "$((width * 3 / 8))" "$((height - height / 12))"
+          }
+          opened=0
+          for i in 1 2 3 4; do
+            sleep 2
+            dump || continue
+            if press_label 'Contar com câmara'; then
+              opened=1
+              break
+            fi
+            xy=$(adb shell wm size | tail -1 | awk '{print $NF}' | tr x ' ')
+            read -r width height <<< "$xy"
+            adb shell input swipe "$((width/2))" "$((height*3/4))" "$((width/2))" "$((height/3))" 400
+          done
+          if [ "$opened" -ne 1 ]; then
+            cat "$RUNNER_TEMP/flex-ui.xml"
+            exit 1
+          fi
+          for i in 1 2 3 4 5 6; do
+            sleep 3
+            if dump && grep -F 'cotovelo, pulso e anca' "$RUNNER_TEMP/flex-ui.xml" > /dev/null; then
+              echo 'Camera frames reached the native ML Kit detector and returned expected no-person feedback.'
+              exit 0
+            fi
+          done
+          cat "$RUNNER_TEMP/flex-ui.xml"
+          adb logcat -d -b crash -t 120 || true
+          exit 1
           BASH
 
       - name: Start the release APK and verify the home screen
@@ -155,6 +205,7 @@ jobs:
           arch: x86_64
           target: google_apis
           profile: pixel_6
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-front emulated -camera-back emulated
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash "$RUNNER_TEMP/flex-startup-smoke.sh"
