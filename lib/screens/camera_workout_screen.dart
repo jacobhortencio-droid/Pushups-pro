@@ -168,6 +168,16 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         android: defaultTargetPlatform == TargetPlatform.android,
       );
       if (input == null) {
+        if (_frameFailures == 0 && _isCurrent(generation)) {
+          final layout = image.planes
+              .map(
+                (plane) =>
+                    '${plane.bytesPerRow}/${plane.bytesPerPixel}/${plane.bytes.length}',
+              )
+              .join(',');
+          debugPrint('FlexPose: rejected ${image.format.group.name} '
+              '${image.width}x${image.height} [$layout]');
+        }
         _frameError(at, generation);
         return;
       }
@@ -183,7 +193,12 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           ? _counter.trackingUnavailable(at)
           : _counter.add(sample);
       _publishResult(result, generation);
-    } catch (_) {
+    } catch (error) {
+      if (_frameFailures == 0 && _isCurrent(generation)) {
+        final code =
+            error is PlatformException ? error.code : error.runtimeType;
+        debugPrint('FlexPose: analysis failed ($code)');
+      }
       _frameError(at, generation);
     }
   }
@@ -208,6 +223,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _frameWatchdog?.cancel();
     _frameWatchdog = Timer(const Duration(seconds: 4), () {
       final at = _frameEpoch.add(_frameClock.elapsed);
+      if (_isCurrent(generation) && _frameFailures == 0) {
+        debugPrint('FlexPose: no completed camera frame in four seconds');
+      }
       _frameFailures = 2;
       _frameError(at, generation);
     });
