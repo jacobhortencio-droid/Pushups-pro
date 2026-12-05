@@ -33,7 +33,7 @@ class RoutinesScreen extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF0F172A),
+        backgroundColor: AppColors.surface,
         title: const Text('Nova Rotina'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(
@@ -308,11 +308,11 @@ class _RoutineCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Card(
-        color: const Color(0xFF0F172A),
+        color: AppColors.surface,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
-            side: const BorderSide(color: Color(0xFF1E293B))),
+            side: const BorderSide(color: AppColors.line)),
         child: Padding(
           padding: const EdgeInsets.all(14),
           child:
@@ -325,11 +325,11 @@ class _RoutineCard extends StatelessWidget {
               if (routine.isCustom)
                 IconButton(
                     icon: const Icon(Icons.delete_outline,
-                        color: Color(0xFFF87171), size: 20),
+                        color: AppColors.danger, size: 20),
                     onPressed: onDelete)
             ]),
             Text(routine.description,
-                style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 12)),
+                style: const TextStyle(color: AppColors.muted, fontSize: 12)),
             const SizedBox(height: 8),
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
               Text(
@@ -337,7 +337,7 @@ class _RoutineCard extends StatelessWidget {
                       ? 'Modo livre'
                       : '${routine.sets.join(' + ')} (${routine.totalReps}) · ${routine.restSeconds}s pausa',
                   style: const TextStyle(
-                      color: Color(0xFFFBBF24),
+                      color: AppColors.amber,
                       fontSize: 12,
                       fontWeight: FontWeight.w600)),
               FilledButton.tonal(
