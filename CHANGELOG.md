@@ -2,6 +2,8 @@
 
 ## 1.9.0 — Fase 6: Contagem inteligente por câmera
 
+- Adicionado workflow GitHub Actions que executa testes e gera automaticamente o APK release ARM64 a cada push na branch `main`, além de permitir execução manual.
+- O APK e o respetivo SHA-256 são publicados como artefactos da execução por 30 dias; o processo usa a assinatura debug do projeto apenas para validação, não para publicação Play Store.
 - Adicionada máquina de estados offline para reconhecer somente a sequência posição superior → descida → posição inferior → subida, sem exigir contacto do queixo com o chão.
 - A decisão usa ângulo do cotovelo, alinhamento ombro–anca–tornozelo, suavização, histerese, confiança mínima e cooldown contra contagem dupla.
 - Integrado stream de câmera Android com `camera`, `camera_android` e `google_mlkit_pose_detection`, com preview lateral, guia visual, confiança e fase atual.
