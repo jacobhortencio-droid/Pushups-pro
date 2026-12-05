@@ -35,14 +35,18 @@ jobs:
           marker = '        release {\n'
           if text.count(marker) != 1:
               raise SystemExit('Unexpected release block; not building with the main package ID')
-          text = text.replace(marker, marker + '            applicationIdSuffix = ".teste.v' + version + '.compat"\n')
+          text = text.replace(marker, marker + '            applicationIdSuffix = ".teste.v' + version + '.fix"\n')
           gradle.write_text(text)
+          rules = Path('android/app/proguard-rules.pro')
+          with rules.open('a') as output:
+              output.write('\n# Room constructs WorkDatabase_Impl by reflection.\n')
+              output.write('-keep class androidx.work.impl.WorkDatabase_Impl { public <init>(); }\n')
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           text = manifest.read_text()
           label = 'android:label="flexoes_pro"'
           if text.count(label) != 1:
               raise SystemExit('Unexpected launcher label; refusing to make an ambiguous preview')
-          text = text.replace(label, 'android:label="Flexões Pro Compatibilidade"')
+          text = text.replace(label, 'android:label="Flexões Pro Corrigido"')
           app_open = 'android:icon="@mipmap/ic_launcher">'
           if text.count(app_open) != 1:
               raise SystemExit('Unexpected application block')
@@ -81,6 +85,34 @@ jobs:
           fi
           flutter build apk --release --target-platform "$TARGETS" --split-per-abi
 
+      - name: Verify the WorkDatabase constructor in the ARM64 APK
+        if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
+        run: |
+          python3 - <<'PYCODE'
+          import os,re,subprocess,tempfile
+          from pathlib import Path
+          from zipfile import ZipFile
+          sdk=Path(os.getenv('ANDROID_SDK_ROOT') or os.environ['ANDROID_HOME'])
+          tool=sorted(sdk.glob('build-tools/*/dexdump'))[-1]
+          apk=Path('build/app/outputs/flutter-apk/app-arm64-v8a-release.apk')
+          klass="Class descriptor  : 'Landroidx/work/impl/WorkDatabase_Impl;'"
+          with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as tmp:
+              for name in archive.namelist():
+                  if not re.fullmatch(r'classes[0-9]*[.]dex',name):
+                      continue
+                  path=Path(tmp)/name
+                  path.write_bytes(archive.read(name))
+                  dump=subprocess.check_output([str(tool),str(path)],text=True,errors='replace')
+                  if klass in dump:
+                      section=dump.split(klass,1)[1].split('Class descriptor',1)[0]
+                      normalized=' '.join(section.split())
+                      if "name : '<init>' type : '()V'" in normalized:
+                          print('ARM64 APK retains the WorkDatabase startup constructor.')
+                          break
+              else:
+                  raise SystemExit('Missing no-argument WorkDatabase constructor in the ARM64 APK')
+          PYCODE
+
       - name: Enable Android emulator acceleration
         if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
         run: |
@@ -92,7 +124,7 @@ jobs:
         run: |
           cat > "$RUNNER_TEMP/flex-startup-smoke.sh" <<'BASH'
           set -eu
-          pkg=com.example.flexoes_pro.teste.v11.compat
+          pkg=com.example.flexoes_pro.teste.v11.fix
           apk=build/app/outputs/flutter-apk/app-x86_64-release.apk
           adb install -r "$apk"
           adb logcat -c
