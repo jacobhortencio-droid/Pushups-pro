@@ -4,6 +4,8 @@ import '../models/workout_models.dart';
 import '../services/feedback_service.dart';
 import '../core/widgets/liquid_glass_card.dart';
 import '../core/workout/touch_counter_controller.dart';
+import '../core/workout/push_up_pose_counter.dart';
+import 'camera_workout_screen.dart';
 
 class WorkoutScreen extends StatefulWidget {
   final PushUpRoutine activeRoutine;
@@ -102,6 +104,12 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       return;
     }
 
+    _registerRep();
+  }
+
+  void _registerRep() {
+    if (_isResting) return;
+
     if (!_isRunning) {
       _isRunning = true;
       _startDurationTimer();
@@ -123,6 +131,17 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     if (sets.isNotEmpty && _currentReps >= sets[_currentSetIndex]) {
       _completeCurrentSet();
     }
+  }
+
+  Future<void> _openCamera() async {
+    if (_isResting) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CameraWorkoutScreen(
+        onPoseResult: (result) {
+          if (result.repCompleted && mounted) _registerRep();
+        },
+      ),
+    ));
   }
 
   void _completeCurrentSet() {
@@ -413,6 +432,11 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
+                  OutlinedButton.icon(
+                    onPressed: _openCamera,
+                    icon: const Icon(Icons.videocam_outlined, size: 18),
+                    label: const Text('Contar com câmera'),
+                  ),
                   OutlinedButton.icon(
                     onPressed: _currentReps > 0 ? _undoLastRep : null,
                     icon: const Icon(Icons.undo, size: 18),

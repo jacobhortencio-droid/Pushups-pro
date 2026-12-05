@@ -18,9 +18,30 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Sensor de Toque & Pausas',
+        const Text('Contagem & Pausas',
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
+        DropdownButtonFormField<CountingMode>(
+          value: settings.countingMode,
+          decoration: const InputDecoration(
+              labelText: 'Modo de contagem preferido',
+              border: OutlineInputBorder()),
+          items: CountingMode.values
+              .map((m) => DropdownMenuItem(value: m, child: Text(m.label)))
+              .toList(),
+          onChanged: (v) {
+            if (v != null) {
+              settings.countingMode = v;
+              onChanged();
+            }
+          },
+        ),
+        const SizedBox(height: 8),
+        const Text(
+          'A câmera conta pela sequência de postura e nunca exige que o queixo toque no chão. Se a permissão falhar, use o botão manual.',
+          style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
+        ),
+        const SizedBox(height: 16),
         DropdownButtonFormField<BodyPartTarget>(
           value: settings.bodyPart,
           decoration: const InputDecoration(

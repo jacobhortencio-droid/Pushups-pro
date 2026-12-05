@@ -1,5 +1,17 @@
 # Flexões Pro — registo de evolução
 
+## 1.9.0 — Fase 6: Contagem inteligente por câmera
+
+- Adicionada máquina de estados offline para reconhecer somente a sequência posição superior → descida → posição inferior → subida, sem exigir contacto do queixo com o chão.
+- A decisão usa ângulo do cotovelo, alinhamento ombro–anca–tornozelo, suavização, histerese, confiança mínima e cooldown contra contagem dupla.
+- Integrado stream de câmera Android com `camera`, `camera_android` e `google_mlkit_pose_detection`, com preview lateral, guia visual, confiança e fase atual.
+- Adicionada gestão de ciclo de vida, descarte de frames atrasados, encerramento do detector e tratamento de câmera/permissão indisponível.
+- Mantido o botão manual como fallback explícito; o modo preferido fica persistido em `AppSettings`.
+- Adicionadas permissões de câmera e compatibilidade Android API 24+ / compile-target 35.
+- Incluídos testes unitários da máquina para sequência válida, movimento incompleto, ruído, baixa confiança e reset.
+- Versão atualizada para `1.9.0+10`; APK ARM64 será gerado como Fase 6.
+- Validação: `flutter test` passou com 13 testes. O APK ARM64 ficou bloqueado pelo AAPT2 do ambiente: os `android.jar` locais das plataformas 35 e 36 falham com `RES_TABLE_TYPE_TYPE entry offsets overlap actual entry data`; nenhum APK antigo foi renomeado como Fase 6.
+
 ## 1.8.0 — Fase 5: Spike 3D de flexões
 
 - Integrado um visor 3D isolado na aba Guia através de `flutter_3d_controller 2.3.0`, com reprodução, repetição e reinício do clip local.

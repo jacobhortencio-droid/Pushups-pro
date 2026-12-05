@@ -18,8 +18,17 @@ enum SoundMode {
   final String label;
 }
 
+enum CountingMode {
+  manual('Manual'),
+  camera('Câmera / postura');
+
+  const CountingMode(this.label);
+  final String label;
+}
+
 class AppSettings {
   BodyPartTarget bodyPart;
+  CountingMode countingMode;
   int restSeconds;
   int cooldownMs;
   SoundMode soundMode;
@@ -29,6 +38,7 @@ class AppSettings {
 
   AppSettings({
     this.bodyPart = BodyPartTarget.queixo,
+    this.countingMode = CountingMode.manual,
     this.restSeconds = 60,
     this.cooldownMs = 600,
     this.soundMode = SoundMode.beep,
@@ -39,6 +49,7 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
         'bodyPart': bodyPart.name,
+        'countingMode': countingMode.name,
         'restSeconds': restSeconds,
         'cooldownMs': cooldownMs,
         'soundMode': soundMode.name,
@@ -52,6 +63,10 @@ class AppSettings {
       bodyPart: BodyPartTarget.values.firstWhere(
         (e) => e.name == json['bodyPart'],
         orElse: () => BodyPartTarget.queixo,
+      ),
+      countingMode: CountingMode.values.firstWhere(
+        (e) => e.name == json['countingMode'],
+        orElse: () => CountingMode.manual,
       ),
       restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 60,
       cooldownMs: (json['cooldownMs'] as num?)?.toInt() ?? 600,
