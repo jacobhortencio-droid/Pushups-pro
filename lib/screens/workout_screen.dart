@@ -1,10 +1,15 @@
 import 'dart:async';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+
 import '../models/workout_models.dart';
+import '../models/workout_draft.dart';
+import '../services/workout_draft_store.dart';
 import '../services/feedback_service.dart';
 import '../core/widgets/liquid_glass_card.dart';
 import '../core/workout/touch_counter_controller.dart';
-import '../core/workout/push_up_pose_counter.dart';
 import 'camera_workout_screen.dart';
 
 class WorkoutScreen extends StatefulWidget {
@@ -13,8 +18,17 @@ class WorkoutScreen extends StatefulWidget {
   final AppSettings settings;
   final FeedbackService feedback;
   final ValueChanged<PushUpRoutine> onSelectRoutine;
-  final void Function(List<int> setsCompleted, int totalReps, int durationSec)
+  final DateTime Function()? clock;
+  final DateTime Function()? wallClock;
+  final WorkoutDraftStore? draftStore;
+  final void Function(List<int> setsCompleted, int totalReps, int durationSec)?
       onFinishWorkout;
+  final Future<void> Function(
+    List<int> setsCompleted,
+    int totalReps,
+    int durationSec,
+    String sessionId,
+  )? onPersistWorkout;
 
   const WorkoutScreen({
     super.key,
@@ -23,14 +37,34 @@ class WorkoutScreen extends StatefulWidget {
     required this.settings,
     required this.feedback,
     required this.onSelectRoutine,
-    required this.onFinishWorkout,
-  });
+    this.onFinishWorkout,
+    this.onPersistWorkout,
+    this.clock,
+    this.wallClock,
+    this.draftStore,
+  }) : assert(onFinishWorkout != null || onPersistWorkout != null);
 
   @override
-  State<WorkoutScreen> createState() => _WorkoutScreenState();
+  WorkoutScreenState createState() => WorkoutScreenState();
 }
 
-class _WorkoutScreenState extends State<WorkoutScreen> {
+class WorkoutScreenState extends State<WorkoutScreen>
+    with WidgetsBindingObserver {
+  late final WorkoutDraftStore? _draftStore = widget.draftStore ??
+      (widget.onPersistWorkout != null
+          ? SharedPreferencesWorkoutDraftStore.instance
+          : null);
+  bool _loadingDraft = false;
+  bool _invalidDraft = false;
+  bool _draftReadFailed = false;
+  bool _draftWriteFailed = false;
+  bool _busy = false;
+  int _draftWriteEpoch = 0;
+  WorkoutDraft? _recoverable;
+  WorkoutDraft? _restoring;
+  WorkoutDraft? _commitPending;
+  String? _sessionId;
+
   int _currentSetIndex = 0;
   int _currentReps = 0;
   int _totalRepsSession = 0;
@@ -46,32 +80,200 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   Timer? _durationTimer;
   Timer? _restTimer;
+  Timer? _cooldownTimer;
+  final Stopwatch _clock = Stopwatch()..start();
+
+  DateTime _now() =>
+      widget.clock?.call() ?? DateTime.utc(2000).add(_clock.elapsed);
+
+  DateTime _wallNow() => (widget.wallClock?.call() ?? DateTime.now()).toUtc();
+
+  int _elapsedAt(DateTime now) => _sessionStartedAt == null
+      ? 0
+      : now.difference(_sessionStartedAt!).inSeconds;
+
+  bool get _mustResolveDraft =>
+      _loadingDraft ||
+      _invalidDraft ||
+      _draftReadFailed ||
+      _recoverable != null ||
+      _restoring != null ||
+      _commitPending != null ||
+      _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_draftStore != null) {
+      WidgetsBinding.instance.addObserver(this);
+      _loadingDraft = true;
+      unawaited(_loadDraft());
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed &&
+        !_mustResolveDraft &&
+        _totalRepsSession > 0) {
+      _checkpoint();
+    }
+  }
+
+  Future<void> _loadDraft() async {
+    WorkoutDraft? draft;
+    bool invalid = false;
+    bool readFailed = false;
+    try {
+      draft = await _draftStore?.load();
+    } on FormatException {
+      invalid = true;
+    } catch (_) {
+      readFailed = true;
+    }
+    if (!mounted) return;
+    setState(() {
+      _loadingDraft = false;
+      _invalidDraft = invalid;
+      _draftReadFailed = readFailed;
+      _recoverable = draft;
+    });
+  }
+
+  String _newSessionId() {
+    final random = Random.secure();
+    return 'wk_${List.generate(
+      16,
+      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+    ).join()}';
+  }
+
+  int _restMillisecondsAt(DateTime now) => _restDeadline == null
+      ? 0
+      : _restDeadline!
+          .difference(now)
+          .inMilliseconds
+          .clamp(0, WorkoutDraft.maxRestMs)
+          .toInt();
+
+  WorkoutDraft _snapshot({bool finishing = false}) {
+    final now = _now();
+    return WorkoutDraft(
+      sessionId: _sessionId ??= _newSessionId(),
+      routine: widget.activeRoutine,
+      completedSets: _completedSetsReps,
+      currentReps: _currentReps,
+      elapsedSeconds: _elapsedAt(now),
+      savedAt: _wallNow(),
+      restMs: finishing ? 0 : _restMillisecondsAt(now),
+      finishing: finishing,
+    );
+  }
+
+  void _checkpoint() {
+    final store = _draftStore;
+    if (store == null || _mustResolveDraft) return;
+    final epoch = ++_draftWriteEpoch;
+    unawaited(() async {
+      bool failed = false;
+      try {
+        if (_totalRepsSession == 0) {
+          await store.clear();
+        } else {
+          await store.save(_snapshot());
+        }
+      } catch (_) {
+        failed = true;
+      }
+      if (mounted && epoch == _draftWriteEpoch && failed != _draftWriteFailed) {
+        setState(() => _draftWriteFailed = failed);
+      }
+    }());
+  }
+
+  void _resumeDraft(WorkoutDraft draft) {
+    if (_busy || _restoring != null || draft != _recoverable) return;
+    final routine = widget.activeRoutine;
+    if (WorkoutDraft.fingerprint(routine) ==
+            WorkoutDraft.fingerprint(draft.routine) &&
+        routine.name == draft.routine.name &&
+        routine.restSeconds == draft.routine.restSeconds) {
+      _applyDraft(draft);
+      return;
+    }
+    // Seasonal and removed/edited routines can be resumed using the exact
+    // saved definition; the parent also sees it when constructing history.
+    setState(() => _restoring = draft);
+    widget.onSelectRoutine(draft.routine);
+  }
+
+  void _applyDraft(WorkoutDraft draft) {
+    final restMs = draft.remainingRestAt(_wallNow());
+    setState(() {
+      _recoverable = null;
+      _restoring = null;
+      _sessionId = draft.sessionId;
+      _completedSetsReps.addAll(draft.completedSets);
+      _currentSetIndex = draft.completedSets.length;
+      _currentReps = draft.currentReps;
+      _totalRepsSession = draft.totalReps;
+      _elapsedSeconds = draft.elapsedSeconds;
+      _sessionStartedAt =
+          _now().subtract(Duration(seconds: draft.elapsedSeconds));
+      _isRunning = !draft.finishing;
+      _isResting = !draft.finishing && restMs > 0;
+      _restRemaining = (restMs / 1000).ceil();
+      _restDeadline =
+          _isResting ? _now().add(Duration(milliseconds: restMs)) : null;
+      _commitPending = draft.finishing ? draft : null;
+    });
+    if (draft.finishing) {
+      unawaited(_commitDraft(draft));
+    } else {
+      _startDurationTimer();
+      if (_isResting) _scheduleRestTimer();
+      _checkpoint();
+    }
+  }
 
   @override
   void didUpdateWidget(covariant WorkoutScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.activeRoutine.id != widget.activeRoutine.id ||
-        oldWidget.activeRoutine.name != widget.activeRoutine.name) {
+    final previous = oldWidget.activeRoutine;
+    final current = widget.activeRoutine;
+    final restoring = _restoring;
+    if (restoring != null &&
+        WorkoutDraft.fingerprint(restoring.routine) ==
+            WorkoutDraft.fingerprint(current)) {
+      // The shell updates the routine during its own rebuild; apply the
+      // checkpoint before the next frame, without navigating from build().
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && identical(_restoring, restoring)) _applyDraft(restoring);
+      });
+    } else if (previous.id != current.id ||
+        !listEquals(previous.sets, current.sets)) {
       _resetWorkout();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _durationTimer?.cancel();
     _restTimer?.cancel();
+    _cooldownTimer?.cancel();
+    _clock.stop();
     super.dispose();
   }
 
   void _startDurationTimer() {
-    _sessionStartedAt ??= DateTime.now();
+    _sessionStartedAt ??= _now();
     _durationTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
-      if (_isRunning || _isResting) {
-        final startedAt = _sessionStartedAt;
-        if (startedAt != null && mounted) {
-          setState(() =>
-              _elapsedSeconds = DateTime.now().difference(startedAt).inSeconds);
-        }
+      final elapsed = _elapsedAt(_now());
+      if (mounted && elapsed != _elapsedSeconds) {
+        final shouldCheckpoint = elapsed ~/ 10 != _elapsedSeconds ~/ 10;
+        setState(() => _elapsedSeconds = elapsed);
+        if (shouldCheckpoint && _totalRepsSession > 0) _checkpoint();
       }
     });
   }
@@ -81,6 +283,8 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     _durationTimer = null;
     _restTimer?.cancel();
     _restTimer = null;
+    _cooldownTimer?.cancel();
+    _cooldownTimer = null;
     setState(() {
       _currentSetIndex = 0;
       _currentReps = 0;
@@ -94,13 +298,14 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       _sessionStartedAt = null;
       _restDeadline = null;
       _completedSetsReps.clear();
+      _sessionId = null;
     });
   }
 
   void _handleTouch() {
-    if (_isResting) return;
+    if (_isResting || _mustResolveDraft) return;
     _touchCounter.cooldownMs = widget.settings.cooldownMs;
-    if (!_touchCounter.tryRegister()) {
+    if (!_touchCounter.tryRegister(at: _now())) {
       return;
     }
 
@@ -108,7 +313,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   void _registerRep() {
-    if (_isResting) return;
+    if (_isResting || _mustResolveDraft) return;
 
     if (!_isRunning) {
       _isRunning = true;
@@ -121,33 +326,52 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       _cooldownActive = true;
     });
 
-    Future.delayed(Duration(milliseconds: widget.settings.cooldownMs), () {
-      if (mounted) setState(() => _cooldownActive = false);
-    });
+    _cooldownTimer?.cancel();
+    _cooldownTimer = Timer(
+      Duration(milliseconds: widget.settings.cooldownMs),
+      () {
+        if (mounted) setState(() => _cooldownActive = false);
+      },
+    );
 
     widget.feedback.onRepCounted(_currentReps, widget.settings);
 
     final sets = widget.activeRoutine.sets;
     if (sets.isNotEmpty && _currentReps >= sets[_currentSetIndex]) {
       _completeCurrentSet();
+    } else {
+      _checkpoint();
     }
   }
 
   Future<void> _openCamera() async {
-    if (_isResting) return;
-    await Navigator.of(context).push(MaterialPageRoute(
+    if (_isResting || _mustResolveDraft) return;
+    final navigator = Navigator.of(context);
+    late final MaterialPageRoute<void> route;
+    route = MaterialPageRoute<void>(
       builder: (_) => CameraWorkoutScreen(
         onPoseResult: (result) {
-          if (result.repCompleted && mounted) _registerRep();
+          if (!mounted ||
+              !route.isCurrent ||
+              !result.repCompleted ||
+              _isResting ||
+              _mustResolveDraft) {
+            return;
+          }
+          _registerRep();
+          // Auto-finishing the final set must not leave the camera counting
+          // repetitions into a new, invisible workout.
+          if ((!_isRunning || _commitPending != null) && route.isCurrent) {
+            navigator.pop();
+          }
         },
       ),
-    ));
+    );
+    await navigator.push(route);
   }
 
   void _completeCurrentSet() {
-    if (_currentReps == 0 && widget.activeRoutine.sets.isEmpty) return;
-    _completedSetsReps.add(_currentReps);
-
+    if (_isResting || _mustResolveDraft || _currentReps == 0) return;
     final sets = widget.activeRoutine.sets;
     if (sets.isNotEmpty && _currentSetIndex >= sets.length - 1) {
       _finishSession();
@@ -155,6 +379,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     }
 
     setState(() {
+      _completedSetsReps.add(_currentReps);
       _currentSetIndex++;
       _currentReps = 0;
     });
@@ -162,22 +387,29 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
   }
 
   void _startRest() {
-    _startDurationTimer();
-    final duration = widget.activeRoutine.restSeconds > 0
-        ? widget.activeRoutine.restSeconds
-        : widget.settings.restSeconds;
+    if (_isResting || _mustResolveDraft || !_isRunning) return;
+    final duration = (widget.activeRoutine.restSeconds > 0
+            ? widget.activeRoutine.restSeconds
+            : widget.settings.restSeconds)
+        .clamp(1, 600)
+        .toInt();
     setState(() {
       _isResting = true;
       _restRemaining = duration;
-      _restDeadline = DateTime.now().add(Duration(seconds: duration));
+      _restDeadline = _now().add(Duration(seconds: duration));
     });
 
+    _scheduleRestTimer();
+    _checkpoint();
+  }
+
+  void _scheduleRestTimer() {
     _restTimer?.cancel();
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       final deadline = _restDeadline;
       final remaining = deadline == null
           ? _restRemaining
-          : (deadline.difference(DateTime.now()).inMilliseconds / 1000).ceil();
+          : (deadline.difference(_now()).inMilliseconds / 1000).ceil();
       if (remaining <= 0) {
         _endRest();
       } else {
@@ -186,7 +418,27 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
     });
   }
 
+  void _adjustRest(int seconds) {
+    final deadline = _restDeadline;
+    if (!_isResting || deadline == null) return;
+    final now = _now();
+    final currentMs = deadline.difference(now).inMilliseconds;
+    if (currentMs <= 0) {
+      _endRest();
+      return;
+    }
+    final minMs = currentMs < 5000 ? currentMs : 5000;
+    final adjustedMs =
+        (currentMs + seconds * 1000).clamp(minMs, 600000).toInt();
+    setState(() {
+      _restDeadline = now.add(Duration(milliseconds: adjustedMs));
+      _restRemaining = (adjustedMs / 1000).ceil();
+    });
+    _checkpoint();
+  }
+
   void _endRest() {
+    if (!_isResting) return;
     _restTimer?.cancel();
     _restTimer = null;
     setState(() {
@@ -194,27 +446,217 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
       _restDeadline = null;
     });
     widget.feedback.onRestFinished(widget.settings);
+    _checkpoint();
   }
 
   void _undoLastRep() {
-    if (_currentReps <= 0 || _isResting) return;
+    if (_currentReps <= 0 || _isResting || _mustResolveDraft) return;
     setState(() {
       _currentReps--;
       if (_totalRepsSession > 0) _totalRepsSession--;
     });
+    _checkpoint();
   }
 
   void _finishSession() {
-    if (_currentReps > 0) {
-      _completedSetsReps.add(_currentReps);
+    if (_totalRepsSession == 0 || _mustResolveDraft) return;
+    if (_draftStore == null) {
+      final sets = [..._completedSetsReps, if (_currentReps > 0) _currentReps];
+      final total = _totalRepsSession;
+      final elapsed = _elapsedAt(_now());
+      _resetWorkout();
+      widget.onFinishWorkout!(sets, total, elapsed);
+      return;
     }
-    final total = _totalRepsSession;
-    final duration = _elapsedSeconds;
-    final setsDone = List<int>.from(_completedSetsReps);
-    _resetWorkout();
-    if (total > 0) {
-      widget.onFinishWorkout(setsDone, total, duration);
+    final draft = _snapshot(finishing: true);
+    _durationTimer?.cancel();
+    _durationTimer = null;
+    setState(() => _commitPending = draft);
+    unawaited(_commitDraft(draft));
+  }
+
+  Future<void> _commitDraft(WorkoutDraft draft) async {
+    if (_busy || !identical(_commitPending, draft)) return;
+    ++_draftWriteEpoch;
+    setState(() => _busy = true);
+    final persist = widget.onPersistWorkout;
+    final finish = widget.onFinishWorkout;
+    final sets = [
+      ...draft.completedSets,
+      if (draft.currentReps > 0) draft.currentReps
+    ];
+    try {
+      await _draftStore?.save(draft);
+      if (persist != null) {
+        await persist(
+            sets, draft.totalReps, draft.elapsedSeconds, draft.sessionId);
+      } else {
+        finish!(sets, draft.totalReps, draft.elapsedSeconds);
+      }
+      await _draftStore?.clear();
+      if (!mounted) return;
+      _resetWorkout();
+      setState(() {
+        _commitPending = null;
+        _busy = false;
+        _draftWriteFailed = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _busy = false);
     }
+  }
+
+  bool get hasActiveSession =>
+      _mustResolveDraft || _totalRepsSession > 0 || _draftWriteFailed;
+
+  Future<bool> confirmDiscard() async {
+    if (_busy || _loadingDraft || _draftReadFailed || _restoring != null)
+      return false;
+    if (!hasActiveSession) return true;
+    final committing =
+        _commitPending != null || (_recoverable?.finishing ?? false);
+    final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Descartar treino em curso?'),
+            content: Text(
+              committing
+                  ? 'O rascunho será apagado. Um treino já gravado no histórico não será apagado.'
+                  : 'As repetições desta sessão não serão guardadas.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Continuar treino'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Descartar'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) return false;
+    return _discardDraft();
+  }
+
+  Future<bool> _discardDraft() async {
+    if (_busy) return false;
+    ++_draftWriteEpoch;
+    setState(() => _busy = true);
+    try {
+      await _draftStore?.clear();
+      if (!mounted) return false;
+      _resetWorkout();
+      setState(() {
+        _busy = false;
+        _recoverable = null;
+        _restoring = null;
+        _commitPending = null;
+        _invalidDraft = false;
+        _draftWriteFailed = false;
+      });
+      return true;
+    } catch (_) {
+      if (!mounted) return false;
+      setState(() {
+        _busy = false;
+        _draftWriteFailed = true;
+      });
+      return false;
+    }
+  }
+
+  Future<void> _requestReset() async {
+    if (await confirmDiscard() && mounted && !hasActiveSession) _resetWorkout();
+  }
+
+  Widget _draftGate() {
+    final draft = _recoverable;
+    final commit = _commitPending;
+    final loading = _loadingDraft || _restoring != null || _busy;
+    final title =
+        switch ((loading, _invalidDraft, _draftReadFailed, draft, commit)) {
+      (true, _, _, _, _) => 'A preparar o treino',
+      (_, true, _, _, _) => 'Rascunho incompatível',
+      (_, _, true, _, _) => 'Não foi possível ler o rascunho',
+      (_, _, _, _, WorkoutDraft()) => 'Não foi possível concluir a gravação',
+      _ => 'Treino por terminar',
+    };
+    final description =
+        switch ((loading, _invalidDraft, _draftReadFailed, draft, commit)) {
+      (true, _, _, _, _) => null,
+      (_, true, _, _, _) =>
+        'O rascunho não pôde ser validado. Só será apagado se confirmares.',
+      (_, _, true, _, _) =>
+        'Tenta novamente para evitar substituir um treino guardado.',
+      (_, _, _, _, WorkoutDraft()) =>
+        'As repetições continuam disponíveis. Podes tentar gravar novamente.',
+      (_, _, _, WorkoutDraft(), _) =>
+        '${draft!.routine.name} · ${draft.totalReps} flexões',
+      _ => null,
+    };
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: LiquidGlassCard(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: Theme.of(context).textTheme.titleLarge),
+              if (description != null) ...[
+                const SizedBox(height: 12),
+                Text(description, textAlign: TextAlign.center),
+              ],
+              if (_draftWriteFailed && !loading) ...[
+                const SizedBox(height: 12),
+                const Text(
+                    'Não foi possível atualizar o rascunho. Tenta novamente.'),
+              ],
+              const SizedBox(height: 16),
+              if (loading)
+                const CircularProgressIndicator(
+                    semanticsLabel: 'A preparar o treino')
+              else
+                Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (_draftReadFailed)
+                      FilledButton(
+                        onPressed: () {
+                          setState(() => _loadingDraft = true);
+                          unawaited(_loadDraft());
+                        },
+                        child: const Text('Tentar novamente'),
+                      ),
+                    if (draft != null)
+                      FilledButton(
+                        onPressed: () => _resumeDraft(draft),
+                        child: Text(draft.finishing
+                            ? 'Concluir gravação'
+                            : 'Retomar treino'),
+                      ),
+                    if (commit != null)
+                      FilledButton(
+                        onPressed: () => unawaited(_commitDraft(commit)),
+                        child: const Text('Tentar guardar novamente'),
+                      ),
+                    if (!_draftReadFailed)
+                      TextButton(
+                        onPressed: () => unawaited(confirmDiscard()),
+                        child: const Text('Descartar rascunho'),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   String _fmt(int sec) {
@@ -225,6 +667,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_mustResolveDraft) return _draftGate();
     final sets = widget.activeRoutine.sets;
     final isRoutine = sets.isNotEmpty;
     final target = isRoutine ? sets[_currentSetIndex] : 0;
@@ -237,6 +680,21 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
+              if (_draftWriteFailed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Wrap(
+                    alignment: WrapAlignment.center,
+                    children: [
+                      const Text(
+                          'Não foi possível guardar o progresso neste dispositivo.'),
+                      TextButton(
+                        onPressed: _checkpoint,
+                        child: const Text('Tentar guardar novamente'),
+                      ),
+                    ],
+                  ),
+                ),
               // Routine selector card
               LiquidGlassCard(
                 padding: const EdgeInsets.all(14),
@@ -264,8 +722,10 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                         Expanded(
                           child: DropdownButtonHideUnderline(
                             child: DropdownButton<String>(
-                              value: widget.routines.any(
-                                      (r) => r.id == widget.activeRoutine.id)
+                              value: widget.routines.any((r) =>
+                                      r.id == widget.activeRoutine.id &&
+                                      r.name == widget.activeRoutine.name &&
+                                      listEquals(r.sets, sets))
                                   ? widget.activeRoutine.id
                                   : null,
                               hint: Text(widget.activeRoutine.name,
@@ -282,12 +742,20 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                                             overflow: TextOverflow.ellipsis),
                                       ))
                                   .toList(),
-                              onChanged: (id) {
-                                if (id == null) return;
-                                final r = widget.routines
-                                    .firstWhere((e) => e.id == id);
-                                widget.onSelectRoutine(r);
-                              },
+                              onChanged: _isResting
+                                  ? null
+                                  : (id) async {
+                                      if (id == null ||
+                                          id == widget.activeRoutine.id) {
+                                        return;
+                                      }
+                                      final routine = widget.routines
+                                          .firstWhere(
+                                              (entry) => entry.id == id);
+                                      if (await confirmDiscard() && mounted) {
+                                        widget.onSelectRoutine(routine);
+                                      }
+                                    },
                             ),
                           ),
                         ),
@@ -327,7 +795,7 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
 
               // Giant Touch Pad
               GestureDetector(
-                onTapDown: (_) => _handleTouch(),
+                onTap: _isResting ? null : _handleTouch,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 120),
                   width: 280,
@@ -432,33 +900,42 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
                 runSpacing: 8,
                 alignment: WrapAlignment.center,
                 children: [
+                  FilledButton.tonal(
+                    onPressed: _isResting ? null : _handleTouch,
+                    child: const Text('+1 flexão'),
+                  ),
                   OutlinedButton.icon(
-                    onPressed: _openCamera,
+                    onPressed: _isResting ? null : _openCamera,
                     icon: const Icon(Icons.videocam_outlined, size: 18),
                     label: const Text('Contar com câmera'),
                   ),
                   OutlinedButton.icon(
-                    onPressed: _currentReps > 0 ? _undoLastRep : null,
+                    onPressed:
+                        !_isResting && _currentReps > 0 ? _undoLastRep : null,
                     icon: const Icon(Icons.undo, size: 18),
                     label: const Text('-1'),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: _startRest,
+                    onPressed: !_isResting && _isRunning ? _startRest : null,
                     icon: const Icon(Icons.timer, size: 18),
                     label: const Text('Pausa'),
                   ),
                   FilledButton.tonalIcon(
-                    onPressed: _completeCurrentSet,
+                    onPressed: !_isResting && _currentReps > 0
+                        ? _completeCurrentSet
+                        : null,
                     icon: const Icon(Icons.skip_next, size: 18),
                     label: const Text('Concluir Série'),
                   ),
                   FilledButton.icon(
-                    onPressed: _totalRepsSession > 0 ? _finishSession : null,
+                    onPressed: !_isResting && _totalRepsSession > 0
+                        ? _finishSession
+                        : null,
                     icon: const Icon(Icons.check_circle, size: 18),
                     label: const Text('Finalizar'),
                   ),
                   TextButton.icon(
-                    onPressed: _resetWorkout,
+                    onPressed: _isResting ? null : _requestReset,
                     icon: const Icon(Icons.refresh,
                         size: 18, color: Color(0xFFF87171)),
                     label: const Text('Reiniciar',
@@ -473,63 +950,76 @@ class _WorkoutScreenState extends State<WorkoutScreen> {
         // Rest Overlay
         if (_isResting)
           Positioned.fill(
-            child: Container(
-              color: const Color(0xFF090D16).withOpacity(0.96),
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF59E0B).withOpacity(0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Text('TEMPO DE PAUSA',
+            child: Semantics(
+              scopesRoute: true,
+              explicitChildNodes: true,
+              namesRoute: true,
+              label: 'Tempo de pausa',
+              child: Container(
+                color: const Color(0xFF090D16).withOpacity(0.96),
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF59E0B).withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: const Text(
+                        'TEMPO DE PAUSA',
                         style: TextStyle(
-                            color: Color(0xFFFBBF24),
-                            fontWeight: FontWeight.bold,
-                            letterSpacing: 1.2)),
-                  ),
-                  const SizedBox(height: 14),
-                  Text(
-                    isRoutine
-                        ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
-                        : 'Prepare-se para a próxima série',
-                    style:
-                        const TextStyle(color: Color(0xFFCBD5E1), fontSize: 15),
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    _fmt(_restRemaining),
-                    style: const TextStyle(
+                          color: Color(0xFFFBBF24),
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 1.2,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      isRoutine
+                          ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
+                          : 'Prepare-se para a próxima série',
+                      style: const TextStyle(
+                        color: Color(0xFFCBD5E1),
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _fmt(_restRemaining),
+                      style: const TextStyle(
                         fontSize: 72,
                         fontWeight: FontWeight.w900,
-                        color: Color(0xFFFBBF24)),
-                  ),
-                  const SizedBox(height: 24),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      OutlinedButton(
-                        onPressed: () => setState(() => _restRemaining =
-                            (_restRemaining - 15).clamp(5, 600)),
-                        child: const Text('-15s'),
+                        color: Color(0xFFFBBF24),
                       ),
-                      const SizedBox(width: 10),
-                      OutlinedButton(
-                        onPressed: () => setState(() => _restRemaining += 15),
-                        child: const Text('+15s'),
-                      ),
-                      const SizedBox(width: 10),
-                      FilledButton(
-                        onPressed: _endRest,
-                        child: const Text('Pular Pausa'),
-                      ),
-                    ],
-                  ),
-                ],
+                    ),
+                    const SizedBox(height: 24),
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        OutlinedButton(
+                          onPressed: () => _adjustRest(-15),
+                          child: const Text('-15s'),
+                        ),
+                        OutlinedButton(
+                          onPressed: () => _adjustRest(15),
+                          child: const Text('+15s'),
+                        ),
+                        FilledButton(
+                          onPressed: _endRest,
+                          child: const Text('Pular Pausa'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
