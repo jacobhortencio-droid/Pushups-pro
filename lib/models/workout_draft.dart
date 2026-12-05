@@ -63,8 +63,9 @@ class WorkoutDraft {
       });
 
   static WorkoutDraft decode(String raw) {
-    if (raw.length > 64000)
+    if (raw.length > 64000) {
       throw const FormatException('Rascunho muito grande');
+    }
     final data = jsonDecode(raw);
     if (data is! Map<String, dynamic> || data['version'] != version) {
       throw const FormatException('Versão de rascunho incompatível');
