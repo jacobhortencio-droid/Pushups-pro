@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import '../models/workout_models.dart';
 import '../models/workout_draft.dart';
 import '../services/workout_draft_store.dart';
 import '../services/feedback_service.dart';
+import '../core/theme/app_theme.dart';
 import '../core/widgets/liquid_glass_card.dart';
 import '../core/workout/touch_counter_controller.dart';
 import 'camera_workout_screen.dart';
@@ -674,205 +676,193 @@ class WorkoutScreenState extends State<WorkoutScreen>
     final target = isRoutine ? sets[_currentSetIndex] : 0;
     final progress =
         isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
+    final type = Theme.of(context).textTheme;
 
     return Stack(
+      fit: StackFit.expand,
       children: [
-        SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            children: [
-              if (_draftWriteFailed)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Wrap(
-                    alignment: WrapAlignment.center,
+        ExcludeFocus(
+          excluding: _isResting,
+          child: ExcludeSemantics(
+            excluding: _isResting,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 24),
+              child: Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 650),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                          'Não foi possível guardar o progresso neste dispositivo.'),
-                      TextButton(
-                        onPressed: _checkpoint,
-                        child: const Text('Tentar guardar novamente'),
-                      ),
-                    ],
-                  ),
-                ),
-              // Routine selector card
-              LiquidGlassCard(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 3),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF10B981).withOpacity(0.15),
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            isRoutine ? 'ROTINA' : 'LIVRE',
-                            style: const TextStyle(
-                                color: Color(0xFF34D399),
-                                fontSize: 11,
-                                fontWeight: FontWeight.bold),
+                      if (_draftWriteFailed)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: Wrap(
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              const Text(
+                                  'Não foi possível guardar o progresso neste dispositivo.'),
+                              TextButton(
+                                onPressed: _checkpoint,
+                                child: const Text('Tentar guardar novamente'),
+                              ),
+                            ],
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: DropdownButtonHideUnderline(
-                            child: DropdownButton<String>(
-                              value: widget.routines.any((r) =>
-                                      r.id == widget.activeRoutine.id &&
-                                      r.name == widget.activeRoutine.name &&
-                                      listEquals(r.sets, sets))
-                                  ? widget.activeRoutine.id
-                                  : null,
-                              hint: Text(widget.activeRoutine.name,
-                                  style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14)),
-                              dropdownColor: const Color(0xFF0F172A),
-                              isExpanded: true,
-                              items: widget.routines
-                                  .map((r) => DropdownMenuItem(
-                                        value: r.id,
-                                        child: Text(r.name,
-                                            overflow: TextOverflow.ellipsis),
-                                      ))
-                                  .toList(),
-                              onChanged: _isResting
-                                  ? null
-                                  : (id) async {
-                                      if (id == null ||
-                                          id == widget.activeRoutine.id) {
-                                        return;
-                                      }
-                                      final routine = widget.routines
-                                          .firstWhere(
-                                              (entry) => entry.id == id);
-                                      if (await confirmDiscard() && mounted) {
-                                        widget.onSelectRoutine(routine);
-                                      }
-                                    },
+                      LiquidGlassCard(
+                        padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _SessionTag(
+                              text: isRoutine ? 'ROTINA' : 'TREINO LIVRE',
+                              icon: isRoutine
+                                  ? Icons.layers_outlined
+                                  : Icons.bolt_rounded,
+                              accent: AppColors.violet,
                             ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      isRoutine
-                          ? 'Séries: ${sets.join(' · ')}  |  Pausa: ${widget.activeRoutine.restSeconds}s'
-                          : 'Sem meta fixa · Pausa: ${widget.activeRoutine.restSeconds}s',
-                      style: const TextStyle(
-                          color: Color(0xFF94A3B8), fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-
-              // KPI Row
-              Row(
-                children: [
-                  _MiniStat(
-                      label: 'Série',
-                      value: isRoutine
-                          ? '${_currentSetIndex + 1}/${sets.length}'
-                          : 'S${_currentSetIndex + 1}'),
-                  const SizedBox(width: 8),
-                  _MiniStat(
-                      label: 'Total Sessão',
-                      value: '$_totalRepsSession',
-                      highlight: true),
-                  const SizedBox(width: 8),
-                  _MiniStat(label: 'Duração', value: _fmt(_elapsedSeconds)),
-                ],
-              ),
-              const SizedBox(height: 20),
-
-              // Giant Touch Pad
-              GestureDetector(
-                onTap: _isResting ? null : _handleTouch,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 120),
-                  width: 280,
-                  height: 280,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Color(0xFF1E293B), Color(0xFF090D16)],
-                    ),
-                    border: Border.all(
-                      color: _cooldownActive
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFF10B981),
-                      width: 4,
-                    ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: const Color(0xFF10B981).withOpacity(0.22),
-                        blurRadius: 36,
-                        spreadRadius: 2,
-                      ),
-                    ],
-                  ),
-                  child: Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      SizedBox(
-                        width: 252,
-                        height: 252,
-                        child: CircularProgressIndicator(
-                          value:
-                              isRoutine ? progress : (_currentReps % 10) / 10.0,
-                          strokeWidth: 7,
-                          backgroundColor: Colors.white10,
-                          valueColor:
-                              const AlwaysStoppedAnimation(Color(0xFF10B981)),
+                            DropdownButtonHideUnderline(
+                              child: DropdownButton<String>(
+                                value: widget.routines.any((r) =>
+                                        r.id == widget.activeRoutine.id &&
+                                        r.name == widget.activeRoutine.name &&
+                                        listEquals(r.sets, sets))
+                                    ? widget.activeRoutine.id
+                                    : null,
+                                hint: Text(widget.activeRoutine.name,
+                                    style: type.titleMedium),
+                                style: type.titleMedium
+                                    ?.copyWith(color: AppColors.text),
+                                dropdownColor: AppColors.surfaceRaised,
+                                isExpanded: true,
+                                items: widget.routines
+                                    .map((r) => DropdownMenuItem(
+                                          value: r.id,
+                                          child: Text(r.name,
+                                              overflow: TextOverflow.ellipsis),
+                                        ))
+                                    .toList(),
+                                onChanged: _isResting
+                                    ? null
+                                    : (id) async {
+                                        if (id == null ||
+                                            id == widget.activeRoutine.id)
+                                          return;
+                                        final routine = widget.routines
+                                            .firstWhere(
+                                                (entry) => entry.id == id);
+                                        if (await confirmDiscard() && mounted) {
+                                          widget.onSelectRoutine(routine);
+                                        }
+                                      },
+                              ),
+                            ),
+                            Text(
+                              isRoutine
+                                  ? 'Séries: ${sets.join(' · ')}  |  Pausa: ${widget.activeRoutine.restSeconds}s'
+                                  : 'Sem meta fixa · Pausa: ${widget.activeRoutine.restSeconds}s',
+                              style: type.bodySmall
+                                  ?.copyWith(color: AppColors.muted),
+                            ),
+                          ],
                         ),
                       ),
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF10B981).withOpacity(0.15),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(
-                              widget.settings.bodyPart.instruction,
-                              style: const TextStyle(
-                                  color: Color(0xFF6EE7B7),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w600),
-                            ),
+                          _MiniStat(
+                            label: 'Série',
+                            value: isRoutine
+                                ? '${_currentSetIndex + 1}/${sets.length}'
+                                : 'S${_currentSetIndex + 1}',
                           ),
-                          const SizedBox(height: 8),
-                          Text(
-                            '$_currentReps',
-                            style: const TextStyle(
-                                fontSize: 72,
-                                fontWeight: FontWeight.w900,
-                                color: Colors.white,
-                                height: 1),
+                          const SizedBox(width: 8),
+                          _MiniStat(
+                              label: 'Total da sessão',
+                              value: '$_totalRepsSession',
+                              highlight: true),
+                          const SizedBox(width: 8),
+                          _MiniStat(
+                              label: 'Duração', value: _fmt(_elapsedSeconds)),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      _RepSurface(
+                        count: _currentReps,
+                        prompt: widget.settings.bodyPart.instruction,
+                        subtitle: isRoutine
+                            ? 'Meta da série: $target'
+                            : 'Toque para contar',
+                        progress:
+                            isRoutine ? progress : (_currentReps % 10) / 10,
+                        cooling: _cooldownActive,
+                        onTap: _isResting ? null : _handleTouch,
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _cooldownActive
+                            ? 'Proteção anti-duplo-toque ativa'
+                            : 'Pronto para o próximo toque',
+                        textAlign: TextAlign.center,
+                        style: type.bodySmall?.copyWith(
+                          color: _cooldownActive
+                              ? AppColors.amber
+                              : AppColors.muted,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      FilledButton.icon(
+                        onPressed: _isResting ? null : _handleTouch,
+                        icon: const Icon(Icons.add_rounded),
+                        label: const Text('+1 flexão'),
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        onPressed: _isResting ? null : _openCamera,
+                        icon: const Icon(Icons.videocam_outlined, size: 20),
+                        label: const Text('Contar com câmera'),
+                      ),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 7,
+                        runSpacing: 6,
+                        alignment: WrapAlignment.center,
+                        children: [
+                          TextButton.icon(
+                            onPressed: !_isResting && _currentReps > 0
+                                ? _undoLastRep
+                                : null,
+                            icon: const Icon(Icons.undo_rounded, size: 18),
+                            label: const Text('-1'),
                           ),
-                          const SizedBox(height: 6),
-                          Text(
-                            isRoutine
-                                ? 'Meta da série: $target'
-                                : 'Toque para contar',
-                            style: const TextStyle(
-                                color: Color(0xFF94A3B8),
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600),
+                          TextButton.icon(
+                            onPressed:
+                                !_isResting && _isRunning ? _startRest : null,
+                            icon: const Icon(Icons.timer_outlined, size: 18),
+                            label: const Text('Pausa'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: !_isResting && _currentReps > 0
+                                ? _completeCurrentSet
+                                : null,
+                            icon: const Icon(Icons.double_arrow_rounded,
+                                size: 18),
+                            label: const Text('Concluir Série'),
+                          ),
+                          FilledButton.tonalIcon(
+                            onPressed: !_isResting && _totalRepsSession > 0
+                                ? _finishSession
+                                : null,
+                            icon: const Icon(Icons.check_circle_outline_rounded,
+                                size: 18),
+                            label: const Text('Finalizar'),
+                          ),
+                          TextButton.icon(
+                            onPressed: _isResting ? null : _requestReset,
+                            style: TextButton.styleFrom(
+                                foregroundColor: AppColors.danger),
+                            icon: const Icon(Icons.refresh_rounded, size: 18),
+                            label: const Text('Reiniciar'),
                           ),
                         ],
                       ),
@@ -880,153 +870,245 @@ class WorkoutScreenState extends State<WorkoutScreen>
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Text(
-                _cooldownActive
-                    ? 'Proteção anti-duplo-toque ativa (${widget.settings.cooldownMs} ms)'
-                    : 'Pronto para o próximo toque (${widget.settings.cooldownMs} ms)',
-                style: TextStyle(
-                  color: _cooldownActive
-                      ? const Color(0xFFFBBF24)
-                      : const Color(0xFF34D399),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 18),
-
-              // Controls
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  FilledButton.tonal(
-                    onPressed: _isResting ? null : _handleTouch,
-                    child: const Text('+1 flexão'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _isResting ? null : _openCamera,
-                    icon: const Icon(Icons.videocam_outlined, size: 18),
-                    label: const Text('Contar com câmera'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed:
-                        !_isResting && _currentReps > 0 ? _undoLastRep : null,
-                    icon: const Icon(Icons.undo, size: 18),
-                    label: const Text('-1'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: !_isResting && _isRunning ? _startRest : null,
-                    icon: const Icon(Icons.timer, size: 18),
-                    label: const Text('Pausa'),
-                  ),
-                  FilledButton.tonalIcon(
-                    onPressed: !_isResting && _currentReps > 0
-                        ? _completeCurrentSet
-                        : null,
-                    icon: const Icon(Icons.skip_next, size: 18),
-                    label: const Text('Concluir Série'),
-                  ),
-                  FilledButton.icon(
-                    onPressed: !_isResting && _totalRepsSession > 0
-                        ? _finishSession
-                        : null,
-                    icon: const Icon(Icons.check_circle, size: 18),
-                    label: const Text('Finalizar'),
-                  ),
-                  TextButton.icon(
-                    onPressed: _isResting ? null : _requestReset,
-                    icon: const Icon(Icons.refresh,
-                        size: 18, color: Color(0xFFF87171)),
-                    label: const Text('Reiniciar',
-                        style: TextStyle(color: Color(0xFFF87171))),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
-
-        // Rest Overlay
         if (_isResting)
-          Positioned.fill(
-            child: Semantics(
-              scopesRoute: true,
-              explicitChildNodes: true,
-              namesRoute: true,
-              label: 'Tempo de pausa',
-              child: Container(
-                color: const Color(0xFF090D16).withOpacity(0.96),
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 6,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF59E0B).withOpacity(0.18),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Text(
-                        'TEMPO DE PAUSA',
-                        style: TextStyle(
-                          color: Color(0xFFFBBF24),
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 1.2,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Text(
-                      isRoutine
-                          ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
-                          : 'Prepare-se para a próxima série',
-                      style: const TextStyle(
-                        color: Color(0xFFCBD5E1),
-                        fontSize: 15,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      _fmt(_restRemaining),
-                      style: const TextStyle(
-                        fontSize: 72,
-                        fontWeight: FontWeight.w900,
-                        color: Color(0xFFFBBF24),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        OutlinedButton(
-                          onPressed: () => _adjustRest(-15),
-                          child: const Text('-15s'),
-                        ),
-                        OutlinedButton(
-                          onPressed: () => _adjustRest(15),
-                          child: const Text('+15s'),
-                        ),
-                        FilledButton(
-                          onPressed: _endRest,
-                          child: const Text('Pular Pausa'),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          _RestSurface(
+            time: _fmt(_restRemaining),
+            detail: isRoutine
+                ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
+                : 'Prepare-se para a próxima série',
+            onShorter: () => _adjustRest(-15),
+            onLonger: () => _adjustRest(15),
+            onSkip: _endRest,
           ),
       ],
     );
   }
+}
+
+class _SessionTag extends StatelessWidget {
+  final String text;
+  final IconData icon;
+  final Color accent;
+
+  const _SessionTag(
+      {required this.text, required this.icon, required this.accent});
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(30),
+          color: accent.withValues(alpha: 0.13),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          child: Wrap(
+            spacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            alignment: WrapAlignment.center,
+            children: [
+              Icon(icon, size: 16, color: accent),
+              Text(
+                text,
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      color: accent,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.7,
+                    ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _RepSurface extends StatelessWidget {
+  final int count;
+  final String prompt;
+  final String subtitle;
+  final double progress;
+  final bool cooling;
+  final VoidCallback? onTap;
+
+  const _RepSurface({
+    required this.count,
+    required this.prompt,
+    required this.subtitle,
+    required this.progress,
+    required this.cooling,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = cooling ? AppColors.amber : AppColors.mint;
+    final radius = BorderRadius.circular(28);
+    return Material(
+      color: Colors.transparent,
+      borderRadius: radius,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF30343F), Color(0xFF1B1C24), Color(0xFF222639)],
+          ),
+          borderRadius: radius,
+          border: Border.all(color: accent.withValues(alpha: 0.52)),
+        ),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: radius,
+          child: Semantics(
+            label: '$count flexões nesta série',
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(17, 16, 17, 17),
+              child: Column(
+                children: [
+                  _SessionTag(
+                      text: prompt,
+                      icon: Icons.touch_app_outlined,
+                      accent: accent),
+                  const SizedBox(height: 7),
+                  ExcludeSemantics(
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        '$count',
+                        style: TextStyle(
+                          color: accent,
+                          fontSize: 70,
+                          height: 0.99,
+                          fontWeight: FontWeight.w900,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                          letterSpacing: -4,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    subtitle,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(color: AppColors.text),
+                  ),
+                  const SizedBox(height: 13),
+                  LinearProgressIndicator(
+                    value: progress,
+                    color: accent,
+                    minHeight: 4,
+                    borderRadius: BorderRadius.circular(8),
+                    semanticsLabel: 'Progresso da série',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RestSurface extends StatelessWidget {
+  final String time;
+  final String detail;
+  final VoidCallback onShorter;
+  final VoidCallback onLonger;
+  final VoidCallback onSkip;
+
+  const _RestSurface({
+    required this.time,
+    required this.detail,
+    required this.onShorter,
+    required this.onLonger,
+    required this.onSkip,
+  });
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        scopesRoute: true,
+        explicitChildNodes: true,
+        namesRoute: true,
+        label: 'Tempo de pausa',
+        child: ColoredBox(
+          color: AppColors.ink,
+          child: LayoutBuilder(
+            builder: (context, limits) => SingleChildScrollView(
+              padding: const EdgeInsets.all(17),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                    minHeight:
+                        (limits.maxHeight - 34).clamp(0.0, double.infinity)),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 430),
+                    child: LiquidGlassCard(
+                      tint: AppColors.violet.withValues(alpha: 0.14),
+                      padding: const EdgeInsets.fromLTRB(16, 24, 16, 18),
+                      child: Column(
+                        children: [
+                          const _SessionTag(
+                              text: 'TEMPO DE PAUSA',
+                              icon: Icons.timer_outlined,
+                              accent: AppColors.violet),
+                          const SizedBox(height: 15),
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              time,
+                              style: const TextStyle(
+                                fontSize: 58,
+                                height: 1.06,
+                                fontWeight: FontWeight.w900,
+                                color: AppColors.text,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                                letterSpacing: -2,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(detail,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: AppColors.muted)),
+                          const SizedBox(height: 18),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            alignment: WrapAlignment.center,
+                            children: [
+                              OutlinedButton(
+                                  onPressed: onShorter,
+                                  child: const Text('-15s')),
+                              OutlinedButton(
+                                  onPressed: onLonger,
+                                  child: const Text('+15s')),
+                            ],
+                          ),
+                          const SizedBox(height: 9),
+                          SizedBox(
+                            width: double.infinity,
+                            child: FilledButton(
+                                onPressed: onSkip,
+                                child: const Text('Pular Pausa')),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class _MiniStat extends StatelessWidget {
@@ -1034,28 +1116,34 @@ class _MiniStat extends StatelessWidget {
   final String value;
   final bool highlight;
 
-  const _MiniStat(
-      {required this.label, required this.value, this.highlight = false});
+  const _MiniStat({
+    required this.label,
+    required this.value,
+    this.highlight = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final text = Theme.of(context).textTheme;
     return Expanded(
       child: LiquidGlassCard(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 7),
+        borderRadius: BorderRadius.circular(18),
+        tint: highlight ? AppColors.violet.withValues(alpha: 0.15) : null,
         child: Column(
           children: [
-            Text(label,
-                style: const TextStyle(
-                    color: Color(0xFF94A3B8),
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600)),
+            Text(
+              label,
+              style: text.labelSmall?.copyWith(color: AppColors.muted),
+              textAlign: TextAlign.center,
+            ),
             const SizedBox(height: 4),
             Text(
               value,
-              style: TextStyle(
-                color: highlight ? const Color(0xFF34D399) : Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
+              textAlign: TextAlign.center,
+              style: text.titleMedium?.copyWith(
+                color: highlight ? AppColors.mint : AppColors.text,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ],
