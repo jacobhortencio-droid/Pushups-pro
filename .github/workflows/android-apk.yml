@@ -35,14 +35,19 @@ jobs:
           marker = '        release {\n'
           if text.count(marker) != 1:
               raise SystemExit('Unexpected release block; not building with the main package ID')
-          text = text.replace(marker, marker + '            applicationIdSuffix = ".teste.v' + version + '"\n')
+          text = text.replace(marker, marker + '            applicationIdSuffix = ".teste.v' + version + '.compat"\n')
           gradle.write_text(text)
           manifest = Path('android/app/src/main/AndroidManifest.xml')
           text = manifest.read_text()
           label = 'android:label="flexoes_pro"'
           if text.count(label) != 1:
               raise SystemExit('Unexpected launcher label; refusing to make an ambiguous preview')
-          manifest.write_text(text.replace(label, 'android:label="Flexões Pro Teste"'))
+          text = text.replace(label, 'android:label="Flexões Pro Compatibilidade"')
+          app_open = 'android:icon="@mipmap/ic_launcher">'
+          if text.count(app_open) != 1:
+              raise SystemExit('Unexpected application block')
+          renderer = '<meta-data android:name="io.flutter.embedding.android.EnableImpeller" android:value="false" />'
+          manifest.write_text(text.replace(app_open, app_open + '\n        ' + renderer))
           PYCODE
 
       - name: Set up Java 17
@@ -68,7 +73,53 @@ jobs:
         run: flutter test
 
       - name: Build signed-by-debug-keystore release APK
-        run: flutter build apk --release --target-platform android-arm64 --split-per-abi
+        shell: bash
+        run: |
+          TARGETS=android-arm64
+          if [ "$GITHUB_REF_NAME" = 'jacob/flexoes-pro-estabilizacao' ]; then
+            TARGETS=android-arm64,android-x64
+          fi
+          flutter build apk --release --target-platform "$TARGETS" --split-per-abi
+
+      - name: Enable Android emulator acceleration
+        if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
+        run: |
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+
+      - name: Start the release APK and verify the home screen
+        if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          script: |
+            set -eu
+            pkg=com.example.flexoes_pro.teste.v11.compat
+            apk=build/app/outputs/flutter-apk/app-x86_64-release.apk
+            adb install -r "$apk"
+            adb logcat -c
+            adb shell am start -W -n "$pkg/com.example.flexoes_pro.MainActivity"
+            ready=0
+            for i in 1 2 3 4 5 6; do
+              sleep 3
+              adb shell uiautomator dump /sdcard/flex-launch.xml > /dev/null || true
+              if adb shell cat /sdcard/flex-launch.xml | grep -F 'Treina com intenção.' > /dev/null; then
+                ready=1
+                break
+              fi
+            done
+            if [ "$ready" -ne 1 ]; then
+              adb logcat -d -b crash -t 160 || true
+              adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true
+              exit 1
+            fi
+            adb shell pidof "$pkg"
+            echo 'Flexões Pro home screen verified on Android API 35 (x86_64 release APK).'
 
       - name: Rename ARM64 artifact
         shell: bash
