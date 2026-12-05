@@ -53,7 +53,7 @@ object InputImageConverter {
         } catch (e: IOException) {
             Log.e("ImageError", "Getting Image failed")
             Log.e("ImageError", e.toString())
-            result.error("InputImageConverterError", e.toString(), e)
+            result.error("InputImageConverterError", e.javaClass.simpleName, null)
             null
         }
 
@@ -100,14 +100,14 @@ object InputImageConverter {
                     InputImage.fromBitmap(bitmap, rotation)
                 } catch (e: Exception) {
                     Log.e("ImageError", "Getting Bitmap failed", e)
-                    result.error("InputImageConverterError", e.toString(), e)
+                    result.error("InputImageConverterError", e.javaClass.simpleName, null)
                     null
                 }
             }
         } catch (e: Exception) {
             Log.e("ImageError", "Getting Bitmap failed")
             Log.e("ImageError", e.toString())
-            result.error("InputImageConverterError", e.toString(), e)
+            result.error("InputImageConverterError", e.javaClass.simpleName, null)
             null
         }
     }
@@ -162,17 +162,6 @@ object InputImageConverter {
                     InputImage.fromByteArray(data, width, height, rotationDegrees, imageFormat)
                 }
 
-                ImageFormat.YUV_420_888 -> {
-                    // Create an InputImage directly from a YUV_420_888 byte array using the reported image format.
-                    InputImage.fromByteArray(
-                        data,
-                        width,
-                        height,
-                        rotationDegrees,
-                        imageFormat,
-                    )
-                }
-
                 else -> {
                     result.error(
                         "InputImageConverterError",
@@ -186,9 +175,8 @@ object InputImageConverter {
                 }
             }
         } catch (e: Exception) {
-            Log.e("ImageError", "Getting Image failed")
-            Log.e("ImageError", e.toString())
-            result.error("InputImageConverterError", e.toString(), e)
+            // Exceptions are not supported values in Flutter's message codec.
+            result.error("InputImageConverterError", e.javaClass.simpleName, null)
             null
         }
 }

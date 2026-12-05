@@ -81,7 +81,7 @@ jobs:
           fi
           flutter build apk --release --target-platform "$TARGETS" --split-per-abi
 
-      - name: Verify the WorkDatabase constructor in the ARM64 APK
+      - name: Verify Android startup and pose discovery constructors in the ARM64 APK
         if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
         run: |
           python3 - <<'PYCODE'
@@ -91,7 +91,12 @@ jobs:
           sdk=Path(os.getenv('ANDROID_SDK_ROOT') or os.environ['ANDROID_HOME'])
           tool=sorted(sdk.glob('build-tools/*/dexdump'))[-1]
           apk=Path('build/app/outputs/flutter-apk/app-arm64-v8a-release.apk')
-          klass="Class descriptor  : 'Landroidx/work/impl/WorkDatabase_Impl;'"
+          required={
+              'androidx/work/impl/WorkDatabase_Impl',
+              'com/google/mlkit/common/internal/CommonComponentRegistrar',
+              'com/google/mlkit/vision/common/internal/VisionCommonRegistrar',
+              'com/google/mlkit/vision/pose/internal/PoseRegistrar',
+          }
           with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as tmp:
               for name in archive.namelist():
                   if not re.fullmatch(r'classes[0-9]*[.]dex',name):
@@ -99,32 +104,17 @@ jobs:
                   path=Path(tmp)/name
                   path.write_bytes(archive.read(name))
                   dump=subprocess.check_output([str(tool),str(path)],text=True,errors='replace')
-                  if klass in dump:
-                      section=dump.split(klass,1)[1].split('Class descriptor',1)[0]
-                      normalized=' '.join(section.split())
-                      if "name : '<init>' type : '()V'" in normalized:
-                          print('ARM64 APK retains the WorkDatabase startup constructor.')
-                          break
-              else:
-                  raise SystemExit('Missing no-argument WorkDatabase constructor in the ARM64 APK')
+                  for identifier in list(required):
+                      klass=f"Class descriptor  : 'L{identifier};'"
+                      if klass in dump:
+                          section=dump.split(klass,1)[1].split('Class descriptor',1)[0]
+                          normalized=' '.join(section.split())
+                          if "name : '<init>' type : '()V'" in normalized:
+                              print(f'ARM64 APK retains the no-argument constructor for {identifier}.')
+                              required.remove(identifier)
+              if required:
+                  raise SystemExit('Missing reflected constructors: ' + ', '.join(sorted(required)))
           PYCODE
-
-      - name: Rename ARM64 artifact
-        shell: bash
-        run: |
-          VERSION=$(sed -n "s/^version: *//p" pubspec.yaml | head -1 | tr '+' '-')
-          mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
-            "dist/flexoes_pro_${VERSION}_arm64-release.apk"
-          sha256sum "dist/flexoes_pro_${VERSION}_arm64-release.apk" | tee dist/SHA256SUMS.txt
-
-      - name: Upload APK artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: flexoes-pro-apk-arm64-${{ github.sha }}
-          path: dist/
-          if-no-files-found: error
-          retention-days: 30
 
       - name: Enable Android emulator acceleration
         if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
@@ -232,3 +222,20 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 900
           script: bash "$RUNNER_TEMP/flex-startup-smoke.sh"
+
+      - name: Rename ARM64 artifact
+        shell: bash
+        run: |
+          VERSION=$(sed -n "s/^version: *//p" pubspec.yaml | head -1 | tr '+' '-')
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk \
+            "dist/flexoes_pro_${VERSION}_arm64-release.apk"
+          sha256sum "dist/flexoes_pro_${VERSION}_arm64-release.apk" | tee dist/SHA256SUMS.txt
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: flexoes-pro-apk-arm64-${{ github.sha }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
