@@ -510,8 +510,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _mustResolveDraft || _totalRepsSession > 0 || _draftWriteFailed;
 
   Future<bool> confirmDiscard() async {
-    if (_busy || _loadingDraft || _draftReadFailed || _restoring != null)
+    if (_busy || _loadingDraft || _draftReadFailed || _restoring != null) {
       return false;
+    }
     if (!hasActiveSession) return true;
     final committing =
         _commitPending != null || (_recoverable?.finishing ?? false);
