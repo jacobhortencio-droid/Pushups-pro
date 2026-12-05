@@ -2,7 +2,7 @@ name: Android APK ARM64
 
 on:
   push:
-    branches: [main, jacob/flexoes-pro-estabilizacao]
+    branches: [main]
   workflow_dispatch:
 
 permissions:
