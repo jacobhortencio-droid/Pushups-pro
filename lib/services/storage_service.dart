@@ -1,10 +1,35 @@
 import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../models/workout_models.dart';
+
+/// State that must change together when a completed workout is recorded.
+class TrainingState {
+  final List<WorkoutRecord> history;
+  final Map<String, bool> natalDone;
+  final GamificationState gamification;
+  final bool legacyRecoveryNeeded;
+
+  TrainingState({
+    required this.history,
+    required this.natalDone,
+    required this.gamification,
+    this.legacyRecoveryNeeded = false,
+  });
+
+  TrainingState copy() => TrainingState(
+        history: List.of(history),
+        natalDone: Map.of(natalDone),
+        gamification: GamificationState.fromJson(gamification.toJson()),
+        legacyRecoveryNeeded: legacyRecoveryNeeded,
+      );
+}
 
 class StorageService {
   static const _settingsKey = 'flexoes_pro_settings_v1';
   static const _routinesKey = 'flexoes_pro_routines_v1';
+  static const _trainingStateKey = 'flexoes_pro_training_state_v2';
   static const _historyKey = 'flexoes_pro_history_v1';
   static const _natalDoneKey = 'flexoes_pro_natal_v1';
   static const _gamificationKey = 'flexoes_pro_gamification_v1';
@@ -45,70 +70,143 @@ class StorageService {
   Future<void> saveRoutines(List<PushUpRoutine> routines) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
-        _routinesKey, jsonEncode(routines.map((e) => e.toJson()).toList()));
+      _routinesKey,
+      jsonEncode(routines.map((e) => e.toJson()).toList()),
+    );
   }
 
-  Future<List<WorkoutRecord>> loadHistory() async {
+  Future<TrainingState> loadTrainingState() async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_historyKey);
-    if (raw == null) return [];
+    final saved = prefs.getString(_trainingStateKey);
+    if (saved != null) {
+      // An unreadable current snapshot must not silently become empty and
+      // later overwrite the only copy. Let the shell show a retry state.
+      final root = jsonDecode(saved) as Map<String, dynamic>;
+      if (root['version'] != 2) {
+        throw const FormatException('Versão de treino incompatível');
+      }
+      return TrainingState(
+        history: (root['history'] as List<dynamic>)
+            .map((entry) =>
+                WorkoutRecord.fromJson(entry as Map<String, dynamic>))
+            .toList(),
+        natalDone: _decodeNatal(root['natalDone']),
+        gamification: GamificationState.fromJson(
+          root['gamification'] as Map<String, dynamic>,
+        ),
+        legacyRecoveryNeeded: root['legacyRecoveryNeeded'] == true,
+      );
+    }
+
+    final history = <WorkoutRecord>[];
+    var natalDone = <String, bool>{};
+    var gamification = GamificationState();
+    var recoveryNeeded = false;
+    final oldHistory = prefs.getString(_historyKey);
+    if (oldHistory != null) {
+      try {
+        for (final item in jsonDecode(oldHistory) as List<dynamic>) {
+          try {
+            history.add(WorkoutRecord.fromJson(item as Map<String, dynamic>));
+          } on Object {
+            recoveryNeeded = true;
+          }
+        }
+      } on Object {
+        recoveryNeeded = true;
+      }
+    }
+    final oldNatal = prefs.getString(_natalDoneKey);
+    if (oldNatal != null) {
+      try {
+        natalDone = _decodeNatal(jsonDecode(oldNatal));
+      } on Object {
+        recoveryNeeded = true;
+      }
+    }
+    final oldGamification = prefs.getString(_gamificationKey);
+    if (oldGamification != null) {
+      try {
+        gamification = GamificationState.fromJson(
+          jsonDecode(oldGamification) as Map<String, dynamic>,
+        );
+      } on Object {
+        recoveryNeeded = true;
+      }
+    }
+    return TrainingState(
+      history: history,
+      natalDone: natalDone,
+      gamification: gamification,
+      legacyRecoveryNeeded: recoveryNeeded,
+    );
+  }
+
+  Map<String, bool> _decodeNatal(Object? value) =>
+      (value as Map<String, dynamic>).map((k, v) => MapEntry(k, v as bool));
+
+  Future<void> saveTrainingState(TrainingState state) async {
+    final prefs = await SharedPreferences.getInstance();
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      return list
-          .map((e) => WorkoutRecord.fromJson(e as Map<String, dynamic>))
-          .toList();
-    } catch (_) {
-      return [];
+      final saved = await prefs.setString(
+        _trainingStateKey,
+        jsonEncode({
+          'version': 2,
+          'history': state.history.map((r) => r.toJson()).toList(),
+          'natalDone': state.natalDone,
+          'gamification': state.gamification.toJson(),
+          'legacyRecoveryNeeded': state.legacyRecoveryNeeded,
+        }),
+      );
+      if (!saved) throw StateError('Não foi possível guardar o treino');
+    } on Object {
+      // SharedPreferences can modify its in-memory cache before a platform
+      // write fails. Re-read the durable state rather than trust that cache.
+      try {
+        await prefs.reload();
+      } on Object {
+        // The caller still has the last successfully loaded snapshot.
+      }
+      rethrow;
     }
   }
 
-  Future<void> saveHistory(List<WorkoutRecord> history) async {
+  /// Once an explicit clear is confirmed, remove older copies too. Never
+  /// remove a damaged legacy snapshot as a side effect of migrating it.
+  Future<void> clearLegacyTrainingState() async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-        _historyKey, jsonEncode(history.map((e) => e.toJson()).toList()));
-  }
-
-  Future<Map<String, bool>> loadNatalDone() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_natalDoneKey);
-    if (raw == null) return {};
-    try {
-      final map = jsonDecode(raw) as Map<String, dynamic>;
-      return map.map((k, v) => MapEntry(k, v == true));
-    } catch (_) {
-      return {};
+    for (final key in [_historyKey, _natalDoneKey, _gamificationKey]) {
+      if (prefs.containsKey(key) && !await prefs.remove(key)) {
+        throw StateError('Não foi possível eliminar uma cópia de recuperação');
+      }
     }
   }
 
-  Future<void> saveNatalDone(Map<String, bool> natalDone) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_natalDoneKey, jsonEncode(natalDone));
-  }
-
-  Future<GamificationState> loadGamification() async {
-    final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_gamificationKey);
-    if (raw == null) return GamificationState();
-    try {
-      return GamificationState.fromJson(
-          jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
-      return GamificationState();
-    }
-  }
-
-  Future<void> saveGamification(GamificationState state) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_gamificationKey, jsonEncode(state.toJson()));
+  // CSV quoting alone does not stop a spreadsheet from treating a cell as
+  // a formula. Preserve the value as text when opened in a spreadsheet.
+  String _csvText(String value) {
+    final leading = value.replaceFirst(RegExp(r'^[\s\uFEFF]+'), '');
+    final escape = RegExp(r'^[=+@\-]').hasMatch(leading) ||
+        RegExp(r'^[\t\r\n]').hasMatch(value);
+    final text = escape ? "'$value" : value;
+    return '"${text.replaceAll('"', '""')}"';
   }
 
   String buildCsv(List<WorkoutRecord> history) {
     final buffer = StringBuffer(
-        'Data,Rotina,Total Flexoes,Series,Duracao (s),Parte do Corpo\n');
+      'Data,Rotina,Total Flexoes,Series,Duracao (s),Parte do Corpo\n',
+    );
     for (final h in history) {
-      final safeName = h.routineName.replaceAll('"', '""');
       buffer.writeln(
-          '${h.dateISO},"$safeName",${h.totalReps},"${h.setsCompleted.join('+')}",${h.durationSec},${h.bodyPart}');
+        [
+          _csvText(h.dateISO),
+          _csvText(h.routineName),
+          h.totalReps,
+          _csvText(h.setsCompleted.join('+')),
+          h.durationSec,
+          _csvText(h.bodyPart),
+        ].join(','),
+      );
     }
     return buffer.toString();
   }
