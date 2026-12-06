@@ -2,6 +2,7 @@ import 'package:flexoes_pro/core/theme/app_theme.dart';
 import 'package:flexoes_pro/core/widgets/exercise_3d_demo.dart';
 import 'package:flexoes_pro/core/widgets/exercise_form_stage.dart';
 import 'package:flexoes_pro/main.dart';
+import 'package:flexoes_pro/screens/guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -48,6 +49,74 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(find.text('Domina a flexão clássica'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Guia explica quatro apoios sem ativar a câmara ou o treino',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+
+    await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.dark(), home: const HomeShell()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guia de treino'));
+    await tester.pumpAndSettle();
+
+    final guide = find.descendant(
+        of: find.byType(GuideScreen), matching: find.byType(Scrollable));
+    for (final (label, start, automatic) in [
+      ('Na parede', 'parede firme', false),
+      ('Com apoio elevado', 'superfície firme e estável', false),
+      ('Com apoio nos joelhos', 'alinha ombros, anca e joelhos', false),
+      ('Clássica no chão', 'mãos e pontas dos pés', true),
+    ]) {
+      final title = find.text(label);
+      await tester.scrollUntilVisible(title, 160, scrollable: guide);
+      await tester.pumpAndSettle();
+      final tile =
+          find.ancestor(of: title, matching: find.byType(ExpansionTile));
+      expect(tester.widget<ExpansionTile>(tile).expansionAnimationStyle,
+          AnimationStyle.noAnimation);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      final inside = find.descendant(of: tile, matching: find.byType(Text));
+      final texts =
+          tester.widgetList<Text>(inside).map((text) => text.data).toList();
+      expect(texts,
+          containsAll(['1. Posição inicial', '2. Descida', '3. Subida']));
+      expect(texts.any((text) => text?.contains(start) ?? false), isTrue);
+      expect(texts.contains('Contagem manual ou por câmara no Treino.'),
+          automatic);
+      expect(texts.any((text) => text?.contains('não foi calibrada') ?? false),
+          !automatic);
+      expect(tester.takeException(), isNull);
+
+      await tester.ensureVisible(title);
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(
+          find.descendant(of: tile, matching: find.text('1. Posição inicial')),
+          findsNothing);
+    }
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(NavigationBar),
+        matching: find.byIcon(Icons.touch_app)));
+    await tester.pumpAndSettle();
+    expect(find.text('+1 flexão'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

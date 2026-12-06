@@ -4,6 +4,7 @@ import '../core/theme/app_theme.dart';
 import '../core/widgets/exercise_3d_demo.dart';
 import '../core/widgets/exercise_form_stage.dart';
 import '../core/widgets/liquid_glass_card.dart';
+import '../core/widgets/push_up_variant_guide.dart';
 
 class GuideScreen extends StatefulWidget {
   const GuideScreen({super.key});
@@ -29,11 +30,6 @@ class _GuideScreenState extends State<GuideScreen> {
 
   static const _variations = [
     (
-      'Clássica',
-      'Peito, tríceps e core',
-      'Mãos sob os ombros; corpo em linha; cotovelos a cerca de 45°.'
-    ),
-    (
       'Diamante',
       'Tríceps e peito interno',
       'Polegares e indicadores formam um triângulo. Desça com controlo.'
@@ -42,11 +38,6 @@ class _GuideScreenState extends State<GuideScreen> {
       'Aberta',
       'Peito e deltoide anterior',
       'Mãos mais afastadas que os ombros, sem deixar o cotovelo abrir totalmente.'
-    ),
-    (
-      'Inclinada',
-      'Peito e ombros',
-      'Mãos numa superfície elevada. Ideal para regressar ao treino com técnica.'
     ),
     (
       'Declinada',
@@ -75,9 +66,11 @@ class _GuideScreenState extends State<GuideScreen> {
       children: [
         const _TechniqueCard(),
         const SizedBox(height: 20),
+        const PushUpVariantGuide(),
+        const SizedBox(height: 20),
         const _SectionTitle(
-            title: 'Variações para evoluir',
-            subtitle: 'Escolhe a variante pelo objetivo, não pelo ego.'),
+            title: 'Outras variações',
+            subtitle: 'Usa a contagem manual para estas variações.'),
         const SizedBox(height: 8),
         ..._variations.map((item) => Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -164,8 +157,7 @@ class _GuideScreenState extends State<GuideScreen> {
         const SizedBox(height: 14),
         const _SectionTitle(
             title: 'Como enquadrar a câmara',
-            subtitle:
-                'Usa a contagem automática quando o movimento estiver visível.'),
+            subtitle: 'Para a flexão clássica no chão, com apoio nos pés.'),
         const SizedBox(height: 8),
         const LiquidGlassCard(
           child:

@@ -287,3 +287,22 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   Depois confirma um único sinal e duas séries de 10. Isto não mede o
   tempo de abertura, a orientação sonora/tátil ou a precisão num telefone
   real. Nenhum APK/AAB gerado.
+
+### B09 — guia dos quatro apoios
+
+- O Guia tem fichas expansíveis para parede, apoio elevado, joelhos e
+  chão. Cada ficha explica posição inicial, descida e subida. O guia
+  interativo clássico e o 3D continuam reservados à flexão no chão.
+- A geometria de câmara usa o ângulo do segmento ombro–anca em relação
+  à horizontal e um limite de 47° por omissão. Além de rejeitar posturas
+  mais verticais, os pontos usados não distinguem joelhos de pés como
+  apoio. Não se alteraram os limiares nem se ativou contagem automática
+  específica das outras variantes. O modo manual não depende da câmara.
+- O teste de interface entra pelo menu real, em 320 dp e texto a 200%;
+  abre e fecha as quatro fichas, verifica instruções e indicações de
+  contagem, respeita movimento reduzido e volta ao contador manual.
+  Não é um teste TalkBack ou físico; nenhuma imagem adicional, permissão,
+  dependência, gravação de variante ou mudança ao histórico foi introduzida.
+- Próximo: atribuir a variante no início efetivo do treino, preservar
+  rascunhos e formatos de exportação antigos e filtrar estatísticas sem
+  inventar a variante de um treino histórico.
