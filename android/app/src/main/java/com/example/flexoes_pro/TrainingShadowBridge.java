@@ -10,6 +10,7 @@ import io.flutter.plugin.common.StandardMethodCodec;
 
 import java.io.File;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /** Development-only bridge; no migration runs at startup and no app reads from this DB. */
@@ -34,19 +35,36 @@ final class TrainingShadowBridge {
         channel = new MethodChannel(messenger, CHANNEL, StandardMethodCodec.INSTANCE,
                 messenger.makeBackgroundTaskQueue());
         channel.setMethodCallHandler((call, result) -> {
-            if (!"stage".equals(call.method)) {
+            boolean history = "verifyHistory".equals(call.method);
+            if (!history && !"stage".equals(call.method)) {
                 result.notImplemented();
                 return;
             }
             try {
-                TrainingShadowPayload payload = TrainingShadowPayload.parse(call.arguments);
+                Object raw = call.arguments;
+                List<TrainingShadowHistory.Row> rows = null;
+                if (history) {
+                    if (!(raw instanceof Map<?, ?>) || ((Map<?, ?>) raw).size() != 2) {
+                        throw new TrainingShadowPayload.Rejected("invalid_shadow_history");
+                    }
+                    Map<?, ?> request = (Map<?, ?>) raw;
+                    rows = TrainingShadowHistory.parseRows(request.get("rows"));
+                    raw = request.get("snapshot");
+                }
+                TrainingShadowPayload payload = TrainingShadowPayload.parse(raw);
                 File privateDirectory = appContext.getNoBackupFilesDir();
                 if (privateDirectory == null) {
                     throw new TrainingShadowPayload.Rejected("shadow_unavailable");
                 }
-                boolean created = stage(new File(privateDirectory, FILE_NAME), payload);
+                File destination = new File(privateDirectory, FILE_NAME);
                 Map<String, Object> receipt = new HashMap<>();
-                receipt.put("status", created ? "created" : "reused");
+                if (history) {
+                    receipt.put("pageCount", verifyHistory(destination, payload, rows));
+                    receipt.put("rowCount", rows.size());
+                } else {
+                    boolean created = stage(destination, payload);
+                    receipt.put("status", created ? "created" : "reused");
+                }
                 receipt.put("fingerprint", payload.fingerprint);
                 receipt.put("sourceVersion", payload.sourceVersion);
                 receipt.put("valueCount", payload.originals.size());
@@ -103,6 +121,31 @@ final class TrainingShadowBridge {
             verifyValues(reopened, payload);
         }
         return created;
+    }
+
+    static int verifyHistory(File destination, TrainingShadowPayload payload,
+                             List<TrainingShadowHistory.Row> rows)
+            throws TrainingShadowPayload.Rejected {
+        stage(destination, payload);
+        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null)) {
+            database.beginTransaction();
+            try {
+                if (!verifyMarker(database, payload)) throw corrupt();
+                verifyValues(database, payload);
+                TrainingShadowHistory.stage(database, payload.fingerprint, rows);
+                database.setTransactionSuccessful();
+            } finally {
+                database.endTransaction();
+            }
+        }
+        // Reopen under the same source stamp. Both sets of rows are immutable
+        // by design; a missing or modified shadow is a failing diagnostic.
+        try (SQLiteDatabase reopened = SQLiteDatabase.openDatabase(
+                destination.getPath(), null, SQLiteDatabase.OPEN_READONLY)) {
+            if (!verifyMarker(reopened, payload)) throw corrupt();
+            verifyValues(reopened, payload);
+            return TrainingShadowHistory.verify(reopened, payload.fingerprint, rows);
+        }
     }
 
     private static boolean verifyMarker(SQLiteDatabase database, TrainingShadowPayload expected)

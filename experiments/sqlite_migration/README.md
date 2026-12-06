@@ -32,3 +32,27 @@ O ecrã Flutter atual continua a usar o seu índice em memória.
   partilhado com Flutter mantém marcações explícitas, XP e um rascunho
   aposentado sem os converter em eventos. Estes números demonstram correção
   do ensaio, não tempos de arranque ou desempenho num telemóvel.
+
+## Comparação pelo canal de desenvolvimento Android
+
+A operação explícita `SqliteMigrationShadow.verifyCurrentHistory()` envia
+o snapshot validado e os resumos já ordenados pelo mesmo critério de Progresso.
+Só funciona na configuração depurável existente; não é chamada no arranque
+nem por um ecrã. O canal devolve apenas contagens e o recibo de origem.
+A shadow continua em `noBackupFilesDir` e não pode substituir a origem.
+
+O Java introduz o índice e o respetivo marcador numa transação após conferir
+o snapshot. Cada página de até 40 linhas é comparada com a ordem esperada,
+incluindo posição, data, identificador e total; confirma também a ausência de
+linhas a mais. O verificador usa dois intervalos de índice ao mudar de dia, sem
+depender de comparações de tuplos do SQLite. Reabre o ficheiro em só leitura
+para verificar de novo. Se a app mudou entretanto, o Dart rejeita o recibo.
+Esta análise é limitada a 50 000 linhas, IDs até 1 KiB/8 MiB no total e
+originais até 32 MiB; uma recusa mantém a origem ativa.
+
+O harness compila as fontes Java contra o SDK e usa SQLite/JDBC no computador
+para testar as transações e as páginas. Os testes Flutter simulam o canal,
+verificam a ordem e conferem a conservação dos dados de origem. O canal não
+chegou a ser executado num Android instalado nesta fase; falta medir a
+transferência pelo canal e a leitura em hardware, incluindo os limites de
+memória. Não utilizar este ensaio como autorização para promoção automática.

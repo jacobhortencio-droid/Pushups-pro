@@ -9,5 +9,6 @@ public final class ContentValues {
     public ContentValues(int count) {}
     public void put(String key, String value) { data.put(key, value); }
     public void put(String key, Integer value) { data.put(key, value); }
+    public void put(String key, Long value) { data.put(key, value); }
     public void put(String key, byte[] value) { data.put(key, value); }
 }

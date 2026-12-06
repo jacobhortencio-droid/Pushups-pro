@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/sqlite_migration_shadow.dart';
@@ -128,6 +129,67 @@ void main() {
     expect(prefs.getString(history), source[history]);
     expect(prefs.getString(natal), source[natal]);
     expect(prefs.getString('flexoes_pro_preferences_bundle_v2'), 'privado');
+  });
+
+  test('caminho nativo recebe os resumos; a sombra conserva Natal e rascunho',
+      () async {
+    final training = File('test/fixtures/natal_transfer_training_v2.json')
+        .readAsStringSync();
+    final retired = File('test/fixtures/natal_migration_retired_draft_v2.json')
+        .readAsStringSync();
+    SharedPreferences.setMockInitialValues(
+        {_training: training, _draft: retired});
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'verifyHistory');
+      final request = call.arguments as Map;
+      final snapshot = request['snapshot'] as Map;
+      final original = (snapshot['original'] as Map).cast<String, Uint8List>();
+      expect(
+        original.map((k, v) => MapEntry(k, utf8.decode(v))),
+        {_training: training, _draft: retired},
+      );
+      expect(request['rows'], [
+        [1, '2026-12-06', 'natal-fixture-6_manha', 8],
+        [2, '2026-12-06', 'natal-fixture-6_tarde', 2],
+        [0, '2026-12-05', 'natal-fixture-5_manha', 8],
+      ]);
+      return {
+        ..._receipt(MethodCall('stage', snapshot), 'reused'),
+        'rowCount': 3,
+        'pageCount': 1,
+      };
+    });
+    expect(await SqliteMigrationShadow.verifyCurrentHistory(),
+        (rowCount: 3, pageCount: 1));
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(_training), training);
+    expect(prefs.getString(_draft), retired);
+  });
+
+  test('verificação de páginas rejeita recibo divergente ou fonte alterada',
+      () async {
+    SharedPreferences.setMockInitialValues({history: '[]'});
+    var stale = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final request = call.arguments as Map;
+      if (stale) {
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setString(history, '[ ]');
+      }
+      return {
+        ..._receipt(MethodCall('stage', request['snapshot']), 'reused'),
+        'rowCount': 0,
+        'pageCount': stale ? 0 : 1,
+      };
+    });
+    await expectLater(
+        SqliteMigrationShadow.verifyCurrentHistory(), throwsFormatException);
+    stale = true;
+    await expectLater(
+      SqliteMigrationShadow.verifyCurrentHistory(),
+      throwsA(isA<MigrationSourceException>().having(
+          (e) => e.reason, 'reason', MigrationSourceFailure.sourceChanged)),
+    );
   });
 
   test('mudança durante escrita invalida recibo e não desfaz trabalho novo',

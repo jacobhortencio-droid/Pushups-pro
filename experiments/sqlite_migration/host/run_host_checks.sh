@@ -16,7 +16,8 @@ mkdir "$work/app" "$work/host" "$work/data"
 java -jar "$ECJ_JAR" -source 8 -target 8 -proc:none \
     -bootclasspath "$ANDROID_JAR:$ANDROID_LAMBDA_STUBS" \
     -cp "$FLUTTER_EMBEDDING_JAR" -d "$work/app" \
-    "$native/TrainingShadowBridge.java" "$native/TrainingShadowPayload.java"
+    "$native/TrainingShadowBridge.java" "$native/TrainingShadowPayload.java" \
+    "$native/TrainingShadowHistory.java"
 mapfile -t host_java < <(find "$host" -name '*.java' | sort)
 java -jar "$ECJ_JAR" -17 -proc:none \
     -cp "$work/app:$SQLITE_JDBC_JAR" -d "$work/host" "${host_java[@]}"

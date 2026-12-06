@@ -86,11 +86,12 @@ class AndroidPolicyTest(TestCase):
             r"\s*\{\s*trainingShadow = TrainingShadowBridge\(this,",
         )
         self.assertIn("getNoBackupFilesDir()", bridge)
-        self.assertIn('if (!"stage".equals(call.method))', bridge)
+        self.assertIn('boolean history = "verifyHistory".equals(call.method);', bridge)
+        self.assertIn('if (!history && !"stage".equals(call.method))', bridge)
         calls = [
             path.relative_to(ROOT / "lib").as_posix()
             for path in (ROOT / "lib").rglob("*.dart")
-            if re.search(r"\bstageCurrent\s*\(", path.read_text(encoding="utf-8"))
+            if re.search(r"\b(?:stageCurrent|verifyCurrentHistory)\s*\(", path.read_text(encoding="utf-8"))
         ]
         self.assertEqual(calls, ["services/sqlite_migration_shadow.dart"])
 

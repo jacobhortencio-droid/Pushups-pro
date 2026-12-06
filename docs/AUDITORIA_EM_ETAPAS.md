@@ -168,3 +168,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Próximo passo: ligar a comparação de leitura paginada ao caminho Android
   de desenvolvimento e confirmar armazenamento, concorrência e recuperação
   em aparelho. O armazenamento ativo e o arranque não mudaram; sem APK/AAB.
+
+### Verificação de páginas pelo código nativo de desenvolvimento
+
+- Flutter entrega ao canal debug os resumos ordenados como em Progresso.
+  O Java materializa o índice separado e confere os valores e a ordem
+  em páginas, incluindo entradas repetidas, fim do histórico e nova abertura.
+  O canal devolve contagens, não conteúdo de treinos; um recibo da origem
+  alterada é inválido. Não há chamada automática na app.
+- O ensaio nativo no computador percorre 250 páginas para 10 000 treinos
+  fictícios, provoca interrupção de escrita e recusa alteração numa linha
+  com a mesma contagem. O teste Flutter do transporte conserva a marcação de
+  Natal e o rascunho byte por byte.
+- Isto é compilação das classes Java contra o SDK e execução com SQLite/JDBC,
+  com o canal simulado no teste Flutter. Não é validação num Android físico.
+  Não houve troca de armazenamento, novos acessos nem APK/AAB.

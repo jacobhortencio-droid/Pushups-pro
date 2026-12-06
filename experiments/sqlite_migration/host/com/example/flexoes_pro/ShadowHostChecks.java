@@ -7,7 +7,10 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
@@ -98,6 +101,72 @@ public final class ShadowHostChecks {
             SQLiteDatabase.corruptBeforeNextReopen = true;
             reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
             reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
+        });
+
+        check("native pages match 10000 rows with same-day ties and repeated ids", () -> {
+            File file = new File(directory, "paged.sqlite");
+            List<List<?>> input = new ArrayList<>();
+            StringBuilder source = new StringBuilder("[");
+            for (int i = 0; i < 10000; i++) {
+                String day = "2026-12-0" + (1 + (i % 3));
+                long total = 4000000000L + i; // StandardMessageCodec transmits as Long.
+                if (i != 0) source.append(',');
+                source.append("""
+                        {"id":"mesmo-id-manha","dateISO":"%s","routineName":"Sintético",
+                        "setsCompleted":[2],"totalReps":%d}
+                        """.formatted(day, total));
+            }
+            source.append(']');
+            for (int day = 3; day >= 1; day--) {
+                for (int i = day - 1; i < 10000; i += 3) {
+                    input.add(List.of(i, "2026-12-0" + day, "mesmo-id-manha", 4000000000L + i));
+                }
+            }
+            TrainingShadowPayload initial = payload(Map.of(HISTORY, utf8(source.toString())));
+            Collections.swap(input, 0, 1);
+            List<TrainingShadowHistory.Row> wrongOrder = TrainingShadowHistory.parseRows(input);
+            reject("shadow_history_corrupt",
+                    () -> TrainingShadowBridge.verifyHistory(file, initial, wrongOrder));
+            Collections.swap(input, 0, 1);
+            List<TrainingShadowHistory.Row> expected = TrainingShadowHistory.parseRows(input);
+            require(TrainingShadowBridge.verifyHistory(file, initial, expected) == 250,
+                    "bad page count");
+            require(TrainingShadowBridge.verifyHistory(file, initial, expected) == 250,
+                    "retry changed pages");
+            try (SQLiteDatabase db = SQLiteDatabase.openOrCreateDatabase(file, null)) {
+                // Same row count and same marker, but alter a row late in a page.
+                db.execSQL("UPDATE shadow_history_row SET total_reps=9 WHERE source_order=-9999");
+            }
+            reject("shadow_history_corrupt",
+                    () -> TrainingShadowBridge.verifyHistory(file, initial, expected));
+            require(!TrainingShadowBridge.stage(file, initial), "projection changed originals");
+        });
+
+        check("native partial index rolls back and empty history is valid", () -> {
+            File file = new File(directory, "history-rollback.sqlite");
+            TrainingShadowPayload initial = payload(Map.of(HISTORY, utf8("""
+                    [{"id":"wk","dateISO":"2026-12-05","routineName":"Sintético",
+                    "setsCompleted":[2],"totalReps":2}]
+                    """)));
+            List<TrainingShadowHistory.Row> expected = TrainingShadowHistory.parseRows(
+                    List.of(List.of(0, "2026-12-05", "wk", 2)));
+            SQLiteDatabase.interruptAfterNextHistoryRow = true;
+            try {
+                TrainingShadowBridge.verifyHistory(file, initial, expected);
+                throw new AssertionError("forced interruption not received");
+            } catch (IllegalStateException stopped) {
+                require(stopped.getMessage().contains("simulated failure"), "unexpected error");
+            }
+            require(!TrainingShadowBridge.stage(file, initial), "original marker rolled back");
+            require(TrainingShadowBridge.verifyHistory(file, initial, expected) == 1,
+                    "partial projection survived");
+            File empty = new File(directory, "history-empty.sqlite");
+            require(TrainingShadowBridge.verifyHistory(empty, payload(Map.of(HISTORY, utf8("[]"))),
+                    TrainingShadowHistory.parseRows(List.of())) == 0, "expected no pages");
+            reject("invalid_shadow_history", () -> TrainingShadowHistory.parseRows(
+                    List.of(List.of(0, "2026-12-05", "x".repeat(1025), 1))));
+            reject("invalid_shadow_history", () -> TrainingShadowHistory.parseRows(
+                    List.of(List.of(0, "2026-12-05", "wk", 1.0))));
         });
     }
 

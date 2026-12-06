@@ -21,6 +21,7 @@ public final class SQLiteDatabase implements Closeable {
     private boolean successful;
     public static final int HALTED_WITHOUT_CLEANUP = 73;
     public static boolean interruptAfterNextValue;
+    public static boolean interruptAfterNextHistoryRow;
     public static boolean haltAfterNextValue;
     public static boolean haltAfterCommit;
     public static boolean corruptBeforeNextReopen;
@@ -90,6 +91,10 @@ public final class SQLiteDatabase implements Closeable {
             int index = 1;
             for (Object value : row.data.values()) stmt.setObject(index++, value);
             long inserted = stmt.executeUpdate();
+            if ("shadow_history_row".equals(table) && interruptAfterNextHistoryRow) {
+                interruptAfterNextHistoryRow = false;
+                throw new IllegalStateException("simulated failure during history write");
+            }
             if ("migration_value".equals(table) && haltAfterNextValue) {
                 Runtime.getRuntime().halt(HALTED_WITHOUT_CLEANUP);
             }
@@ -112,6 +117,9 @@ public final class SQLiteDatabase implements Closeable {
             ResultSet rows = stmt.executeQuery();
             return new Cursor() {
                 @Override public boolean moveToFirst() {
+                    try { return rows.next(); } catch (SQLException e) { throw hostError(e); }
+                }
+                @Override public boolean moveToNext() {
                     try { return rows.next(); } catch (SQLException e) { throw hostError(e); }
                 }
                 @Override public String getString(int column) {

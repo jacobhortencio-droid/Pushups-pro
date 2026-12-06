@@ -27,12 +27,15 @@ final class HistoryIndex {
     }
   }
 
+  /// Shared date/ordinal order for the UI and the independent shadow check.
+  static int compareOrder(String aDay, int aIndex, String bDay, int bIndex) {
+    final byDate = bDay.compareTo(aDay);
+    return byDate != 0 ? byDate : aIndex.compareTo(bIndex);
+  }
+
   static List<WorkoutRecord> _sortRecords(Iterable<WorkoutRecord> source) {
     final indexed = source.indexed.toList()
-      ..sort((a, b) {
-        final byDate = b.$2.dateISO.compareTo(a.$2.dateISO);
-        return byDate != 0 ? byDate : a.$1.compareTo(b.$1);
-      });
+      ..sort((a, b) => compareOrder(a.$2.dateISO, a.$1, b.$2.dateISO, b.$1));
     return List.unmodifiable(indexed.map((item) => item.$2));
   }
 
