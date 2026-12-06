@@ -1,5 +1,6 @@
 """Static regression checks; package/OEM behavior requires Android validation."""
 import re
+import subprocess
 from pathlib import Path
 from unittest import TestCase, main
 from xml.etree import ElementTree
@@ -75,6 +76,37 @@ class AndroidPolicyTest(TestCase):
             [("activity", ".MainActivity")],
         )
 
+
+    def test_apk_workflow_ref_guard_runs_before_checkout(self):
+        workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
+        guard = re.search(
+            r"(?m)^    steps:\n(?:      # .*\n)*"
+            r"      - name: Refuse packaging outside the APK branches\n"
+            r"        shell: bash\n        run: \|\n((?:          [^\n]*\n)+)"
+            r"\n      - name: Checkout\n",
+            workflow,
+        )
+        self.assertIsNotNone(guard)
+        script = "\n".join(line[10:] for line in guard.group(1).splitlines())
+        expected = [
+            ("refs/heads/main", True),
+            ("refs/heads/jacob/flexoes-pro-estabilizacao", True),
+            ("refs/heads/jacob/flexoes-pro-plano-integral", False),
+            ("refs/heads/jacob/qualquer-outra", False),
+            ("refs/tags/main", False),
+            ("refs/heads/Main", False),
+            ("refs/pull/1/merge", False),
+            (None, False),
+        ]
+        for ref, allowed in expected:
+            with self.subTest(ref=ref):
+                env = {"GITHUB_REF": ref} if ref is not None else {}
+                result = subprocess.run(
+                    ["bash", "--noprofile", "--norc", "-c", script],
+                    env=env, text=True, capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode, 0 if allowed else 1)
+                self.assertEqual("APK build disabled" in result.stdout, not allowed)
 
     def test_sqlite_shadow_is_private_debug_only_and_never_runs_at_startup(self):
         activity = (SOURCE / "kotlin/com/example/flexoes_pro/MainActivity.kt").read_text(encoding="utf-8")

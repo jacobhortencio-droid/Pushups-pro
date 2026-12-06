@@ -18,6 +18,18 @@ jobs:
     timeout-minutes: 30
 
     steps:
+      # workflow_dispatch is not restricted by the push branch filter.
+      - name: Refuse packaging outside the APK branches
+        shell: bash
+        run: |
+          case "${GITHUB_REF:-}" in
+            refs/heads/main|refs/heads/jacob/flexoes-pro-estabilizacao) ;;
+            *)
+              printf '%s\n' '::error::APK build disabled for this ref. Use the quality-only workflow for development.'
+              exit 1
+              ;;
+          esac
+
       - name: Checkout
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
