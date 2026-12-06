@@ -57,4 +57,24 @@ class SharedPreferencesWorkoutDraftStore implements WorkoutDraftStore {
 
   @override
   Future<void> clear() => _write((prefs) => prefs.remove(key));
+
+  /// The committed training snapshot is authoritative. Removing the obsolete
+  /// bytes is a separate best-effort cleanup; a new-generation draft must
+  /// never be removed, including if it was queued during this operation.
+  Future<void> clearObsolete(int currentGeneration,
+          {bool removeUnreadable = false}) =>
+      _write((prefs) async {
+        await prefs.reload();
+        final raw = prefs.get(key);
+        if (raw == null) return true;
+        try {
+          if (raw is! String) throw const FormatException('Rascunho inválido');
+          if (WorkoutDraft.decode(raw).generation >= currentGeneration) {
+            return true;
+          }
+        } on FormatException {
+          if (!removeUnreadable) return true;
+        }
+        return prefs.remove(key);
+      });
 }

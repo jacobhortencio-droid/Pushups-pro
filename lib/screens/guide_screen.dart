@@ -1,9 +1,8 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/exercise_3d_demo.dart';
+import '../core/widgets/exercise_form_stage.dart';
 import '../core/widgets/liquid_glass_card.dart';
 
 class GuideScreen extends StatefulWidget {
@@ -15,7 +14,6 @@ class GuideScreen extends StatefulWidget {
 
 class _GuideScreenState extends State<GuideScreen> {
   int _waterMl = 0;
-  bool _show3d = false;
 
   @override
   void initState() {
@@ -75,64 +73,9 @@ class _GuideScreenState extends State<GuideScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        Text('Guia de execução',
-            style: Theme.of(context)
-                .textTheme
-                .headlineSmall
-                ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5)),
-        const SizedBox(height: 4),
-        const Text('Treina melhor quando cada repetição tem intenção.',
-            style: TextStyle(color: AppColors.muted)),
-        const SizedBox(height: 16),
-        if (_show3d)
-          const Exercise3DDemo()
-        else
-          LiquidGlassCard(
-            child: OutlinedButton.icon(
-              onPressed: () => setState(() => _show3d = true),
-              icon: const Icon(Icons.view_in_ar_outlined),
-              label: const Text('Abrir demonstração 3D'),
-            ),
-          ),
-        const SizedBox(height: 14),
-        LiquidGlassCard(
-          tint: AppColors.surfaceRaised.withOpacity(0.82),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Como fazer uma flexão clássica',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              const Text(
-                  'Usa esta sequência como referência antes de aumentar a carga.',
-                  style: TextStyle(color: AppColors.muted, fontSize: 13)),
-              const SizedBox(height: 16),
-              SizedBox(
-                  height: 190,
-                  child: CustomPaint(
-                      painter: _PushUpPainter(),
-                      child: const SizedBox.expand())),
-              const SizedBox(height: 8),
-              const _CueRow(
-                  icon: Icons.looks_one,
-                  title: 'Posição',
-                  text:
-                      'Mãos firmes, punhos neutros e ombros afastados das orelhas.'),
-              const _CueRow(
-                  icon: Icons.looks_two,
-                  title: 'Descida',
-                  text:
-                      'Inspira e desce até o peito se aproximar do chão, sem colapsar a lombar.'),
-              const _CueRow(
-                  icon: Icons.looks_3,
-                  title: 'Subida',
-                  text:
-                      'Expira, empurra o chão e mantém o corpo como uma linha única.'),
-            ],
-          ),
-        ),
-        const SizedBox(height: 14),
-        _SectionTitle(
+        const _TechniqueCard(),
+        const SizedBox(height: 20),
+        const _SectionTitle(
             title: 'Variações para evoluir',
             subtitle: 'Escolhe a variante pelo objetivo, não pelo ego.'),
         const SizedBox(height: 8),
@@ -147,7 +90,7 @@ class _GuideScreenState extends State<GuideScreen> {
                         width: 42,
                         height: 42,
                         decoration: BoxDecoration(
-                            color: AppColors.mint.withOpacity(0.14),
+                            color: AppColors.mint.withValues(alpha: 0.14),
                             borderRadius: BorderRadius.circular(14)),
                         child: const Icon(Icons.fitness_center,
                             color: AppColors.mint)),
@@ -172,7 +115,7 @@ class _GuideScreenState extends State<GuideScreen> {
               ),
             )),
         const SizedBox(height: 8),
-        _SectionTitle(
+        const _SectionTitle(
             title: 'Hidratação ao longo do dia',
             subtitle:
                 'Meta inicial orientativa: 2,2 L. Ajusta ao calor, suor e indicação clínica.'),
@@ -195,7 +138,7 @@ class _GuideScreenState extends State<GuideScreen> {
                     backgroundColor: Colors.white10,
                     valueColor: const AlwaysStoppedAnimation(AppColors.mint))),
             const SizedBox(height: 10),
-            const _HydrationAnimation(),
+            const _HydrationIllustration(),
             const SizedBox(height: 8),
             Wrap(spacing: 8, children: [
               FilledButton.tonal(
@@ -219,7 +162,7 @@ class _GuideScreenState extends State<GuideScreen> {
           ]),
         ),
         const SizedBox(height: 14),
-        _SectionTitle(
+        const _SectionTitle(
             title: 'Como enquadrar a câmara',
             subtitle:
                 'Usa a contagem automática quando o movimento estiver visível.'),
@@ -252,54 +195,75 @@ class _GuideScreenState extends State<GuideScreen> {
   }
 }
 
-class _HydrationAnimation extends StatefulWidget {
-  const _HydrationAnimation();
+class _TechniqueCard extends StatelessWidget {
+  const _TechniqueCard();
 
   @override
-  State<_HydrationAnimation> createState() => _HydrationAnimationState();
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return LiquidGlassCard(
+      tint: AppColors.field.withValues(alpha: 0.65),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'LABORATÓRIO DE TÉCNICA',
+            style: theme.textTheme.labelMedium?.copyWith(
+              color: AppColors.mint,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 1.2,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Semantics(
+            header: true,
+            child: Text(
+              'Domina a flexão clássica',
+              style: theme.textTheme.headlineSmall?.copyWith(
+                fontWeight: FontWeight.w900,
+                height: 1.12,
+              ),
+            ),
+          ),
+          const SizedBox(height: 7),
+          const Text('Três etapas. Explora cada posição ao teu ritmo.',
+              style: TextStyle(color: AppColors.muted)),
+          const SizedBox(height: 18),
+          const ExerciseFormStage(),
+          const Divider(height: 28),
+          const Exercise3DDemo(),
+        ],
+      ),
+    );
+  }
 }
 
-class _HydrationAnimationState extends State<_HydrationAnimation>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 2200))
-    ..repeat();
+class _HydrationIllustration extends StatelessWidget {
+  const _HydrationIllustration();
 
   @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => SizedBox(
-        height: 116,
-        child: RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) => CustomPaint(
-              painter: _HydrationPainter(progress: _controller.value),
-              child: child,
-            ),
-            child: const SizedBox.expand(),
+  Widget build(BuildContext context) => const ExcludeSemantics(
+        child: SizedBox(
+          height: 116,
+          child: RepaintBoundary(
+            child: CustomPaint(
+                painter: _HydrationPainter(), child: SizedBox.expand()),
           ),
         ),
       );
 }
 
 class _HydrationPainter extends CustomPainter {
-  final double progress;
-  const _HydrationPainter({required this.progress});
+  const _HydrationPainter();
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width * 0.5, size.height * 0.54);
-    final pulse = 1 + math.sin(progress * math.pi * 2) * 0.025;
     final water = Paint()
-      ..color = AppColors.mint.withOpacity(0.14)
+      ..color = AppColors.mint.withValues(alpha: 0.14)
       ..style = PaintingStyle.fill;
     final glass = Paint()
-      ..color = AppColors.mint.withOpacity(0.72)
+      ..color = AppColors.mint.withValues(alpha: 0.72)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2;
     final skin = Paint()
@@ -308,20 +272,20 @@ class _HydrationPainter extends CustomPainter {
       ..strokeWidth = 5
       ..strokeCap = StrokeCap.round;
     final shirt = Paint()
-      ..color = Colors.white.withOpacity(0.86)
+      ..color = Colors.white.withValues(alpha: 0.86)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 7
       ..strokeCap = StrokeCap.round;
     final line = Paint()
-      ..color = AppColors.mint.withOpacity(0.20)
+      ..color = AppColors.mint.withValues(alpha: 0.20)
       ..strokeWidth = 2;
 
     canvas.drawLine(Offset(size.width * 0.12, size.height * 0.88),
         Offset(size.width * 0.88, size.height * 0.88), line);
     final bottle = Rect.fromCenter(
         center: center.translate(size.width * 0.20, size.height * 0.04),
-        width: 34 * pulse,
-        height: 62 * pulse);
+        width: 34,
+        height: 62);
     canvas.drawRRect(
         RRect.fromRectAndRadius(bottle, const Radius.circular(10)), glass);
     canvas.drawRRect(
@@ -334,11 +298,10 @@ class _HydrationPainter extends CustomPainter {
         Offset(bottle.center.dx + 7, bottle.top - 5), glass);
 
     final head = center.translate(-size.width * 0.18, -size.height * 0.25);
-    canvas.drawCircle(head, 15 * pulse, skin);
+    canvas.drawCircle(head, 15, skin);
     final shoulder = head.translate(size.width * 0.02, 27);
     final elbow = shoulder.translate(size.width * 0.13, 27);
-    final hand = elbow.translate(
-        size.width * 0.10, -18 + math.sin(progress * math.pi * 2) * 3);
+    final hand = elbow.translate(size.width * 0.10, -18);
     canvas.drawLine(shoulder, elbow, shirt);
     canvas.drawLine(elbow, hand, skin);
     canvas.drawLine(
@@ -348,13 +311,12 @@ class _HydrationPainter extends CustomPainter {
     canvas.drawLine(shoulder, shoulder.translate(size.width * 0.10, 40), shirt);
     canvas.drawLine(shoulder.translate(size.width * 0.10, 40),
         Offset(size.width * 0.57, size.height * 0.84), shirt);
-    final sip = Offset.lerp(hand, bottle.topLeft + Offset(4, 8),
-        0.28 + math.sin(progress * math.pi * 2) * 0.04)!;
+    final sip = Offset.lerp(hand, bottle.topLeft + const Offset(4, 8), 0.28)!;
     canvas.drawLine(hand, sip, skin);
     canvas.drawCircle(Offset(size.width * 0.34, size.height * 0.27), 3.5,
         Paint()..color = AppColors.mint);
     canvas.drawCircle(Offset(size.width * 0.39, size.height * 0.21), 2.5,
-        Paint()..color = AppColors.mint.withOpacity(0.65));
+        Paint()..color = AppColors.mint.withValues(alpha: 0.65));
     final label = TextPainter(
         text: const TextSpan(
             text: 'pausa • hidrata • continua',
@@ -368,8 +330,7 @@ class _HydrationPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _HydrationPainter oldDelegate) =>
-      oldDelegate.progress != progress;
+  bool shouldRepaint(covariant _HydrationPainter oldDelegate) => false;
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -385,32 +346,6 @@ class _SectionTitle extends StatelessWidget {
         Text(subtitle,
             style: const TextStyle(color: AppColors.muted, fontSize: 12))
       ]);
-}
-
-class _CueRow extends StatelessWidget {
-  final IconData icon;
-  final String title;
-  final String text;
-  const _CueRow({required this.icon, required this.title, required this.text});
-  @override
-  Widget build(BuildContext context) => Padding(
-      padding: const EdgeInsets.only(top: 9),
-      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(icon, color: AppColors.mint, size: 18),
-        const SizedBox(width: 8),
-        Expanded(
-            child: RichText(
-                text: TextSpan(
-                    style: const TextStyle(
-                        color: Colors.white, fontSize: 12, height: 1.3),
-                    children: [
-              TextSpan(
-                  text: '$title: ',
-                  style: const TextStyle(fontWeight: FontWeight.w800)),
-              TextSpan(
-                  text: text, style: const TextStyle(color: AppColors.muted))
-            ])))
-      ]));
 }
 
 class _GuideTipRow extends StatelessWidget {
@@ -435,50 +370,4 @@ class _GuideTipRow extends StatelessWidget {
                   color: AppColors.muted, fontSize: 12, height: 1.3))
         ]))
       ]));
-}
-
-class _PushUpPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final line = Paint()
-      ..color = AppColors.mint
-      ..strokeWidth = 6
-      ..strokeCap = StrokeCap.round
-      ..style = PaintingStyle.stroke;
-    final joint = Paint()
-      ..color = Colors.white
-      ..style = PaintingStyle.fill;
-    final baseY = size.height * 0.68;
-    final shoulder = Offset(size.width * 0.42, baseY - 34);
-    final hip = Offset(size.width * 0.63, baseY - 20);
-    final knee = Offset(size.width * 0.78, baseY - 7);
-    final hand = Offset(size.width * 0.25, baseY + 10);
-    final foot = Offset(size.width * 0.9, baseY + 10);
-    canvas.drawLine(hand, shoulder, line);
-    canvas.drawLine(shoulder, hip, line);
-    canvas.drawLine(hip, knee, line);
-    canvas.drawLine(knee, foot, line);
-    canvas.drawLine(
-        shoulder.translate(0, 2), Offset(size.width * 0.37, baseY + 12), line);
-    for (final point in [shoulder, hip, knee, hand, foot])
-      canvas.drawCircle(point, 7, joint);
-    final floor = Paint()
-      ..color = AppColors.mint.withOpacity(0.22)
-      ..strokeWidth = 3;
-    canvas.drawLine(Offset(size.width * 0.16, baseY + 18),
-        Offset(size.width * 0.94, baseY + 18), floor);
-    final label = TextPainter(
-        text: const TextSpan(
-            text: 'corpo em linha única',
-            style: TextStyle(
-                color: AppColors.mint,
-                fontSize: 12,
-                fontWeight: FontWeight.w700)),
-        textDirection: TextDirection.ltr)
-      ..layout();
-    label.paint(canvas, Offset(size.width * 0.28, 12));
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

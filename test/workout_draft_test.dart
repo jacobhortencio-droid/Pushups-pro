@@ -49,7 +49,7 @@ class _Clock {
   }
 }
 
-typedef _Save = Future<void> Function(List<int>, int, int, String);
+typedef _Save = Future<void> Function(WorkoutDraft);
 
 Future<void> _open(
   WidgetTester tester,
@@ -110,7 +110,7 @@ void main() {
 
     final raw = jsonDecode(_draft().encode()) as Map<String, dynamic>;
     expect(
-      () => WorkoutDraft.decode(jsonEncode({...raw, 'version': 2})),
+      () => WorkoutDraft.decode(jsonEncode({...raw, 'version': 99})),
       throwsFormatException,
     );
     expect(
@@ -133,6 +133,18 @@ void main() {
     );
   });
 
+  test('v1 mantém o dia original conhecido mas não inventa os metadados', () {
+    final raw = jsonDecode(_draft().encode()) as Map<String, dynamic>;
+    raw['version'] = 1;
+    raw.remove('legacyDay');
+    raw.remove('generation');
+    final legacy = WorkoutDraft.decode(jsonEncode(raw));
+    expect(legacy.attribution, isNull);
+    expect(legacy.dateISO, '2026-12-05');
+    expect(legacy.generation, 0);
+    expect(WorkoutDraft.decode(legacy.encode()).dateISO, legacy.dateISO);
+  });
+
   test('as escritas são serializadas e um apagar final não é revertido',
       () async {
     final store = SharedPreferencesWorkoutDraftStore();
@@ -146,11 +158,8 @@ void main() {
   testWidgets('reinício restaura rotina original, séries e pausa restante',
       (tester) async {
     final clock = _Clock();
-    final persisted = <(List<int>, int, int, String)>[];
-    Future<void> save(
-        List<int> sets, int total, int duration, String id) async {
-      persisted.add((sets, total, duration, id));
-    }
+    final persisted = <WorkoutDraft>[];
+    Future<void> save(WorkoutDraft draft) async => persisted.add(draft);
 
     await _open(tester, clock, onPersist: save);
     await _tap(tester, '+1 flexão');
@@ -159,6 +168,7 @@ void main() {
     expect(find.text('TEMPO DE PAUSA'), findsOneWidget);
     final stored = await SharedPreferencesWorkoutDraftStore.instance.load();
     expect(stored!.completedSets, [2]);
+    expect(stored.attribution?.targetSets, [2, 3]);
     await _close(tester);
 
     clock.current = clock.current.add(const Duration(seconds: 15));
@@ -170,10 +180,12 @@ void main() {
     await _tap(tester, 'Pular Pausa');
     await _tap(tester, '+1 flexão');
     await _tap(tester, 'Finalizar');
-    expect(persisted.single.$1, [2, 1]);
-    expect(persisted.single.$2, 3);
-    expect(persisted.single.$3, 0);
-    expect(persisted.single.$4, stored.sessionId);
+    expect(persisted.single.resultSets, [2, 1]);
+    expect(persisted.single.totalReps, 3);
+    expect(persisted.single.elapsedSeconds, 0);
+    expect(persisted.single.sessionId, stored.sessionId);
+    expect(
+        persisted.single.attribution?.toJson(), stored.attribution?.toJson());
     expect(await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
     await _close(tester);
   });
@@ -182,9 +194,8 @@ void main() {
       (tester) async {
     final clock = _Clock();
     final attempts = <String>[];
-    Future<void> save(
-        List<int> sets, int total, int duration, String id) async {
-      attempts.add(id);
+    Future<void> save(WorkoutDraft draft) async {
+      attempts.add(draft.sessionId);
       if (attempts.length == 1) throw StateError('falha simulada');
     }
 
@@ -209,7 +220,7 @@ void main() {
     const key = SharedPreferencesWorkoutDraftStore.key;
     SharedPreferences.setMockInitialValues({key: '{"version":999}'});
     final clock = _Clock();
-    await _open(tester, clock, onPersist: (_, __, ___, ____) async {});
+    await _open(tester, clock, onPersist: (_) async {});
     expect(find.text('Rascunho incompatível'), findsOneWidget);
     expect(find.text('+1 flexão'), findsNothing);
     expect((await SharedPreferences.getInstance()).getString(key), isNotNull);

@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
-import '../core/widgets/training_editorial_photo.dart';
+import '../core/widgets/dashboard_energy_artwork.dart';
 import '../models/workout_models.dart';
 
 class DashboardScreen extends StatelessWidget {
@@ -258,13 +258,16 @@ class _TrainingHero extends StatelessWidget {
             AppColors.mint,
           ),
           const SizedBox(height: 9),
-          _Heading('Treina com intenção.', text.displaySmall),
+          _Heading(
+            sessionsToday == 0 ? 'Bora ganhar força.' : 'O ritmo é teu.',
+            text.displaySmall?.copyWith(height: 0.98, color: AppColors.text),
+          ),
           const SizedBox(height: 9),
           Text(
             sessionsToday == 0
                 ? latestPrior == null
-                    ? 'Abre o treino e escolhe a contagem manual ou pela câmara.'
-                    : 'Ainda não registaste nenhum treino hoje.'
+                      ? 'Abre o treino e escolhe a contagem manual ou pela câmara.'
+                      : 'Ainda não registaste nenhum treino hoje.'
                 : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
             style: text.bodyLarge?.copyWith(color: AppColors.muted),
           ),
@@ -273,7 +276,7 @@ class _TrainingHero extends StatelessWidget {
             width: wide ? null : double.infinity,
             child: FilledButton.icon(
               onPressed: onStartWorkout,
-              icon: const Icon(Icons.play_arrow_rounded),
+              icon: const Icon(Icons.bolt_rounded),
               label: const Text('Treinar'),
             ),
           ),
@@ -310,8 +313,9 @@ class _TrainingHero extends StatelessWidget {
         ],
       ),
     );
-    const artwork = TrainingEditorialPhoto(
-      key: ValueKey('dashboard-editorial-photo'),
+    final artwork = DashboardEnergyArtwork(
+      key: const ValueKey('dashboard-energy-artwork'),
+      repsToday: repsToday,
     );
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -320,7 +324,7 @@ class _TrainingHero extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF2D2442), Color(0xFF191820)],
+          colors: [Color(0xFF292333), Color(0xFF18171D)],
         ),
       ),
       child: Padding(
@@ -332,7 +336,7 @@ class _TrainingHero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(flex: 6, child: copy),
-                    const Expanded(
+                    Expanded(
                       flex: 5,
                       child: SizedBox(height: 258, child: artwork),
                     ),
@@ -342,7 +346,7 @@ class _TrainingHero extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     SizedBox(
-                      height: compactArtwork ? 108 : 172,
+                      height: compactArtwork ? 125 : 184,
                       child: artwork,
                     ),
                     copy,
@@ -417,7 +421,7 @@ class _WeekPanel extends StatelessWidget {
               child: SizedBox(
                 height: 92,
                 width: double.infinity,
-                child: CustomPaint(painter: _ActivityChartPainter(dailyReps)),
+                child: _ActivityBars(dailyReps: dailyReps),
               ),
             ),
             if (showDayLabels)
@@ -648,10 +652,35 @@ class _Panel extends StatelessWidget {
       );
 }
 
-class _ActivityChartPainter extends CustomPainter {
+class _ActivityBars extends StatelessWidget {
   final List<int> dailyReps;
 
-  _ActivityChartPainter(this.dailyReps);
+  const _ActivityBars({required this.dailyReps});
+
+  @override
+  Widget build(BuildContext context) {
+    final reducedMotion =
+        MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    if (reducedMotion) {
+      return CustomPaint(painter: _ActivityChartPainter(dailyReps, 1));
+    }
+    return TweenAnimationBuilder<double>(
+      key: ValueKey(dailyReps.join('/')),
+      duration: const Duration(milliseconds: 440),
+      curve: Curves.easeOutCubic,
+      tween: Tween(begin: 0, end: 1),
+      builder: (context, fraction, _) =>
+          CustomPaint(painter: _ActivityChartPainter(dailyReps, fraction)),
+    );
+  }
+}
+
+class _ActivityChartPainter extends CustomPainter {
+  final List<int> dailyReps;
+  final double fraction;
+
+  _ActivityChartPainter(this.dailyReps, this.fraction);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -664,11 +693,12 @@ class _ActivityChartPainter extends CustomPainter {
     }
     final cell = size.width / dailyReps.length;
     for (var i = 0; i < dailyReps.length; i++) {
-      final h = (size.height - 4) * dailyReps[i] / highest;
+      final h = (size.height - 4) * dailyReps[i] / highest * fraction;
       if (h == 0) continue;
       final bar = Paint()
-        ..color =
-            i == dailyReps.length - 1 ? AppColors.mint : AppColors.mintStrong;
+        ..color = i == dailyReps.length - 1
+            ? AppColors.mint
+            : AppColors.mintStrong;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(cell * (i + 0.24), size.height - h, cell * 0.52, h),
@@ -681,5 +711,6 @@ class _ActivityChartPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ActivityChartPainter oldDelegate) =>
+      oldDelegate.fraction != fraction ||
       !listEquals(oldDelegate.dailyReps, dailyReps);
 }

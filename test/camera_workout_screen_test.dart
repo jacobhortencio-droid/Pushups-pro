@@ -8,7 +8,7 @@ import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flexoes_pro/screens/camera_workout_screen.dart';
 import 'package:flexoes_pro/services/screen_awake.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter/services.dart' show DeviceOrientation, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeCamera extends CameraPlatform {
@@ -20,6 +20,8 @@ class _FakeCamera extends CameraPlatform {
   bool rejectHd = false;
   final _frames = <int, StreamController<CameraImageData>>{};
   Completer<void>? firstInitialization;
+  final orientations =
+      StreamController<DeviceOrientationChangedEvent>.broadcast();
 
   @override
   Future<List<CameraDescription>> availableCameras() async => const [
@@ -76,7 +78,7 @@ class _FakeCamera extends CameraPlatform {
 
   @override
   Stream<DeviceOrientationChangedEvent> onDeviceOrientationChanged() =>
-      const Stream.empty();
+      orientations.stream;
 
   @override
   bool supportsImageStreaming() => true;
@@ -97,15 +99,20 @@ class _FakeCamera extends CameraPlatform {
     return controller.stream;
   }
 
-  void emitFrame(int cameraId, {bool invalid = false}) =>
+  void emitFrame(int cameraId,
+          {bool invalid = false, int size = 4, int light = 0}) =>
       _frames[cameraId]!.add(
         CameraImageData(
           format: const CameraImageFormat(ImageFormatGroup.nv21, raw: 17),
           planes: [
-            CameraImagePlane(bytes: Uint8List(invalid ? 3 : 24), bytesPerRow: 4)
+            CameraImagePlane(
+              bytes: Uint8List(invalid ? 3 : size * size * 3 ~/ 2)
+                ..fillRange(0, invalid ? 3 : size * size * 3 ~/ 2, light),
+              bytesPerRow: size,
+            )
           ],
-          height: 4,
-          width: 4,
+          height: size,
+          width: size,
         ),
       );
 
@@ -219,6 +226,24 @@ void main() {
     expect(camera.disposedIds, [1, 2]);
   });
 
+  testWidgets('uma abertura lenta mantém o modo manual como saída',
+      (tester) async {
+    camera.firstInitialization = Completer<void>();
+    await open(tester);
+    await tester.pump(const Duration(seconds: 9));
+    expect(find.textContaining('abertura da câmara está a demorar'),
+        findsOneWidget);
+    expect(find.text('Usar modo manual'), findsOneWidget);
+    expect(camera.streamingIds, isEmpty);
+    expect(wakeCalls, [true, false]);
+    camera.firstInitialization!.complete();
+    await tester.pumpAndSettle();
+    expect(camera.streamingIds, [1]);
+    expect(wakeCalls, [true, false, true]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('ignora uma deteção iniciada antes da pausa', (tester) async {
     final firstDetection = Completer<Object?>();
     int detections = 0;
@@ -244,12 +269,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(camera.streamingIds, [1, 2]);
 
-    firstDetection.complete(<Object>[]);
-    await tester.pump();
-    expect(published, 0);
     camera.emitFrame(2);
     await tester.pumpAndSettle();
     expect(detections, 2);
+    expect(published, 1);
+    firstDetection.complete(<Object>[]);
+    await tester.pumpAndSettle();
     expect(published, 1);
 
     await tester.pumpWidget(const SizedBox());
@@ -372,6 +397,7 @@ void main() {
     await open(tester);
     await tester.pump(const Duration(seconds: 5));
     await tester.pump();
+    expect(find.textContaining('não enviou imagem'), findsOneWidget);
     await tester.tap(find.text('Reiniciar câmara'));
     await tester.pumpAndSettle();
     expect(camera.streamingIds, [1, 2]);
@@ -404,6 +430,90 @@ void main() {
     expect(find.textContaining('cotovelo, pulso e anca'), findsOneWidget);
     stuck.complete(<Object>[]);
     await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a chegada de frames não mascara análise bloqueada ou cria fila',
+      (tester) async {
+    final stuck = Completer<Object?>();
+    var called = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      return ++called == 1 ? stuck.future : <Object>[];
+    });
+    await open(tester);
+    for (var second = 0; second < 5; second++) {
+      camera.emitFrame(1);
+      camera.emitFrame(1);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(called, 1);
+    expect(
+        find.textContaining('a análise deixou de responder'), findsOneWidget);
+    expect(find.textContaining('não enviou imagem'), findsNothing);
+    stuck.complete(<Object>[]);
+    await tester.pumpAndSettle();
+    expect(called, 1); // No old frame runs after the current inference returns.
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(called, 2);
+    expect(find.textContaining('a análise deixou de responder'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('laboratório mostra a câmara real sem alimentar a contagem',
+      (tester) async {
+    var publications = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      Map<String, num> point(int type, double x, double y) =>
+          {'type': type, 'x': x, 'y': y, 'z': 0.0, 'likelihood': .9};
+      return [
+        [
+          point(11, 20, 20),
+          point(13, 20, 40),
+          point(15, 20, 60),
+          point(23, 55, 23)
+        ]
+      ];
+    });
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(onPoseResult: (_) => publications++),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Testar enquadramento'));
+    await tester.pumpAndSettle();
+    camera.emitFrame(1, size: 8, light: 15);
+    await tester.pumpAndSettle();
+    expect(find.text('Laboratório de câmara'), findsOneWidget);
+    expect(find.textContaining('Imagem escura'), findsOneWidget);
+    expect(find.textContaining('Lente frontal'), findsOneWidget);
+    expect(find.text('Pré-visualização: 640 × 480'), findsOneWidget);
+    expect(find.text('Imagem para análise: 8 × 8'), findsOneWidget);
+    expect(find.textContaining('Tronco próximo da horizontal'), findsOneWidget);
+    expect(publications, 0);
+
+    await tester.tap(find.byTooltip('Trocar de câmara'));
+    await tester.pumpAndSettle();
+    camera.orientations.add(
+        const DeviceOrientationChangedEvent(DeviceOrientation.landscapeRight));
+    await tester.pump();
+    camera.emitFrame(2, size: 8, light: 100);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lente traseira'), findsOneWidget);
+    expect(find.textContaining('horizontal à direita'), findsOneWidget);
+    expect(find.textContaining('não parece escura'), findsOneWidget);
+    expect(publications, 0);
+    await tester.tap(find.byTooltip('Voltar à contagem'));
+    await tester.pumpAndSettle();
+    camera.emitFrame(2, size: 8, light: 100);
+    await tester.pumpAndSettle();
+    expect(publications, 1);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });

@@ -11,6 +11,8 @@ import '../services/workout_draft_store.dart';
 import '../services/feedback_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/liquid_glass_card.dart';
+import '../core/widgets/rep_signal.dart';
+import '../core/widgets/session_review.dart';
 import '../core/workout/push_up_pose_counter.dart';
 import '../core/workout/touch_counter_controller.dart';
 import 'camera_workout_screen.dart';
@@ -33,12 +35,8 @@ class WorkoutScreen extends StatefulWidget {
   final WorkoutCameraBuilder? cameraBuilder;
   final void Function(List<int> setsCompleted, int totalReps, int durationSec)?
       onFinishWorkout;
-  final Future<void> Function(
-    List<int> setsCompleted,
-    int totalReps,
-    int durationSec,
-    String sessionId,
-  )? onPersistWorkout;
+  final Future<void> Function(WorkoutDraft draft)? onPersistWorkout;
+  final int draftGeneration;
 
   const WorkoutScreen({
     super.key,
@@ -49,6 +47,7 @@ class WorkoutScreen extends StatefulWidget {
     required this.onSelectRoutine,
     this.onFinishWorkout,
     this.onPersistWorkout,
+    this.draftGeneration = 0,
     this.clock,
     this.wallClock,
     this.draftStore,
@@ -75,6 +74,10 @@ class WorkoutScreenState extends State<WorkoutScreen>
   WorkoutDraft? _restoring;
   WorkoutDraft? _commitPending;
   String? _sessionId;
+  PushUpRoutine? _sessionRoutine;
+  WorkoutAttribution? _attribution;
+  String? _legacyDay;
+  PushUpRoutine get _routine => _sessionRoutine ?? widget.activeRoutine;
 
   int _currentSetIndex = 0;
   int _currentReps = 0;
@@ -100,17 +103,46 @@ class WorkoutScreenState extends State<WorkoutScreen>
   DateTime _now() =>
       widget.clock?.call() ?? DateTime.utc(2000).add(_clock.elapsed);
 
-  DateTime _wallNow() => (widget.wallClock?.call() ?? DateTime.now()).toUtc();
+  DateTime _wallNow() => widget.wallClock?.call() ?? DateTime.now();
 
   int _elapsedAt(DateTime now) => _sessionStartedAt == null
       ? 0
       : now.difference(_sessionStartedAt!).inSeconds;
 
-  int get _restDurationSeconds => (widget.activeRoutine.restSeconds > 0
-          ? widget.activeRoutine.restSeconds
-          : widget.settings.restSeconds)
-      .clamp(1, 600)
-      .toInt();
+  int get _defaultRestSeconds =>
+      _attribution?.routineRestSeconds ??
+      _routine.restAfterSet(-1, widget.settings.restSeconds);
+
+  int get _restDurationSeconds =>
+      _routine.restAfterSet(_currentSetIndex, _defaultRestSeconds);
+
+  void _recordSource(_RepSource source) {
+    final mode =
+        source == _RepSource.camera ? CountingMode.camera : CountingMode.manual;
+    if (_sessionId == null) {
+      final wall = _wallNow();
+      _sessionId = _newSessionId();
+      _sessionRoutine = widget.activeRoutine.frozen();
+      _attribution = WorkoutAttribution(
+        startedAtUtc: wall,
+        localDay: WorkoutAttribution.dayOf(wall),
+        offsetMinutes: wall.timeZoneOffset.inMinutes,
+        routineId: _routine.id,
+        targetSets: _routine.sets,
+        configuredMode: widget.settings.countingMode,
+        effectiveMode: source == _RepSource.camera
+            ? EffectiveCountingMode.camera
+            : EffectiveCountingMode.manual,
+        bodyPart: widget.settings.bodyPart,
+        routineRestSeconds: _defaultRestSeconds,
+        setRestSeconds: _routine.setRestSeconds,
+        natalKey: _routine.natalKey,
+      );
+      return;
+    }
+    // Do not fabricate a first source/settings for a recovered v1 session.
+    _attribution = _attribution?.registerSource(mode);
+  }
 
   bool get _mustResolveDraft =>
       _loadingDraft ||
@@ -152,6 +184,12 @@ class WorkoutScreenState extends State<WorkoutScreen>
       readFailed = true;
     }
     if (!mounted) return;
+    if (draft != null && draft.generation < widget.draftGeneration) {
+      draft = null;
+    } else if (draft != null && draft.generation > widget.draftGeneration) {
+      invalid = true;
+      draft = null;
+    }
     setState(() {
       _loadingDraft = false;
       _invalidDraft = invalid;
@@ -179,8 +217,11 @@ class WorkoutScreenState extends State<WorkoutScreen>
   WorkoutDraft _snapshot({bool finishing = false}) {
     final now = _now();
     return WorkoutDraft(
-      sessionId: _sessionId ??= _newSessionId(),
-      routine: widget.activeRoutine,
+      sessionId: _sessionId!,
+      routine: _routine,
+      generation: widget.draftGeneration,
+      attribution: _attribution,
+      legacyDay: _legacyDay,
       completedSets: _completedSetsReps,
       currentReps: _currentReps,
       elapsedSeconds: _elapsedAt(now),
@@ -212,7 +253,12 @@ class WorkoutScreenState extends State<WorkoutScreen>
   }
 
   void _resumeDraft(WorkoutDraft draft) {
-    if (_busy || _restoring != null || draft != _recoverable) return;
+    if (_busy ||
+        _restoring != null ||
+        draft != _recoverable ||
+        draft.generation != widget.draftGeneration) {
+      return;
+    }
     final routine = widget.activeRoutine;
     if (WorkoutDraft.fingerprint(routine) ==
             WorkoutDraft.fingerprint(draft.routine) &&
@@ -221,8 +267,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _applyDraft(draft);
       return;
     }
-    // Seasonal and removed/edited routines can be resumed using the exact
-    // saved definition; the parent also sees it when constructing history.
+    // Resume using the exact recorded definition, including seasonal or
+    // archived routines no longer available in the normal picker.
     setState(() => _restoring = draft);
     widget.onSelectRoutine(draft.routine);
   }
@@ -233,6 +279,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _recoverable = null;
       _restoring = null;
       _sessionId = draft.sessionId;
+      _sessionRoutine = draft.routine;
+      _attribution = draft.attribution;
+      _legacyDay = draft.legacyDay;
       _completedSetsReps.addAll(draft.completedSets);
       _currentSetIndex = draft.completedSets.length;
       _currentReps = draft.currentReps;
@@ -259,6 +308,18 @@ class WorkoutScreenState extends State<WorkoutScreen>
   @override
   void didUpdateWidget(covariant WorkoutScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.draftGeneration != widget.draftGeneration) {
+      ++_draftWriteEpoch;
+      _resetWorkout();
+      _recoverable = null;
+      _restoring = null;
+      _commitPending = null;
+      _busy = false;
+      _invalidDraft = false;
+      _draftReadFailed = false;
+      _draftWriteFailed = false;
+      return;
+    }
     final previous = oldWidget.activeRoutine;
     final current = widget.activeRoutine;
     final restoring = _restoring;
@@ -270,8 +331,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && identical(_restoring, restoring)) _applyDraft(restoring);
       });
-    } else if (previous.id != current.id ||
-        !listEquals(previous.sets, current.sets)) {
+    } else if (_sessionRoutine == null &&
+        (previous.id != current.id ||
+            !listEquals(previous.sets, current.sets))) {
       _resetWorkout();
     }
   }
@@ -321,6 +383,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _restDeadline = null;
       _completedSetsReps.clear();
       _sessionId = null;
+      _sessionRoutine = null;
+      _attribution = null;
+      _legacyDay = null;
     });
   }
 
@@ -349,6 +414,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     }
     _lastRepSource = source;
     _lastRepAt = now;
+    _recordSource(source);
 
     if (!_isRunning) {
       _isRunning = true;
@@ -371,7 +437,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
     widget.feedback.onRepCounted(_currentReps, widget.settings);
 
-    final sets = widget.activeRoutine.sets;
+    final sets = _routine.sets;
     if (sets.isNotEmpty && _currentReps >= sets[_currentSetIndex]) {
       _completeCurrentSet();
     } else {
@@ -416,7 +482,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   void _completeCurrentSet() {
     if (_isResting || _mustResolveDraft || _currentReps == 0) return;
-    final sets = widget.activeRoutine.sets;
+    final sets = _routine.sets;
     if (sets.isNotEmpty && _currentSetIndex >= sets.length - 1) {
       _finishSession();
       return;
@@ -427,12 +493,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _currentSetIndex++;
       _currentReps = 0;
     });
-    _startRest();
+    _startRest(afterSet: true);
   }
 
-  void _startRest() {
+  void _startRest({bool afterSet = false}) {
     if (_isResting || _mustResolveDraft || !_isRunning) return;
-    final duration = _restDurationSeconds;
+    final duration = afterSet
+        ? _routine.restAfterSet(_currentSetIndex - 1, _defaultRestSeconds)
+        : _defaultRestSeconds;
     setState(() {
       _isResting = true;
       _restRemaining = duration;
@@ -498,6 +566,41 @@ class WorkoutScreenState extends State<WorkoutScreen>
     _checkpoint();
   }
 
+  Future<void> _reviewSession() async {
+    if (_totalRepsSession == 0 ||
+        _mustResolveDraft ||
+        _isResting ||
+        _cameraRouteActive) return;
+    final id = _sessionId;
+    final startOrigin = _attribution?.effectiveMode;
+    final hadCurrent = _currentReps > 0;
+    final reviewed = await showSessionReview(
+      context,
+      name: _routine.name,
+      reps: [..._completedSetsReps, if (hadCurrent) _currentReps],
+      source: switch (startOrigin) {
+        EffectiveCountingMode.camera => 'Câmara',
+        EffectiveCountingMode.manual => 'Manual',
+        EffectiveCountingMode.mixed => 'Câmara e manual',
+        null => 'Origem não registada',
+      },
+      duration: _fmt(_elapsedAt(_now())),
+    );
+    if (!mounted ||
+        reviewed == null ||
+        _sessionId != id ||
+        _mustResolveDraft ||
+        _isResting) return;
+    setState(() {
+      _completedSetsReps
+        ..clear()
+        ..addAll(hadCurrent ? reviewed.take(reviewed.length - 1) : reviewed);
+      if (hadCurrent) _currentReps = reviewed.last;
+      _totalRepsSession = reviewed.fold(0, (sum, reps) => sum + reps);
+    });
+    _finishSession();
+  }
+
   void _finishSession() {
     if (_totalRepsSession == 0 || _mustResolveDraft) return;
     if (_draftStore == null) {
@@ -517,24 +620,22 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   Future<void> _commitDraft(WorkoutDraft draft) async {
     if (_busy || !identical(_commitPending, draft)) return;
-    ++_draftWriteEpoch;
+    final epoch = ++_draftWriteEpoch;
+    bool stillCurrent() => mounted && epoch == _draftWriteEpoch;
     setState(() => _busy = true);
     final persist = widget.onPersistWorkout;
     final finish = widget.onFinishWorkout;
-    final sets = [
-      ...draft.completedSets,
-      if (draft.currentReps > 0) draft.currentReps
-    ];
     try {
       await _draftStore?.save(draft);
+      if (!stillCurrent()) return;
       if (persist != null) {
-        await persist(
-            sets, draft.totalReps, draft.elapsedSeconds, draft.sessionId);
+        await persist(draft);
       } else {
-        finish!(sets, draft.totalReps, draft.elapsedSeconds);
+        finish!(draft.resultSets, draft.totalReps, draft.elapsedSeconds);
       }
+      if (!stillCurrent()) return;
       await _draftStore?.clear();
-      if (!mounted) return;
+      if (!stillCurrent()) return;
       _resetWorkout();
       setState(() {
         _commitPending = null;
@@ -542,7 +643,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
         _draftWriteFailed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _busy = false);
+      if (stillCurrent()) setState(() => _busy = false);
     }
   }
 
@@ -709,13 +810,15 @@ class WorkoutScreenState extends State<WorkoutScreen>
   @override
   Widget build(BuildContext context) {
     if (_mustResolveDraft) return _draftGate();
-    final sets = widget.activeRoutine.sets;
+    final sets = _routine.sets;
     final isRoutine = sets.isNotEmpty;
     final target = isRoutine ? sets[_currentSetIndex] : 0;
     final progress =
         isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
     final type = Theme.of(context).textTheme;
-    final preferCamera = widget.settings.countingMode == CountingMode.camera;
+    final preferCamera =
+        (_attribution?.configuredMode ?? widget.settings.countingMode) ==
+            CountingMode.camera;
     final countingLocked = _isResting || _cameraRouteActive;
 
     return Stack(
@@ -763,12 +866,12 @@ class WorkoutScreenState extends State<WorkoutScreen>
                             DropdownButtonHideUnderline(
                               child: DropdownButton<String>(
                                 value: widget.routines.any((r) =>
-                                        r.id == widget.activeRoutine.id &&
-                                        r.name == widget.activeRoutine.name &&
+                                        r.id == _routine.id &&
+                                        r.name == _routine.name &&
                                         listEquals(r.sets, sets))
-                                    ? widget.activeRoutine.id
+                                    ? _routine.id
                                     : null,
-                                hint: Text(widget.activeRoutine.name,
+                                hint: Text(_routine.name,
                                     style: type.titleMedium),
                                 style: type.titleMedium
                                     ?.copyWith(color: AppColors.text),
@@ -784,9 +887,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
                                 onChanged: _isResting
                                     ? null
                                     : (id) async {
-                                        if (id == null ||
-                                            id == widget.activeRoutine.id)
+                                        if (id == null || id == _routine.id) {
                                           return;
+                                        }
                                         final routine = widget.routines
                                             .firstWhere(
                                                 (entry) => entry.id == id);
@@ -845,7 +948,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
                       const SizedBox(height: 12),
                       _RepSurface(
                         count: _currentReps,
-                        prompt: widget.settings.bodyPart.instruction,
+                        prompt:
+                            (_attribution?.bodyPart ?? widget.settings.bodyPart)
+                                .instruction,
                         subtitle: isRoutine
                             ? 'Meta da série: $target'
                             : 'Toque para contar',
@@ -920,6 +1025,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
                             icon: const Icon(Icons.check_circle_outline_rounded,
                                 size: 18),
                             label: const Text('Finalizar'),
+                          ),
+                          TextButton.icon(
+                            onPressed: !countingLocked && _totalRepsSession > 0
+                                ? _reviewSession
+                                : null,
+                            icon:
+                                const Icon(Icons.fact_check_outlined, size: 18),
+                            label: const Text('Rever antes de guardar'),
                           ),
                           TextButton.icon(
                             onPressed: _isResting ? null : _requestReset,
@@ -1038,22 +1151,7 @@ class _RepSurface extends StatelessWidget {
                       icon: Icons.touch_app_outlined,
                       accent: accent),
                   const SizedBox(height: 7),
-                  ExcludeSemantics(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        '$count',
-                        style: TextStyle(
-                          color: accent,
-                          fontSize: 70,
-                          height: 0.99,
-                          fontWeight: FontWeight.w900,
-                          fontFeatures: const [FontFeature.tabularFigures()],
-                          letterSpacing: -4,
-                        ),
-                      ),
-                    ),
-                  ),
+                  RepSignal(count: count, accent: accent),
                   const SizedBox(height: 5),
                   Text(
                     subtitle,

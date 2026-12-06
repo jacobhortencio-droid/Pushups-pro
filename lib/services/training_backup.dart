@@ -170,6 +170,9 @@ abstract final class TrainingBackup {
     if (sets is! List<Object?> || sets.length > RoutineLimits.maxSets + 1) {
       _invalid();
     }
+    final bodyPart = _text(entry['bodyPart'], 128);
+    final attribution =
+        WorkoutRecord.decodeAttribution(entry['attribution'], day, bodyPart);
     // Some legacy sessions duplicated their final set. Preserve the saved
     // total and per-set values without requiring their sum to match.
     return WorkoutRecord(
@@ -185,19 +188,21 @@ abstract final class TrainingBackup {
         RoutineLimits.maxSets * RoutineLimits.maxRepsPerSet,
       ),
       durationSec: _integer(entry['durationSec'], 0, 366 * 86400),
-      bodyPart: _text(entry['bodyPart'], 128),
+      bodyPart: bodyPart,
+      attribution: attribution,
     );
   }
 
   static WorkoutRecord _freeze(WorkoutRecord item) => WorkoutRecord(
-    id: item.id,
-    dateISO: item.dateISO,
-    routineName: item.routineName,
-    setsCompleted: List<int>.unmodifiable(item.setsCompleted),
-    totalReps: item.totalReps,
-    durationSec: item.durationSec,
-    bodyPart: item.bodyPart,
-  );
+        id: item.id,
+        dateISO: item.dateISO,
+        routineName: item.routineName,
+        setsCompleted: List<int>.unmodifiable(item.setsCompleted),
+        totalReps: item.totalReps,
+        durationSec: item.durationSec,
+        bodyPart: item.bodyPart,
+        attribution: item.attribution,
+      );
 
   static bool _same(WorkoutRecord a, WorkoutRecord b) =>
       a.dateISO == b.dateISO &&
@@ -205,5 +210,11 @@ abstract final class TrainingBackup {
       listEquals(a.setsCompleted, b.setsCompleted) &&
       a.totalReps == b.totalReps &&
       a.durationSec == b.durationSec &&
-      a.bodyPart == b.bodyPart;
+      a.bodyPart == b.bodyPart &&
+      // A v1 backup from an older app may have stripped optional metadata.
+      // If both have it, different attribution is a real conflict.
+      (a.attribution == null ||
+          b.attribution == null ||
+          jsonEncode(a.attribution!.toJson()) ==
+              jsonEncode(b.attribution!.toJson()));
 }

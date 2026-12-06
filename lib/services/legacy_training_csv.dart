@@ -73,7 +73,8 @@ abstract final class LegacyTrainingCsv {
         max: WorkoutDraft.maxElapsedSeconds,
       );
       final bodyPart = r[5];
-      if (!BodyPartTarget.values.any((target) => target.name == bodyPart)) {
+      if (bodyPart != WorkoutRecord.unknownBodyPart &&
+          !BodyPartTarget.values.any((target) => target.name == bodyPart)) {
         _invalid();
       }
 

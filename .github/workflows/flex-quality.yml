@@ -1,0 +1,33 @@
+name: Flexões Pro quality (no APK)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [jacob/flexoes-pro-plano-integral]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flex-quality-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter analyze --no-fatal-infos lib test
+      - run: flutter test --no-pub
+      - run: python3 scripts/test_android_policy.py -v

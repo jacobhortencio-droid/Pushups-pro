@@ -73,6 +73,7 @@ void main() {
 
     final detail = find.text('Ver detalhe diário');
     await tester.ensureVisible(detail);
+    await tester.pumpAndSettle();
     await tester.tap(detail);
     await tester.pumpAndSettle();
     expect(find.text('12 repetições · 2 sessões'), findsOneWidget);
@@ -153,6 +154,33 @@ void main() {
     expect(clipboard, 'conteúdo');
   });
 
+  testWidgets('calendário anuncia a contagem e mostra os treinos do dia',
+      (tester) async {
+    await openStats(tester, [session('Hoje', 0, 9)]);
+    final calendar = find.widgetWithText(TextButton, 'Calendário de treino');
+    await tester.ensureVisible(calendar);
+    await tester.pumpAndSettle();
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+
+    final active = find.bySemanticsLabel(RegExp(r', 1 treino$'));
+    expect(active, findsOneWidget);
+    await tester.ensureVisible(active);
+    await tester.pumpAndSettle();
+    await tester.tap(active);
+    await tester.pumpAndSettle();
+    expect(find.text('Treino Hoje · 9 rep.'), findsOneWidget);
+
+    final prior = find.byTooltip('Mês anterior');
+    await tester.ensureVisible(prior);
+    await tester.pumpAndSettle();
+    await tester.tap(prior);
+    await tester.pumpAndSettle();
+    expect(find.text('Treino Hoje · 9 rep.'), findsNothing);
+    expect(find.text('Escolhe um dia para ver os treinos.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ecrã a 320 dp e texto a 200% sem overflow', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -163,6 +191,12 @@ void main() {
     await openStats(tester, [session('Sessão em ecrã pequeno', 0, 42)]);
     await tester.scrollUntilVisible(
         find.text('Treino Sessão em ecrã pequeno'), 160);
+    final calendar = find.widgetWithText(TextButton, 'Calendário de treino');
+    await tester.ensureVisible(calendar);
+    await tester.pumpAndSettle();
+    await tester.tap(calendar);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

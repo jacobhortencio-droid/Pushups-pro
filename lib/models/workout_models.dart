@@ -1,3 +1,5 @@
+import 'routine_limits.dart';
+
 enum BodyPartTarget {
   queixo('Queixo', 'Toque com o Queixo'),
   nariz('Nariz', 'Toque com o Nariz'),
@@ -18,6 +20,8 @@ enum SoundMode {
   const SoundMode(this.label);
   final String label;
 }
+
+enum EffectiveCountingMode { manual, camera, mixed }
 
 enum CountingMode {
   manual('Manual'),
@@ -102,6 +106,8 @@ class PushUpRoutine {
   final String description;
   final bool isCustom;
   final String? natalKey;
+  final bool archived;
+  final List<int?>? setRestSeconds;
 
   const PushUpRoutine({
     required this.id,
@@ -111,7 +117,45 @@ class PushUpRoutine {
     required this.description,
     this.isCustom = false,
     this.natalKey,
+    this.archived = false,
+    this.setRestSeconds,
   });
+
+  int restAfterSet(int index, int defaultRest) =>
+      ((index >= 0 && index < (setRestSeconds?.length ?? 0)
+                  ? setRestSeconds![index]
+                  : null) ??
+              (restSeconds > 0 ? restSeconds : defaultRest))
+          .clamp(1, RoutineLimits.maxRestSeconds)
+          .toInt();
+
+  PushUpRoutine frozen() => PushUpRoutine(
+        id: id,
+        name: name,
+        sets: List.unmodifiable(sets),
+        restSeconds: restSeconds,
+        description: description,
+        isCustom: isCustom,
+        natalKey: natalKey,
+        archived: archived,
+        setRestSeconds: setRestSeconds == null
+            ? null
+            : List<int?>.unmodifiable(setRestSeconds!),
+      );
+
+  static List<int?>? decodeSetRest(Object? raw, int count) {
+    if (raw == null) return null;
+    if (raw is! List ||
+        raw.length != (count > 0 ? count - 1 : 0) ||
+        raw.any((value) =>
+            value != null &&
+            (value is! int ||
+                value < 1 ||
+                value > RoutineLimits.maxRestSeconds))) {
+      throw const FormatException('Pausas das séries inválidas');
+    }
+    return List<int?>.unmodifiable(raw.cast<int?>());
+  }
 
   int get totalReps => sets.fold(0, (a, b) => a + b);
 
@@ -122,18 +166,22 @@ class PushUpRoutine {
         'restSeconds': restSeconds,
         'description': description,
         'isCustom': isCustom,
+        if (archived) 'archived': true,
+        if (setRestSeconds != null) 'setRestSeconds': setRestSeconds,
       };
 
   factory PushUpRoutine.fromJson(Map<String, dynamic> json) {
+    final sets =
+        (json['sets'] as List<dynamic>).map((e) => (e as num).toInt()).toList();
     return PushUpRoutine(
       id: json['id'] as String,
       name: json['name'] as String,
-      sets: (json['sets'] as List<dynamic>)
-          .map((e) => (e as num).toInt())
-          .toList(),
+      sets: sets,
       restSeconds: (json['restSeconds'] as num).toInt(),
       description: json['description'] as String? ?? '',
       isCustom: json['isCustom'] as bool? ?? true,
+      archived: json['archived'] == true,
+      setRestSeconds: decodeSetRest(json['setRestSeconds'], sets.length),
     );
   }
 }
@@ -154,7 +202,144 @@ class NatalDayPlan {
   });
 }
 
+/// Attribution captured on the first accepted repetition, not at save time.
+class WorkoutAttribution {
+  WorkoutAttribution({
+    required DateTime startedAtUtc,
+    required this.localDay,
+    required this.offsetMinutes,
+    required this.routineId,
+    required List<int> targetSets,
+    required this.configuredMode,
+    required this.effectiveMode,
+    required this.bodyPart,
+    required this.routineRestSeconds,
+    List<int?>? setRestSeconds,
+    this.natalKey,
+  })  : startedAtUtc = startedAtUtc.toUtc(),
+        targetSets = List.unmodifiable(targetSets),
+        setRestSeconds =
+            setRestSeconds == null ? null : List.unmodifiable(setRestSeconds);
+
+  final DateTime startedAtUtc;
+  final String localDay;
+  final int offsetMinutes;
+  final String routineId;
+  final List<int> targetSets;
+  final CountingMode configuredMode;
+  final EffectiveCountingMode effectiveMode;
+  final BodyPartTarget bodyPart;
+  final int routineRestSeconds;
+  final List<int?>? setRestSeconds;
+  final String? natalKey;
+
+  WorkoutAttribution registerSource(CountingMode source) {
+    if (effectiveMode == EffectiveCountingMode.mixed ||
+        effectiveMode.name == source.name) {
+      return this;
+    }
+    return WorkoutAttribution(
+      startedAtUtc: startedAtUtc,
+      localDay: localDay,
+      offsetMinutes: offsetMinutes,
+      routineId: routineId,
+      targetSets: targetSets,
+      configuredMode: configuredMode,
+      effectiveMode: EffectiveCountingMode.mixed,
+      bodyPart: bodyPart,
+      routineRestSeconds: routineRestSeconds,
+      setRestSeconds: setRestSeconds,
+      natalKey: natalKey,
+    );
+  }
+
+  static String dayOf(DateTime date) =>
+      '${date.year.toString().padLeft(4, '0')}-'
+      '${date.month.toString().padLeft(2, '0')}-'
+      '${date.day.toString().padLeft(2, '0')}';
+
+  static DateTime? parseDay(String day) {
+    if (!_dayPattern.hasMatch(day)) return null;
+    final value = DateTime.tryParse('${day}T00:00:00Z');
+    return value != null && value.year >= 1 && dayOf(value) == day
+        ? value
+        : null;
+  }
+
+  static final _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+  Map<String, dynamic> toJson() => {
+        'startedAtUtc': startedAtUtc.toIso8601String(),
+        'localDay': localDay,
+        'offsetMinutes': offsetMinutes,
+        'routineId': routineId,
+        'targetSets': targetSets,
+        'configuredMode': configuredMode.name,
+        'effectiveMode': effectiveMode.name,
+        'bodyPart': bodyPart.name,
+        'routineRestSeconds': routineRestSeconds,
+        if (setRestSeconds != null) 'setRestSeconds': setRestSeconds,
+        if (natalKey != null) 'natalKey': natalKey,
+      };
+
+  static T _readEnum<T extends Enum>(List<T> values, Object? raw) =>
+      values.firstWhere((value) => value.name == raw,
+          orElse: () => throw const FormatException('Modo de treino inválido'));
+
+  factory WorkoutAttribution.fromJson(Map<String, dynamic> json,
+      {required String expectedDay}) {
+    final rawStart = json['startedAtUtc'];
+    final start = rawStart is String ? DateTime.tryParse(rawStart) : null;
+    final day = json['localDay'];
+    final offset = json['offsetMinutes'];
+    final routineId = json['routineId'];
+    final targets = json['targetSets'];
+    final rest = json['routineRestSeconds'];
+    final natalKey = json['natalKey'];
+    if (start == null ||
+        !start.isUtc ||
+        start.toIso8601String() != rawStart ||
+        day is! String ||
+        day != expectedDay ||
+        parseDay(day) == null ||
+        offset is! int ||
+        offset < -840 ||
+        offset > 840 ||
+        dayOf(start.add(Duration(minutes: offset))) != day ||
+        routineId is! String ||
+        routineId.isEmpty ||
+        routineId.length > 256 ||
+        rest is! int ||
+        rest < 1 ||
+        rest > RoutineLimits.maxRestSeconds ||
+        targets is! List ||
+        targets.length > RoutineLimits.maxSets ||
+        targets.any(
+            (e) => e is! int || e < 1 || e > RoutineLimits.maxRepsPerSet) ||
+        (natalKey != null && (natalKey is! String || natalKey.length > 256))) {
+      throw const FormatException('Metadados da sessão inválidos');
+    }
+    return WorkoutAttribution(
+      startedAtUtc: start,
+      localDay: day,
+      offsetMinutes: offset,
+      routineId: routineId,
+      targetSets: targets.cast<int>(),
+      configuredMode: _readEnum(CountingMode.values, json['configuredMode']),
+      effectiveMode:
+          _readEnum(EffectiveCountingMode.values, json['effectiveMode']),
+      bodyPart: _readEnum(BodyPartTarget.values, json['bodyPart']),
+      routineRestSeconds: rest,
+      setRestSeconds:
+          PushUpRoutine.decodeSetRest(json['setRestSeconds'], targets.length),
+      natalKey: natalKey as String?,
+    );
+  }
+}
+
 class WorkoutRecord {
+  static const unknownBodyPart = 'desconhecido';
+
   final String id;
   final String dateISO;
   final String routineName;
@@ -162,6 +347,7 @@ class WorkoutRecord {
   final int totalReps;
   final int durationSec;
   final String bodyPart;
+  final WorkoutAttribution? attribution;
 
   const WorkoutRecord({
     required this.id,
@@ -171,6 +357,7 @@ class WorkoutRecord {
     required this.totalReps,
     required this.durationSec,
     required this.bodyPart,
+    this.attribution,
   });
 
   Map<String, dynamic> toJson() => {
@@ -181,20 +368,38 @@ class WorkoutRecord {
         'totalReps': totalReps,
         'durationSec': durationSec,
         'bodyPart': bodyPart,
+        if (attribution != null) 'attribution': attribution!.toJson(),
       };
 
   factory WorkoutRecord.fromJson(Map<String, dynamic> json) {
+    final date = json['dateISO'] as String;
+    final bodyPart = json['bodyPart'] as String? ?? 'queixo';
+    final attribution = decodeAttribution(json['attribution'], date, bodyPart);
     return WorkoutRecord(
       id: json['id'] as String,
-      dateISO: json['dateISO'] as String,
+      dateISO: date,
       routineName: json['routineName'] as String,
       setsCompleted: (json['setsCompleted'] as List<dynamic>)
           .map((e) => (e as num).toInt())
           .toList(),
       totalReps: (json['totalReps'] as num).toInt(),
       durationSec: (json['durationSec'] as num?)?.toInt() ?? 0,
-      bodyPart: json['bodyPart'] as String? ?? 'queixo',
+      bodyPart: bodyPart,
+      attribution: attribution,
     );
+  }
+
+  static WorkoutAttribution? decodeAttribution(
+      Object? raw, String date, String bodyPart) {
+    if (raw == null) return null;
+    if (raw is! Map<String, dynamic>) {
+      throw const FormatException('Metadados da sessão inválidos');
+    }
+    final attribution = WorkoutAttribution.fromJson(raw, expectedDay: date);
+    if (attribution.bodyPart.name != bodyPart) {
+      throw const FormatException('Metadados da sessão inconsistentes');
+    }
+    return attribution;
   }
 }
 
@@ -278,14 +483,19 @@ class GamificationState {
     if (completedChallengeIds.add(id)) xp += 100;
   }
 
-  void registerWorkout(DateTime date) {
-    final day = date.toIso8601String().substring(0, 10);
-    if (lastActivityDate == day) return;
-    final previous =
-        lastActivityDate == null ? null : DateTime.tryParse(lastActivityDate!);
-    final yesterday = DateTime(date.year, date.month, date.day - 1);
-    streak = previous != null &&
-            DateTime(previous.year, previous.month, previous.day) == yesterday
+  void registerWorkout(DateTime date) =>
+      registerWorkoutDay(WorkoutAttribution.dayOf(date));
+
+  /// XP is a retained achievement, independent of deleting history rows.
+  /// An older or repeated day must not rewind the streak or award XP again.
+  void registerWorkoutDay(String day) {
+    final date = WorkoutAttribution.parseDay(day);
+    if (date == null) return;
+    final previous = lastActivityDate == null
+        ? null
+        : WorkoutAttribution.parseDay(lastActivityDate!);
+    if (previous != null && !date.isAfter(previous)) return;
+    streak = previous != null && date.difference(previous).inDays == 1
         ? streak + 1
         : 1;
     lastActivityDate = day;

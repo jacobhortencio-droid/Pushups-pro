@@ -164,7 +164,7 @@ class SettingsScreen extends StatelessWidget {
               builder: (ctx) => AlertDialog(
                 title: const Text('Apagar histórico?'),
                 content: const Text(
-                    'Remove todas as sessões e marcações do Desafio de Natal.'),
+                    'Apaga as sessões, o treino em curso, as marcações do Desafio de Natal e a inscrição no plano Fundação Técnica. O XP, a sequência e as conquistas já obtidos são mantidos.'),
                 actions: [
                   TextButton(
                       onPressed: () => Navigator.pop(ctx),

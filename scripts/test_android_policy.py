@@ -1,0 +1,78 @@
+"""Static regression checks; package/OEM behavior requires Android validation."""
+from pathlib import Path
+from unittest import TestCase, main
+from xml.etree import ElementTree
+
+
+SOURCE = Path(__file__).resolve().parents[1] / "android/app/src/main"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+TOOLS = "{http://schemas.android.com/tools}"
+DOMAINS = frozenset(
+    ("root", "file", "database", "sharedpref", "external", "device_root",
+     "device_file", "device_database", "device_sharedpref")
+)
+
+
+def read_xml(relative_path):
+    return ElementTree.parse(SOURCE / relative_path).getroot()
+
+
+class AndroidPolicyTest(TestCase):
+    def setUp(self):
+        self.manifest = read_xml("AndroidManifest.xml")
+        self.application = self.manifest.find("application")
+        self.assertIsNotNone(self.application)
+
+    def linked_resource(self, attr, root_tag):
+        reference = self.application.attrib[ANDROID + attr]
+        folder, filename = reference.split("/")
+        self.assertEqual(folder, "@xml")
+        xml = read_xml(f"res/xml/{filename}.xml")
+        self.assertEqual(xml.tag, root_tag)
+        return xml
+
+    def assert_all_storage_excluded(self, rules):
+        self.assertCountEqual(
+            [(rule.tag, rule.attrib.get("domain"), rule.attrib.get("path")) for rule in rules],
+            [("exclude", domain, "./") for domain in DOMAINS],
+        )
+
+    def test_private_files_opt_out_of_backups_and_device_transfer(self):
+        self.assertEqual(self.application.get(ANDROID + "allowBackup"), "false")
+        self.assert_all_storage_excluded(
+            self.linked_resource("fullBackupContent", "full-backup-content")
+        )
+        extraction = self.linked_resource("dataExtractionRules", "data-extraction-rules")
+        self.assertCountEqual([section.tag for section in extraction], ("cloud-backup", "device-transfer"))
+        for section in extraction:
+            with self.subTest(section=section.tag):
+                self.assert_all_storage_excluded(section)
+
+    def test_cleartext_only_for_bundled_3d_on_loopback(self):
+        self.assertEqual(self.application.get(ANDROID + "usesCleartextTraffic"), "false")
+        security = self.linked_resource("networkSecurityConfig", "network-security-config")
+        self.assertEqual(security.find("base-config").get("cleartextTrafficPermitted"), "false")
+        exceptions = security.findall(".//domain-config[@cleartextTrafficPermitted='true']")
+        self.assertEqual(len(exceptions), 1)
+        domains = security.findall(".//domain")
+        self.assertEqual(domains, list(exceptions[0]))
+        self.assertEqual([(d.text, d.get("includeSubdomains")) for d in domains], [("127.0.0.1", "false")])
+        self.assertIsNone(security.find("debug-overrides"))
+
+    def test_source_keeps_only_camera_network_and_removed_audio(self):
+        self.assertCountEqual(
+            [(p.get(ANDROID + "name"), p.get(TOOLS + "node")) for p in self.manifest.findall("uses-permission")],
+            [
+                ("android.permission.INTERNET", None),
+                ("android.permission.CAMERA", None),
+                ("android.permission.RECORD_AUDIO", "remove"),
+            ],
+        )
+        self.assertCountEqual(
+            [(c.tag, c.get(ANDROID + "name")) for c in self.application if c.get(ANDROID + "exported") == "true"],
+            [("activity", ".MainActivity")],
+        )
+
+
+if __name__ == "__main__":
+    main()

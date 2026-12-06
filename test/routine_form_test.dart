@@ -27,27 +27,28 @@ void main() {
         challenges: const [],
         gamification: GamificationState(),
         onStartRoutine: (_) {},
-        onAddRoutine: (value) => saved = value,
-        onDeleteRoutine: (_) {},
-        onCompletePlan: (_) {},
+        onChangeRoutines: (routines) => saved = routines.single,
+        onEnrollFoundation: (_, __) async {},
         onCompleteChallenge: (_) {},
       ),
     ));
-    await tester.tap(find.text('Nova Rotina'));
+    await tester.tap(find.text('Nova rotina'));
     await tester.pumpAndSettle();
     final fields = find.byType(TextFormField);
     await tester.enterText(fields.at(0), 'Prática A');
     await tester.enterText(fields.at(1), '2,erro,3');
     await tester.enterText(fields.at(2), '601');
+    await tester.ensureVisible(find.text('Guardar rotina'));
     await tester.tap(find.text('Guardar rotina'));
     await tester.pumpAndSettle();
     expect(
         find.text('Escolhe uma pausa entre 1 e 600 segundos.'), findsOneWidget);
-    expect(find.text('Usa números inteiros positivos separados por vírgulas.'),
+    expect(find.text('Separa repetições inteiras positivas por vírgulas.'),
         findsOneWidget);
     expect(saved, isNull);
     await tester.enterText(fields.at(1), '2,3');
     await tester.enterText(fields.at(2), '600');
+    await tester.ensureVisible(find.text('Guardar rotina'));
     await tester.tap(find.text('Guardar rotina'));
     await tester.pumpAndSettle();
     final draft = WorkoutDraft(

@@ -52,6 +52,21 @@ void main() {
   });
 
   group('GamificationState', () {
+    test(
+        'dias anteriores e repetição não retrocedem a sequência nem acumulam XP',
+        () {
+      final state = GamificationState();
+      state.registerWorkoutDay('2026-10-24');
+      state.registerWorkoutDay(
+          '2026-10-25'); // Aritmética de calendário; não 23 h locais.
+      state.registerWorkoutDay('2026-10-24');
+      state.registerWorkoutDay('2026-02-31');
+      state.registerWorkoutDay('2026-10-25');
+      expect(state.xp, 20);
+      expect(state.streak, 2);
+      expect(state.lastActivityDate, '2026-10-25');
+    });
+
     test('atribui XP e sobe de nível ao concluir fases', () {
       final state = GamificationState();
       state.completePlan('foundation');

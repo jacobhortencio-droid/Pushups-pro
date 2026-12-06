@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/workout_models.dart';
+import '../services/history_index.dart';
 
 class StatsScreen extends StatefulWidget {
   final List<WorkoutRecord> history;
@@ -27,8 +28,9 @@ class _StatsScreenState extends State<StatsScreen> {
   static const _periods = [7, 30, 90];
 
   int _days = 7;
-  late List<WorkoutRecord> _history;
-  late Map<String, _DayTotals> _byDate;
+  late List<WorkoutRecord> _indexedSource;
+  late HistoryIndex _index;
+  int _visibleRecords = HistoryIndex.pageSize;
 
   @override
   void initState() {
@@ -39,41 +41,33 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   void didUpdateWidget(StatsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // The owner may edit the original List in place. Filter changes only
-    // rebuild this widget and don't reindex the full history.
-    _reindexHistory();
+    // Compare with our own snapshot: the owner can edit a List in place.
+    if (!listEquals(_indexedSource, widget.history)) _reindexHistory();
   }
 
   void _reindexHistory() {
-    // Keep ordering among sessions on the same day, since legacy records
-    // store a calendar date only, not the time of each session.
-    final indexed = widget.history.indexed.toList()
-      ..sort((a, b) {
-        final order = b.$2.dateISO.compareTo(a.$2.dateISO);
-        return order == 0 ? a.$1.compareTo(b.$1) : order;
-      });
-    _history = indexed.map((entry) => entry.$2).toList(growable: false);
+    _indexedSource = List.of(widget.history, growable: false);
+    _index = HistoryIndex(_indexedSource);
+  }
 
-    _byDate = <String, _DayTotals>{};
-    for (final workout in widget.history) {
-      if (workout.totalReps <= 0) continue;
-      final totals = _byDate.putIfAbsent(workout.dateISO, _DayTotals.new);
-      totals.reps += workout.totalReps;
-      totals.sessions++;
-      totals.best = math.max(totals.best, workout.totalReps);
-    }
+  Future<void> _showCalendar() async {
+    final today = DateTime.now();
+    await showDialog<void>(
+      context: context,
+      builder: (context) => _HistoryCalendar(index: _index, today: today),
+    );
   }
 
   List<_ActivityDay> _daysInPeriod(DateTime today) {
     return List.generate(_days, (i) {
       // Shift calendar components, not 24-hour durations, across DST.
       final date = DateTime(today.year, today.month, today.day - _days + 1 + i);
-      final totals = _byDate[date.toIso8601String().substring(0, 10)];
+      final totals = _index.activityOn(date);
       return _ActivityDay(
         date: date,
-        reps: totals?.reps ?? 0,
-        sessions: totals?.sessions ?? 0,
-        best: totals?.best ?? 0,
+        reps: totals.reps,
+        sessions: totals.sessions,
+        best: totals.best,
       );
     }, growable: false);
   }
@@ -96,7 +90,9 @@ class _StatsScreenState extends State<StatsScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Eliminar este treino?'),
-        content: Text(record.routineName),
+        content: Text(
+          '${record.routineName}\n\nO XP, a sequência e o progresso já atribuídos são mantidos.',
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
@@ -121,6 +117,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final activeDays = days.where((day) => day.sessions > 0).length;
     final best = days.fold(0, (max, day) => math.max(max, day.best));
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
+    final history = _index.records;
 
     return CustomScrollView(
       key: const PageStorageKey<String>('flexoes-progress'),
@@ -174,6 +171,11 @@ class _StatsScreenState extends State<StatsScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
+                TextButton.icon(
+                  onPressed: _showCalendar,
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: const Text('Calendário de treino'),
+                ),
                 _MetricGrid(
                   repetitions: reps,
                   sessions: sessions,
@@ -194,7 +196,7 @@ class _StatsScreenState extends State<StatsScreen> {
                           style: theme.textTheme.titleLarge),
                     ),
                     TextButton.icon(
-                      onPressed: _history.isEmpty ? null : _copyCsv,
+                      onPressed: history.isEmpty ? null : _copyCsv,
                       icon: const Icon(Icons.copy_outlined, size: 18),
                       label: const Text('Copiar CSV'),
                     ),
@@ -209,7 +211,7 @@ class _StatsScreenState extends State<StatsScreen> {
             ),
           ),
         ),
-        if (_history.isEmpty)
+        if (history.isEmpty)
           const SliverPadding(
             padding: EdgeInsets.fromLTRB(16, 12, 16, 20),
             sliver: SliverToBoxAdapter(
@@ -222,14 +224,25 @@ class _StatsScreenState extends State<StatsScreen> {
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate(
                 (context, i) {
-                  final record = _history[i];
+                  final record = history[i];
                   return _HistoryCard(
                     key: ValueKey(record.id),
                     record: record,
                     onDelete: () => _confirmDelete(record),
                   );
                 },
-                childCount: _history.length,
+                childCount: math.min(_visibleRecords, history.length),
+              ),
+            ),
+          ),
+        if (_visibleRecords < history.length)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: 16 + bottomSafeArea),
+              child: TextButton(
+                onPressed: () =>
+                    setState(() => _visibleRecords += HistoryIndex.pageSize),
+                child: const Text('Mostrar mais treinos'),
               ),
             ),
           ),
@@ -238,10 +251,154 @@ class _StatsScreenState extends State<StatsScreen> {
   }
 }
 
-class _DayTotals {
-  int reps = 0;
-  int sessions = 0;
-  int best = 0;
+const _monthNames = [
+  'janeiro',
+  'fevereiro',
+  'março',
+  'abril',
+  'maio',
+  'junho',
+  'julho',
+  'agosto',
+  'setembro',
+  'outubro',
+  'novembro',
+  'dezembro',
+];
+
+String _monthLabel(DateTime date) =>
+    '${_monthNames[date.month - 1]} de ${date.year}';
+String _fullDayLabel(DateTime date) => '${date.day} de ${_monthLabel(date)}';
+
+class _HistoryCalendar extends StatefulWidget {
+  final HistoryIndex index;
+  final DateTime today;
+
+  const _HistoryCalendar({required this.index, required this.today});
+
+  @override
+  State<_HistoryCalendar> createState() => _HistoryCalendarState();
+}
+
+class _HistoryCalendarState extends State<_HistoryCalendar> {
+  late DateTime _month = DateTime(widget.today.year, widget.today.month);
+  DateTime? _selected;
+
+  void _shiftMonth(int offset) {
+    setState(() {
+      _month = DateTime(_month.year, _month.month + offset);
+      _selected = null;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final monthDays = widget.index.monthDays(_month);
+    final selected = _selected;
+    final canGoForward =
+        _month.isBefore(DateTime(widget.today.year, widget.today.month));
+    return AlertDialog(
+      title: const Text('Calendário de treino'),
+      scrollable: true,
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(_monthLabel(_month)),
+            ),
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'Mês anterior',
+                  onPressed: () => _shiftMonth(-1),
+                  icon: const Icon(Icons.chevron_left),
+                ),
+                IconButton(
+                  tooltip: 'Mês seguinte',
+                  onPressed: canGoForward ? () => _shiftMonth(1) : null,
+                  icon: const Icon(Icons.chevron_right),
+                ),
+              ],
+            ),
+            Wrap(
+              children: [
+                for (final day in monthDays)
+                  _CalendarDay(
+                    day: day,
+                    count: widget.index.activityOn(day).sessions,
+                    isSelected: selected == day,
+                    onPressed: () => setState(() => _selected = day),
+                  ),
+              ],
+            ),
+            const Divider(),
+            if (selected == null)
+              const Text('Escolhe um dia para ver os treinos.')
+            else ...[
+              Text(_fullDayLabel(selected)),
+              if (widget.index.recordsOn(selected).isEmpty)
+                const Text('Sem treinos neste dia.')
+              else
+                for (final record in widget.index.recordsOn(selected).take(10))
+                  Text('${record.routineName} · ${record.totalReps} rep.'),
+              if (widget.index.recordsOn(selected).length > 10)
+                const Text(
+                    'Consulta o histórico para ver os restantes treinos.'),
+            ],
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Fechar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _CalendarDay extends StatelessWidget {
+  final DateTime day;
+  final int count;
+  final bool isSelected;
+  final VoidCallback onPressed;
+
+  const _CalendarDay(
+      {required this.day,
+      required this.count,
+      required this.isSelected,
+      required this.onPressed});
+
+  @override
+  Widget build(BuildContext context) {
+    final dateLabel = _fullDayLabel(day);
+    return Semantics(
+      label: '$dateLabel, ${count == 1 ? '1 treino' : '$count treinos'}',
+      selected: isSelected,
+      button: true,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: SizedBox(
+        width: 49,
+        height: 49,
+        child: TextButton(
+          style: TextButton.styleFrom(
+            padding: EdgeInsets.zero,
+            foregroundColor: count > 0 ? AppColors.mint : AppColors.muted,
+            backgroundColor: isSelected ? AppColors.field : Colors.transparent,
+          ),
+          onPressed: onPressed,
+          child: Text(count > 0 ? '${day.day} •' : '${day.day}'),
+        ),
+      ),
+    );
+  }
 }
 
 class _ActivityDay {

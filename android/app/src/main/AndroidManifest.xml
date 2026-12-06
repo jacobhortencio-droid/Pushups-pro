@@ -7,6 +7,11 @@
     <application
         android:label="flexoes_pro"
         android:name="${applicationName}"
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/flex_backup_rules"
+        android:dataExtractionRules="@xml/flex_data_extraction"
+        android:usesCleartextTraffic="false"
+        android:networkSecurityConfig="@xml/flex_network_security"
         android:icon="@mipmap/ic_launcher">
         <activity
             android:name=".MainActivity"

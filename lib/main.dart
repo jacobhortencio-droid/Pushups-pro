@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
 import 'models/workout_models.dart';
+import 'models/workout_draft.dart';
+import 'models/foundation_plan.dart';
 import 'screens/natal_screen.dart';
 import 'screens/routines_screen.dart';
 import 'screens/settings_screen.dart';
@@ -15,6 +17,7 @@ import 'screens/guide_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'services/feedback_service.dart';
 import 'services/storage_service.dart';
+import 'services/workout_draft_store.dart';
 import 'services/screen_awake.dart';
 import 'services/training_backup.dart';
 import 'services/training_backup_files.dart';
@@ -46,17 +49,31 @@ class FlexoesProApp extends StatelessWidget {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.historyDecoder});
+  const HomeShell({
+    super.key,
+    this.historyDecoder,
+    this.storage,
+    this.draftStore,
+    this.workoutWallClock,
+  });
 
   @visibleForTesting
   final Future<List<WorkoutRecord>> Function(String)? historyDecoder;
+  @visibleForTesting
+  final StorageService? storage;
+  @visibleForTesting
+  final SharedPreferencesWorkoutDraftStore? draftStore;
+  @visibleForTesting
+  final DateTime Function()? workoutWallClock;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
-  final StorageService _storage = StorageService();
+  late final _storage = widget.storage ?? StorageService();
+  late final _draftStore =
+      widget.draftStore ?? SharedPreferencesWorkoutDraftStore.instance;
   final FeedbackService _feedback = FeedbackService();
   final GlobalKey<WorkoutScreenState> _workoutKey = GlobalKey();
 
@@ -159,11 +176,10 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _changeTraining(
-    TrainingState? Function(TrainingState next) transform, {
-    bool clearLegacy = false,
-  }) {
+    FutureOr<TrainingState?> Function(TrainingState next) transform,
+  ) {
     final nextWrite = _trainingWrites.then((_) async {
-      final next = transform(_training.copy());
+      final next = await transform(_training.copy());
       if (next == null) return;
       await _storage.saveTrainingState(next);
       if (mounted) {
@@ -171,7 +187,6 @@ class _HomeShellState extends State<HomeShell> {
       } else {
         _training = next;
       }
-      if (clearLegacy) await _storage.clearLegacyTrainingState();
     });
     // A failed write must not prevent the next explicit retry.
     _trainingWrites =
@@ -180,52 +195,131 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   Future<void> _tryChangeTraining(
-    TrainingState Function(TrainingState next) transform, {
-    bool clearLegacy = false,
-  }) async {
+    TrainingState Function(TrainingState next) transform,
+  ) async {
     try {
-      await _changeTraining(transform, clearLegacy: clearLegacy);
+      await _changeTraining(transform);
     } on Object {
       _notice('Não foi possível guardar todas as alterações. Tenta novamente.');
     }
   }
 
-  Future<void> _persistWorkout(
-    List<int> setsCompleted,
-    int totalReps,
-    int durationSec,
-    String sessionId,
-  ) async {
-    final routine = _activeRoutine;
-    final bodyPart = _settings.bodyPart.name;
-    final now = DateTime.now();
+  Future<void> _persistWorkout(WorkoutDraft draft) async {
+    final routine = draft.routine;
+    final setsCompleted = draft.resultSets;
     final targets = routine.sets;
     final finished = targets.isNotEmpty &&
         setsCompleted.length == targets.length &&
         List.generate(targets.length, (i) => setsCompleted[i] >= targets[i])
             .every((met) => met);
+    var created = false;
     await _changeTraining((next) {
-      if (next.history.any((record) => record.id == sessionId)) return null;
+      if (next.draftGeneration != draft.generation ||
+          next.history.any((record) => record.id == draft.sessionId)) {
+        return null;
+      }
       next.history.insert(
-          0,
-          WorkoutRecord(
-            id: sessionId,
-            dateISO: now.toIso8601String().substring(0, 10),
-            routineName: routine.name,
-            setsCompleted: List<int>.unmodifiable(setsCompleted),
-            totalReps: totalReps,
-            durationSec: durationSec,
-            bodyPart: bodyPart,
-          ));
+        0,
+        WorkoutRecord(
+          id: draft.sessionId,
+          dateISO: draft.dateISO,
+          routineName: routine.name,
+          setsCompleted: setsCompleted,
+          totalReps: draft.totalReps,
+          durationSec: draft.elapsedSeconds,
+          bodyPart:
+              draft.attribution?.bodyPart.name ?? WorkoutRecord.unknownBodyPart,
+          attribution: draft.attribution,
+        ),
+      );
       if (routine.natalKey != null && finished) {
         next.natalDone[routine.natalKey!] = true;
       }
-      next.gamification.registerWorkout(now);
+      next.gamification.registerWorkoutDay(draft.dateISO);
+      final prior = next.foundation;
+      next.foundation = prior?.credit(
+          routine: routine,
+          dateISO: draft.dateISO,
+          setsCompleted: setsCompleted);
+      if (prior?.isComplete == false && next.foundation?.isComplete == true) {
+        next.gamification.completePlan(FoundationEnrollment.planId);
+      }
+      created = true;
       return next;
     });
-    _notice(finished || targets.isEmpty
-        ? 'Treino guardado: $totalReps flexões.'
-        : 'Treino parcial guardado: $totalReps flexões.');
+    if (created) {
+      _notice(finished || targets.isEmpty
+          ? 'Treino guardado: ${draft.totalReps} flexões.'
+          : 'Treino parcial guardado: ${draft.totalReps} flexões.');
+    }
+  }
+
+  Future<void> _deleteHistoryRecord(String id) async {
+    int? retiredGeneration;
+    try {
+      await _changeTraining((next) async {
+        if (!next.history.any((record) => record.id == id)) return null;
+        WorkoutDraft? draft;
+        try {
+          draft = await _draftStore.load();
+        } on FormatException {
+          // An invalid draft can't replay as this record.
+        }
+        next.history.removeWhere((record) => record.id == id);
+        if (draft?.sessionId == id &&
+            draft?.generation == next.draftGeneration) {
+          // Idempotence depends on history until a matching entry is deleted.
+          // Invalidate its single outstanding checkpoint in the same write.
+          retiredGeneration = next.draftGeneration + 1;
+          return next.copy(draftGeneration: retiredGeneration);
+        }
+        return next;
+      });
+    } on Object {
+      _notice('Não foi possível eliminar o treino. Tenta novamente.');
+      return;
+    }
+    if (retiredGeneration != null) {
+      try {
+        await _draftStore.clearObsolete(retiredGeneration!);
+      } on Object {
+        _notice(
+            'Treino eliminado. Não foi possível remover a cópia antiga do rascunho; já não pode ser retomada.');
+      }
+    }
+  }
+
+  Future<void> _clearHistory() async {
+    int? retiredGeneration;
+    try {
+      await _changeTraining((next) {
+        retiredGeneration = next.draftGeneration + 1;
+        return TrainingState(
+          history: [],
+          natalDone: {},
+          gamification: next.gamification,
+          draftGeneration: retiredGeneration!,
+        );
+      });
+    } on Object {
+      _notice('O histórico não foi apagado. Tenta novamente.');
+      return;
+    }
+    var leftovers = false;
+    try {
+      await _draftStore.clearObsolete(retiredGeneration!,
+          removeUnreadable: true);
+    } on Object {
+      leftovers = true;
+    }
+    try {
+      await _storage.clearLegacyTrainingState();
+    } on Object {
+      leftovers = true;
+    }
+    _notice(leftovers
+        ? 'Histórico apagado. Algumas cópias antigas não foram removidas. Repete a limpeza para tentar de novo.'
+        : 'Histórico apagado. O XP e as conquistas foram mantidos.');
   }
 
   String _backupError(Object error) {
@@ -322,6 +416,8 @@ class _HomeShellState extends State<HomeShell> {
           natalDone: next.natalDone,
           gamification: next.gamification,
           legacyRecoveryNeeded: next.legacyRecoveryNeeded,
+          draftGeneration: next.draftGeneration,
+          foundation: next.foundation,
         );
       });
       _notice(changedDuringPreview
@@ -405,16 +501,21 @@ class _HomeShellState extends State<HomeShell> {
         challenges: kPushUpChallenges,
         gamification: _gamification,
         onStartWorkout: () => _selectTab(1),
-        onStartPlan: (plan) => _openRoutine(plan.starterRoutine),
+        onStartPlan: (plan) => plan.id == FoundationEnrollment.planId
+            ? _selectTab(3)
+            : _openRoutine(plan.starterRoutine),
       ),
       WorkoutScreen(
         key: _workoutKey,
         activeRoutine: _activeRoutine,
-        routines: _routines,
+        routines: _routines.where((routine) => !routine.archived).toList(),
         settings: _settings,
         feedback: _feedback,
         onSelectRoutine: (r) => setState(() => _activeRoutine = r),
         onPersistWorkout: _persistWorkout,
+        draftStore: _draftStore,
+        draftGeneration: _training.draftGeneration,
+        wallClock: widget.workoutWallClock,
       ),
       NatalScreen(
         natalDone: _natalDone,
@@ -448,17 +549,16 @@ class _HomeShellState extends State<HomeShell> {
         plans: kTrainingPlans,
         challenges: kPushUpChallenges,
         onStartRoutine: _openRoutine,
-        onAddRoutine: (r) {
-          setState(() => _routines.add(r));
-          _savePreferences(settings: false);
-        },
-        onDeleteRoutine: (id) {
-          setState(() => _routines.removeWhere((r) => r.id == id));
+        onChangeRoutines: (routines) {
+          setState(() => _routines = routines);
           _savePreferences(settings: false);
         },
         gamification: _gamification,
-        onCompletePlan: (id) => _tryChangeTraining((next) {
-          next.gamification.completePlan(id);
+        foundation: _training.foundation,
+        onEnrollFoundation: (date, lighter) => _changeTraining((next) {
+          if (next.foundation != null && !next.foundation!.isComplete)
+            return null;
+          next.foundation = FoundationEnrollment.create(date, lighter);
           return next;
         }),
         onCompleteChallenge: (id) => _tryChangeTraining((next) {
@@ -469,10 +569,7 @@ class _HomeShellState extends State<HomeShell> {
       StatsScreen(
         history: _history,
         buildCsv: () => _storage.buildCsv(_history),
-        onDeleteRecord: (id) => _tryChangeTraining((next) {
-          next.history.removeWhere((record) => record.id == id);
-          return next;
-        }),
+        onDeleteRecord: _deleteHistoryRecord,
       ),
       SettingsScreen(
         settings: _settings,
@@ -489,14 +586,7 @@ class _HomeShellState extends State<HomeShell> {
           _savePreferences(settings: true);
           _applyWakelock();
         },
-        onClearHistory: () => _tryChangeTraining(
-          (next) => TrainingState(
-            history: [],
-            natalDone: {},
-            gamification: next.gamification,
-          ),
-          clearLegacy: true,
-        ),
+        onClearHistory: _clearHistory,
       ),
       const GuideScreen(),
     ];

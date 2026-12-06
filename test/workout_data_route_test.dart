@@ -1,0 +1,297 @@
+import 'package:flexoes_pro/core/theme/app_theme.dart';
+import 'package:flexoes_pro/main.dart';
+import 'package:flexoes_pro/models/foundation_plan.dart';
+import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/services/storage_service.dart';
+import 'package:flexoes_pro/services/training_backup.dart';
+import 'package:flexoes_pro/services/workout_draft_store.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class _FailingTrainingStore extends StorageService {
+  bool failNext = true;
+
+  @override
+  Future<void> saveTrainingState(TrainingState state) async {
+    if (failNext) {
+      failNext = false;
+      throw StateError('falha de escrita simulada');
+    }
+    await super.saveTrainingState(state);
+  }
+}
+
+class _FailingDraftCleanup extends SharedPreferencesWorkoutDraftStore {
+  @override
+  Future<void> clear() async => throw StateError('falha de limpeza simulada');
+
+  @override
+  Future<void> clearObsolete(int generation,
+          {bool removeUnreadable = false}) async =>
+      throw StateError('falha de limpeza simulada');
+}
+
+Future<void> _open(
+  WidgetTester tester, {
+  StorageService? storage,
+  SharedPreferencesWorkoutDraftStore? drafts,
+  DateTime Function()? clock,
+}) async {
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.dark(),
+    home: HomeShell(
+        storage: storage, draftStore: drafts, workoutWallClock: clock),
+  ));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _close(WidgetTester tester) async {
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pump();
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapText(WidgetTester tester, String text) =>
+    _tap(tester, find.text(text).last);
+
+Future<void> _nav(WidgetTester tester, IconData icon) => _tap(
+      tester,
+      find.descendant(
+          of: find.byType(NavigationBar), matching: find.byIcon(icon)),
+    );
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  void tallScreen(WidgetTester tester) {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(420, 1280);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+  }
+
+  testWidgets('rever e corrigir guarda uma única sessão com origem original',
+      (tester) async {
+    tallScreen(tester);
+    final storage = StorageService();
+    await _open(tester, storage: storage);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    await _tapText(tester, 'Rever antes de guardar');
+    await tester.enterText(find.byType(TextField).last, '3');
+    await tester.pumpAndSettle();
+    expect(find.text('Contagem original: 1'), findsOneWidget);
+    expect((await storage.loadTrainingState()).history, isEmpty);
+    await _tapText(tester, 'Guardar treino');
+    final state = await storage.loadTrainingState();
+    expect(state.history.single.totalReps, 3);
+    expect(state.history.single.setsCompleted, [3]);
+    expect(state.history.single.attribution!.effectiveMode,
+        EffectiveCountingMode.manual);
+    expect(state.gamification.xp, 10);
+    await _close(tester);
+  });
+
+  testWidgets(
+      'atribuição original sobrevive à meia-noite, nova preferência e falha de escrita',
+      (tester) async {
+    tallScreen(tester);
+    final storage = _FailingTrainingStore();
+    await storage.saveSettings(AppSettings(
+      bodyPart: BodyPartTarget.nariz,
+      countingMode: CountingMode.camera,
+    ));
+    final drafts = SharedPreferencesWorkoutDraftStore();
+    final start = DateTime(2026, 12, 5, 23, 59, 58);
+    var wall = start;
+    DateTime clock() => wall;
+    await _open(tester, storage: storage, drafts: drafts, clock: clock);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    final checkpoint = (await drafts.load())!;
+    expect(checkpoint.dateISO, '2026-12-05');
+    expect(checkpoint.attribution!.startedAtUtc, start.toUtc());
+    expect(
+        checkpoint.attribution!.offsetMinutes, start.timeZoneOffset.inMinutes);
+
+    await _close(tester);
+    wall = DateTime.utc(2026, 12, 6, 15);
+    await storage.saveSettings(AppSettings(bodyPart: BodyPartTarget.testa));
+    await _open(tester, storage: storage, drafts: drafts, clock: clock);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, 'Retomar treino');
+    expect(find.text('Toque com o Nariz'), findsOneWidget);
+    await _tapText(tester, 'Finalizar');
+    expect(find.text('Não foi possível concluir a gravação'), findsOneWidget);
+    expect((await storage.loadTrainingState()).history, isEmpty);
+    expect((await drafts.load())!.sessionId, checkpoint.sessionId);
+    wall = DateTime.utc(2026, 12, 7, 15);
+    await _tapText(tester, 'Tentar guardar novamente');
+
+    final saved = await storage.loadTrainingState();
+    final record = saved.history.single;
+    expect(record.id, checkpoint.sessionId);
+    expect(record.dateISO, '2026-12-05');
+    expect(record.bodyPart, 'nariz');
+    expect(record.attribution!.toJson(), checkpoint.attribution!.toJson());
+    expect(record.attribution!.configuredMode, CountingMode.camera);
+    expect(record.attribution!.effectiveMode, EffectiveCountingMode.manual);
+    expect(saved.gamification.xp, 10);
+    expect(saved.gamification.lastActivityDate, '2026-12-05');
+    final exportedRecord =
+        TrainingBackup.decode(TrainingBackup.encode(saved.history)).single;
+    expect(exportedRecord.attribution!.toJson(), record.attribution!.toJson());
+    expect(await drafts.load(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets(
+      'repetir finalização depois de limpar o rascunho falhar não duplica XP nem sessões',
+      (tester) async {
+    tallScreen(tester);
+    final failingDraft = _FailingDraftCleanup();
+    await _open(tester, drafts: failingDraft);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    await _tapText(tester, 'Finalizar');
+
+    final training = await StorageService().loadTrainingState();
+    final id = training.history.single.id;
+    expect((await failingDraft.load())!.sessionId, id);
+    expect(training.gamification.xp, 10);
+    await _close(tester);
+
+    final drafts = SharedPreferencesWorkoutDraftStore();
+    await _open(tester, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, 'Concluir gravação');
+    final retry = await StorageService().loadTrainingState();
+    expect(retry.history.single.id, id);
+    expect(retry.gamification.xp, 10);
+    expect(await drafts.load(), isNull);
+    await _close(tester);
+  });
+
+  testWidgets('excluir sessão alheia não perde o rascunho atual',
+      (tester) async {
+    tallScreen(tester);
+    final storage = StorageService();
+    await storage.saveTrainingState(TrainingState(
+      history: const [
+        WorkoutRecord(
+          id: 'history-record',
+          dateISO: '2026-12-05',
+          routineName: 'Treino antigo',
+          setsCompleted: [2],
+          totalReps: 2,
+          durationSec: 20,
+          bodyPart: 'manual',
+        ),
+      ],
+      natalDone: {},
+      gamification: GamificationState(),
+    ));
+    final drafts = SharedPreferencesWorkoutDraftStore();
+    await _open(tester, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    final draft = (await drafts.load())!;
+    await _nav(tester, Icons.bar_chart);
+    await _tap(tester, find.byTooltip('Eliminar treino'));
+    await _tapText(tester, 'Eliminar');
+    final history = await storage.loadTrainingState();
+    expect(history.history, isEmpty);
+    expect(history.draftGeneration, 0);
+    expect((await drafts.load())!.sessionId, draft.sessionId);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, 'Finalizar');
+    expect(
+        (await storage.loadTrainingState()).history.single.id, draft.sessionId);
+    await _close(tester);
+  });
+
+  testWidgets(
+      'excluir uma sessão invalida apenas o seu rascunho e impede ressurreição',
+      (tester) async {
+    tallScreen(tester);
+    final drafts = _FailingDraftCleanup();
+    await _open(tester, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    await _tapText(tester, 'Finalizar');
+    await _nav(tester, Icons.bar_chart);
+    await _tap(tester, find.byTooltip('Eliminar treino'));
+    expect(find.textContaining('O XP, a sequência'), findsOneWidget);
+    await _tapText(tester, 'Eliminar');
+    final erased = await StorageService().loadTrainingState();
+    expect(erased.history, isEmpty);
+    expect(erased.gamification.xp, 10);
+    expect(erased.draftGeneration, 1);
+    expect(
+        (await drafts.load())!.generation, 0); // Cleanup failed deliberately.
+    await _close(tester);
+
+    await _open(tester);
+    await _nav(tester, Icons.touch_app);
+    expect(find.text('Concluir gravação'), findsNothing);
+    expect(find.text('+1 flexão'), findsOneWidget);
+    await _tapText(tester, '+1 flexão');
+    await _tapText(tester, 'Finalizar');
+    final afterNewWorkout = await StorageService().loadTrainingState();
+    expect(afterNewWorkout.history, hasLength(1));
+    expect(afterNewWorkout.gamification.xp, 10);
+    await _close(tester);
+  });
+
+  testWidgets(
+      'limpar todo o histórico reinicia dados pessoais mas não o XP e derrota bytes antigos',
+      (tester) async {
+    tallScreen(tester);
+    final drafts = _FailingDraftCleanup();
+    final storage = StorageService();
+    final foundation =
+        FoundationEnrollment.create(DateTime(2026, 12, 5), false);
+    await storage.saveTrainingState(TrainingState(
+      history: [],
+      natalDone: {'dez05': true},
+      foundation: foundation,
+      gamification: GamificationState(
+        xp: 250,
+        streak: 2,
+        lastActivityDate: '2026-12-05',
+        completedPlanIds: {'foundation'},
+      ),
+    ));
+    await _open(tester, storage: storage, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    expect((await drafts.load())!.generation, 0);
+    await _tap(tester, find.byTooltip('Mais opções'));
+    await _tapText(tester, 'Ajustes');
+    await _tapText(tester, 'Limpar Histórico');
+    expect(find.textContaining('o treino em curso'), findsOneWidget);
+    expect(find.textContaining('conquistas já obtidos'), findsOneWidget);
+    await _tapText(tester, 'Apagar');
+    final state = await storage.loadTrainingState();
+    expect(state.history, isEmpty);
+    expect(state.natalDone, isEmpty);
+    expect(state.foundation, isNull);
+    expect(state.draftGeneration, 1);
+    expect(state.gamification.xp, 250);
+    expect(state.gamification.completedPlanIds, {'foundation'});
+    expect((await drafts.load())!.generation, 0);
+    await _close(tester);
+
+    await _open(tester);
+    await _nav(tester, Icons.touch_app);
+    expect(find.text('Retomar treino'), findsNothing);
+    expect(find.text('+1 flexão'), findsOneWidget);
+    await _close(tester);
+  });
+}

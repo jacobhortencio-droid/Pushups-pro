@@ -1,0 +1,139 @@
+import 'package:flexoes_pro/core/theme/app_theme.dart';
+import 'package:flexoes_pro/core/widgets/exercise_3d_demo.dart';
+import 'package:flexoes_pro/core/widgets/exercise_form_stage.dart';
+import 'package:flexoes_pro/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  testWidgets('Mais opções → Guia: instruções e passos com fonte a 200%',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    await tester.pumpWidget(
+        MaterialApp(theme: AppTheme.dark(), home: const HomeShell()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Guia de treino'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Domina a flexão clássica'), findsOneWidget);
+    expect(find.text('Cria uma base forte'), findsOneWidget);
+    expect(find.text('Ver uma repetição'), findsNothing);
+    expect(tester.takeException(), isNull);
+
+    for (final (step, cue) in [
+      ('2. Descida', 'Desce com controlo'),
+      ('3. Subida', 'Empurra o chão'),
+      ('1. Base', 'Cria uma base forte'),
+    ]) {
+      final chip = find.widgetWithText(ChoiceChip, step);
+      await tester.ensureVisible(chip);
+      await tester.pumpAndSettle();
+      await tester.tap(chip);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ChoiceChip>(chip).selected, isTrue);
+      expect(find.text(cue), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(find.text('Domina a flexão clássica'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduzir movimento aplica a nova pose sem transição',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: const Scaffold(body: ExerciseFormStage()),
+    ));
+    final animation = find.descendant(
+      of: find.byType(ExerciseFormStage),
+      matching: find.byType(TweenAnimationBuilder<double>),
+    );
+    expect(tester.widget<TweenAnimationBuilder<double>>(animation).duration,
+        Duration.zero);
+    await tester.tap(find.text('2. Descida'));
+    await tester.pump();
+    expect(find.text('Desce com controlo'), findsOneWidget);
+    expect(
+        tester.widget<TweenAnimationBuilder<double>>(animation).tween.end, 1.0);
+  });
+
+  testWidgets('visão local é opcional, fecha e ignora resultados atrasados',
+      (tester) async {
+    var mounts = 0;
+    late VoidCallback loaded;
+    late VoidCallback failed;
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: Scaffold(
+        body: ListView(children: [
+          Exercise3DDemo(
+            loadTimeout: const Duration(seconds: 1),
+            viewportBuilder: (context, controller, onLoad, onError) {
+              ++mounts;
+              loaded = onLoad;
+              failed = onError;
+              return const SizedBox(key: ValueKey('fake-viewport'));
+            },
+          ),
+        ]),
+      ),
+    ));
+
+    final viewport = find.byKey(const ValueKey('fake-viewport'));
+    expect(mounts, 0);
+    expect(viewport, findsNothing);
+    await tester.tap(find.text('Abrir demonstração 3D'));
+    await tester.pump();
+    expect(viewport, findsOneWidget);
+    expect(find.textContaining('Não é preciso descarregar'), findsOneWidget);
+    expect(find.text('Ver uma repetição'), findsNothing);
+    final obsoleteLoad = loaded;
+
+    await tester.pump(const Duration(seconds: 1));
+    expect(viewport, findsNothing);
+    expect(find.textContaining('O 3D demorou a abrir'), findsOneWidget);
+    await tester.tap(find.text('Tentar 3D novamente'));
+    await tester.pump();
+    obsoleteLoad();
+    await tester.pump();
+    expect(find.text('Ver uma repetição'), findsNothing);
+
+    loaded();
+    await tester.pump();
+    expect(viewport, findsOneWidget);
+    expect(find.text('Ver uma repetição'), findsOneWidget);
+    final obsoleteFailure = failed;
+    await tester.tap(find.text('Fechar 3D'));
+    await tester.pump();
+    obsoleteFailure();
+    await tester.pump();
+    expect(viewport, findsNothing);
+    expect(find.text('Abrir demonstração 3D'), findsOneWidget);
+
+    await tester.tap(find.text('Abrir demonstração 3D'));
+    await tester.pump();
+    failed();
+    await tester.pump();
+    expect(viewport, findsNothing);
+    expect(find.textContaining('ilustração e as instruções'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+}

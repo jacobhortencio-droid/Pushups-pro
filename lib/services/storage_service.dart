@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/workout_models.dart';
+import '../models/foundation_plan.dart';
 import '../models/routine_limits.dart';
 
 /// State that must change together when a completed workout is recorded.
@@ -11,19 +12,25 @@ class TrainingState {
   final Map<String, bool> natalDone;
   final GamificationState gamification;
   final bool legacyRecoveryNeeded;
+  final int draftGeneration;
+  FoundationEnrollment? foundation;
 
   TrainingState({
     required this.history,
     required this.natalDone,
     required this.gamification,
     this.legacyRecoveryNeeded = false,
+    this.draftGeneration = 0,
+    this.foundation,
   });
 
-  TrainingState copy() => TrainingState(
+  TrainingState copy({int? draftGeneration}) => TrainingState(
         history: List.of(history),
         natalDone: Map.of(natalDone),
         gamification: GamificationState.fromJson(gamification.toJson()),
         legacyRecoveryNeeded: legacyRecoveryNeeded,
+        draftGeneration: draftGeneration ?? this.draftGeneration,
+        foundation: foundation,
       );
 }
 
@@ -99,6 +106,8 @@ class StorageService {
           description: r.description,
           isCustom: r.isCustom,
           natalKey: r.natalKey,
+          archived: r.archived,
+          setRestSeconds: r.setRestSeconds,
         );
       }).toList();
       return routines.isEmpty
@@ -124,7 +133,15 @@ class StorageService {
       if (root['version'] != 2) {
         throw const FormatException('Versão de treino incompatível');
       }
+      final draftGeneration = root['draftGeneration'] ?? 0;
+      if (draftGeneration is! int || draftGeneration < 0) {
+        throw const FormatException('Geração de rascunho inválida');
+      }
       return TrainingState(
+        draftGeneration: draftGeneration,
+        foundation: root['foundation'] == null
+            ? null
+            : FoundationEnrollment.fromJson(root['foundation']),
         history: (root['history'] as List<dynamic>)
             .map((entry) =>
                 WorkoutRecord.fromJson(entry as Map<String, dynamic>))
@@ -186,23 +203,26 @@ class StorageService {
 
   Future<void> saveTrainingState(TrainingState state) async {
     final prefs = await SharedPreferences.getInstance();
+    final encoded = jsonEncode({
+      'version': 2,
+      'history': state.history.map((r) => r.toJson()).toList(),
+      'natalDone': state.natalDone,
+      'gamification': state.gamification.toJson(),
+      'legacyRecoveryNeeded': state.legacyRecoveryNeeded,
+      'draftGeneration': state.draftGeneration,
+      if (state.foundation != null) 'foundation': state.foundation!.toJson(),
+    });
     try {
-      final saved = await prefs.setString(
-        _trainingStateKey,
-        jsonEncode({
-          'version': 2,
-          'history': state.history.map((r) => r.toJson()).toList(),
-          'natalDone': state.natalDone,
-          'gamification': state.gamification.toJson(),
-          'legacyRecoveryNeeded': state.legacyRecoveryNeeded,
-        }),
-      );
-      if (!saved) throw StateError('Não foi possível guardar o treino');
+      if (!await prefs.setString(_trainingStateKey, encoded)) {
+        throw StateError('Não foi possível guardar o treino');
+      }
     } on Object {
-      // SharedPreferences can modify its in-memory cache before a platform
-      // write fails. Re-read the durable state rather than trust that cache.
+      // SharedPreferences updates its cache before platform completion.
+      // If the platform accepted the exact bytes but failed to acknowledge
+      // them, reconcile instead of replaying against stale in-memory state.
       try {
         await prefs.reload();
+        if (prefs.getString(_trainingStateKey) == encoded) return;
       } on Object {
         // The caller still has the last successfully loaded snapshot.
       }
@@ -215,8 +235,21 @@ class StorageService {
   Future<void> clearLegacyTrainingState() async {
     final prefs = await SharedPreferences.getInstance();
     for (final key in [_historyKey, _natalDoneKey, _gamificationKey]) {
-      if (prefs.containsKey(key) && !await prefs.remove(key)) {
-        throw StateError('Não foi possível eliminar uma cópia de recuperação');
+      try {
+        if (prefs.containsKey(key) && !await prefs.remove(key)) {
+          throw StateError(
+              'Não foi possível eliminar uma cópia de recuperação');
+        }
+      } on Object {
+        // Failed removals also update the SharedPreferences cache first.
+        // Reload so another explicit clear can retry the actual legacy key.
+        try {
+          await prefs.reload();
+          if (!prefs.containsKey(key)) continue;
+        } on Object {
+          // Preserve the original cleanup error.
+        }
+        rethrow;
       }
     }
   }
