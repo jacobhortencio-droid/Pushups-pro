@@ -87,8 +87,7 @@ class RoutinesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final available = routines.where((r) => !r.archived).toList();
-    final practicedVariantCount =
-        PushUpChallenge.countPracticedVariants(history);
+    final today = DateTime.now();
     final archived = routines.where((r) => r.archived).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -191,7 +190,7 @@ class RoutinesScreen extends StatelessWidget {
                     completed: gamification.completedChallengeIds.contains(
                       challenge.id,
                     ),
-                    practicedVariantCount: practicedVariantCount,
+                    progress: challenge.progress(history, today: today),
                     onComplete: () => onCompleteChallenge(challenge.id),
                   ),
               ],
@@ -458,21 +457,21 @@ class _AchievementCard extends StatelessWidget {
 class _ChallengeCard extends StatelessWidget {
   final PushUpChallenge challenge;
   final bool completed;
-  final int practicedVariantCount;
+  final ({int achieved, int goal})? progress;
   final VoidCallback onComplete;
   const _ChallengeCard({
     super.key,
     required this.challenge,
     required this.completed,
-    required this.practicedVariantCount,
+    required this.progress,
     required this.onComplete,
   });
   @override
   Widget build(BuildContext context) {
-    final tracksVariants = challenge.requiresVariantPractice;
-    final variantGoal = PushUpVariant.values.length;
+    final status = progress;
+    final tracksVariants = challenge.id == PushUpChallenge.variantExplorerId;
     final canComplete =
-        !completed && (!tracksVariants || practicedVariantCount >= variantGoal);
+        !completed && (status == null || status.achieved >= status.goal);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: LiquidGlassCard(
@@ -495,7 +494,7 @@ class _ChallengeCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  tracksVariants ? 'Sem prazo' : '${challenge.days} dias',
+                  status != null ? 'Sem prazo' : '${challenge.days} dias',
                   style: const TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
               ],
@@ -514,13 +513,17 @@ class _ChallengeCard extends StatelessWidget {
                 fontSize: 12,
               ),
             ),
-            if (tracksVariants && !completed) ...[
+            if (status != null && !completed) ...[
               const SizedBox(height: 6),
-              Text(
-                  '$practicedVariantCount de $variantGoal variantes praticadas'),
-              const SizedBox(height: 4),
-              if (practicedVariantCount < variantGoal)
-                const Text('Várias sessões do mesmo apoio contam uma vez.'),
+              Text(tracksVariants
+                  ? '${status.achieved} de ${status.goal} variantes praticadas'
+                  : 'Melhor sequência: ${status.achieved} de ${status.goal} dias'),
+              if (!canComplete) ...[
+                const SizedBox(height: 4),
+                Text(tracksVariants
+                    ? 'Várias sessões do mesmo apoio contam uma vez.'
+                    : 'Várias sessões no mesmo dia contam como um só dia.'),
+              ],
             ],
             const SizedBox(height: 6),
             Text(

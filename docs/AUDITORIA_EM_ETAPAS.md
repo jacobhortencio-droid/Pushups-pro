@@ -374,3 +374,15 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   XP ou avança a Fundação automaticamente. Conquistas e XP já obtidos
   ficam intactos. O Desafio de Natal e a Fundação mantêm os seus critérios
   de volume e datas: não lhes foi imposta uma variante retroativamente.
+
+### B06 — sequência de sete dias consecutivos
+
+- O desafio usa a melhor série de dias civis consecutivos com treino
+  guardado. Sessões no mesmo dia contam uma vez, datas futuras não
+  contam e a ordem de gravação não interessa. A contagem da sequência
+  ativa e o XP diário mantêm as regras anteriores.
+- Repor um dia em falta com uma cópia pode completar a sequência, mas
+  não atribui XP sem um toque explícito. A mesma regra é avaliada ao
+  mostrar o cartão e outra vez dentro da gravação serializada, de modo
+  que apagar um treino antes de concluir não deixa usar uma ação antiga.
+  Conquistas já guardadas permanecem. Não altera Natal nem Fundação.

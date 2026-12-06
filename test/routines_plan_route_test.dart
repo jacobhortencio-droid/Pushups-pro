@@ -4,6 +4,7 @@ import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/storage_service.dart';
+import 'package:flexoes_pro/services/training_backup.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -31,6 +32,107 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('sequência confirma dias, restauro e eliminação antes de premiar',
+      (tester) async {
+    setViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final now = DateTime.now();
+    String day(int offset) => WorkoutAttribution.dayOf(
+        DateTime(now.year, now.month, now.day + offset));
+    WorkoutRecord workout(String id, int offset) => WorkoutRecord(
+          id: id,
+          dateISO: day(offset),
+          routineName: 'Treino $id',
+          setsCompleted: const [1],
+          totalReps: 1,
+          durationSec: 4,
+          bodyPart: 'queixo',
+        );
+    final missing = workout('dia em falta', -3);
+    final initial = [
+      for (final offset in [-6, -5, -4, -2, -1, 0]) workout('$offset', offset),
+      workout('segunda sessão de hoje', 0),
+      workout('futuro', 1),
+    ].reversed.toList();
+    final storage = StorageService();
+    final seed = TrainingState(
+      history: initial,
+      natalDone: {'5_manha': true},
+      gamification: GamificationState(
+        xp: 60,
+        streak: 3,
+        lastActivityDate: day(0),
+      ),
+    );
+
+    final streakCard =
+        find.byKey(const ValueKey(PushUpChallenge.sevenDayStreakId));
+    final claim = find.descendant(
+        of: streakCard,
+        matching: find.widgetWithText(OutlinedButton, 'Concluir desafio'));
+    Future<void> openChallenge({bool reload = false}) async {
+      if (reload) await tester.pumpWidget(const SizedBox.shrink());
+      await showHome(tester);
+      await tester.scrollUntilVisible(find.text('Desafios pessoais'), 220);
+      await tap(tester, find.text('Desafios pessoais'));
+      await tester.scrollUntilVisible(streakCard, 180);
+    }
+
+    await storage.saveTrainingState(seed);
+    await openChallenge();
+    expect(find.text('Melhor sequência: 3 de 7 dias'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(claim).onPressed, isNull);
+    expect(
+      PushUpChallenge.longestRecordedStreak(
+        [
+          for (var offset = -5; offset <= 1; offset++)
+            workout('$offset', offset)
+        ],
+        today: now,
+      ),
+      6,
+    );
+
+    final restored = TrainingBackup.merge(
+        seed.history, TrainingBackup.decode(TrainingBackup.encode([missing])));
+    expect(restored.added, 1);
+    final ready = seed.copy();
+    ready.history
+      ..clear()
+      ..addAll(restored.history);
+    await storage.saveTrainingState(ready);
+    await openChallenge(reload: true);
+    expect(find.text('Melhor sequência: 7 de 7 dias'), findsOneWidget);
+    final cachedClaim = tester.widget<OutlinedButton>(claim).onPressed!;
+    expect((await storage.loadTrainingState()).gamification.xp, 60);
+
+    await tap(tester, find.text('Progresso'));
+    final row = find.text(missing.routineName);
+    await tester.scrollUntilVisible(row, 220);
+    final card = find.ancestor(of: row, matching: find.byType(Card));
+    await tap(tester,
+        find.descendant(of: card, matching: find.byTooltip('Eliminar treino')));
+    await tap(tester, find.text('Eliminar'));
+    cachedClaim(); // stale UI callback may still reach the serialized writer.
+    await tester.pumpAndSettle();
+    final without = await storage.loadTrainingState();
+    expect(without.history.any((record) => record.id == missing.id), isFalse);
+    expect(without.gamification.xp, 60);
+    expect(without.gamification.completedChallengeIds, isEmpty);
+
+    await storage.saveTrainingState(ready);
+    await openChallenge(reload: true);
+    await tap(tester, claim);
+    final saved = await storage.loadTrainingState();
+    expect(saved.gamification.completedChallengeIds,
+        {PushUpChallenge.sevenDayStreakId});
+    expect(saved.gamification.xp, 160);
+    expect(saved.gamification.streak, 3);
+    expect(saved.natalDone, {'5_manha': true});
+    expect(find.descendant(of: streakCard, matching: find.text('Concluído')),
+        findsOneWidget);
+  });
 
   testWidgets('Explorador exige quatro apoios e não reaplica XP',
       (tester) async {

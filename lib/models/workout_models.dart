@@ -469,6 +469,7 @@ class TrainingPlan {
 
 class PushUpChallenge {
   static const variantExplorerId = 'variant_explorer';
+  static const sevenDayStreakId = 'seven_day_streak';
 
   static int countPracticedVariants(Iterable<WorkoutRecord> history) {
     final variants = <PushUpVariant>{};
@@ -481,7 +482,48 @@ class PushUpChallenge {
     return variants.length;
   }
 
-  bool get requiresVariantPractice => id == variantExplorerId;
+  static int longestRecordedStreak(Iterable<WorkoutRecord> history,
+      {required DateTime today}) {
+    // Use civil dates, not hours elapsed between local midnights.
+    int ordinal(DateTime date) =>
+        date.millisecondsSinceEpoch ~/ Duration.millisecondsPerDay;
+    final lastAllowed =
+        ordinal(DateTime.utc(today.year, today.month, today.day));
+    final days = <int>{};
+    for (final workout in history) {
+      if (workout.totalReps <= 0) continue;
+      final date = WorkoutAttribution.parseDay(workout.dateISO);
+      if (date == null) continue;
+      final day = ordinal(date);
+      if (day <= lastAllowed) days.add(day);
+    }
+    var longest = 0;
+    for (final start in days) {
+      if (days.contains(start - 1)) continue;
+      var next = start + 1;
+      while (days.contains(next)) {
+        next++;
+      }
+      if (next - start > longest) longest = next - start;
+    }
+    return longest;
+  }
+
+  ({int achieved, int goal})? progress(
+    Iterable<WorkoutRecord> history, {
+    required DateTime today,
+  }) =>
+      switch (id) {
+        variantExplorerId => (
+            achieved: countPracticedVariants(history),
+            goal: PushUpVariant.values.length,
+          ),
+        sevenDayStreakId => (
+            achieved: longestRecordedStreak(history, today: today),
+            goal: days,
+          ),
+        _ => null,
+      };
 
   final String id;
   final String title;
@@ -674,10 +716,10 @@ const List<TrainingPlan> kTrainingPlans = [
 
 const List<PushUpChallenge> kPushUpChallenges = [
   PushUpChallenge(
-      id: 'seven_day_streak',
+      id: PushUpChallenge.sevenDayStreakId,
       title: 'Sequência de 7 dias',
-      subtitle: 'Aparece todos os dias, mesmo que seja para uma sessão leve.',
-      target: '7 sessões consistentes',
+      subtitle: 'Guarda um treino por dia durante sete dias consecutivos.',
+      target: '7 dias consecutivos com treino',
       days: 7,
       hydrationTip:
           'Começa o dia com água e mantém pequenos copos ao longo do dia.',

@@ -288,15 +288,16 @@ class _HomeShellState extends State<HomeShell> {
   Future<void> _claimChallenge(String id) async {
     try {
       await _changeTraining((next) {
-        if (next.gamification.completedChallengeIds.contains(id) ||
-            !kPushUpChallenges.any((challenge) => challenge.id == id)) {
+        final challenge = kPushUpChallenges
+            .where((challenge) => challenge.id == id)
+            .firstOrNull;
+        if (challenge == null ||
+            next.gamification.completedChallengeIds.contains(id)) {
           return null;
         }
-        if (id == PushUpChallenge.variantExplorerId &&
-            PushUpChallenge.countPracticedVariants(next.history) <
-                PushUpVariant.values.length) {
-          return null;
-        }
+        final progress =
+            challenge.progress(next.history, today: DateTime.now());
+        if (progress != null && progress.achieved < progress.goal) return null;
         next.gamification.completeChallenge(id);
         return next;
       });
