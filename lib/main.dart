@@ -133,6 +133,7 @@ class _HomeShellState extends State<HomeShell> {
   GamificationState get _gamification => _training.gamification;
   Future<void> _trainingWrites = Future<void>.value();
   bool _loadFailed = false;
+  PreferenceRecoveryRequired? _preferenceRecovery;
   bool _historyTransferBusy = false;
   late PushUpRoutine _activeRoutine;
 
@@ -146,9 +147,8 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _initData() async {
     try {
-      final settings = await _storage.loadSettings();
-      final routines = await _storage.loadRoutines();
       final training = await _storage.loadTrainingState();
+      final (:settings, :routines) = await _storage.loadPreferenceSnapshot();
 
       if (!mounted) return;
       setState(() {
@@ -159,6 +159,7 @@ class _HomeShellState extends State<HomeShell> {
             orElse: () => _routines.first);
         _loaded = true;
         _loadFailed = false;
+        _preferenceRecovery = null;
       });
       if (training.legacyRecoveryNeeded) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -169,8 +170,57 @@ class _HomeShellState extends State<HomeShell> {
         });
       }
       _applyWakelock();
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _loadFailed = true;
+          _preferenceRecovery =
+              error is PreferenceRecoveryRequired ? error : null;
+        });
+      }
+    }
+  }
+
+  Future<void> _confirmPreferenceRecovery() async {
+    final pending = _preferenceRecovery;
+    if (pending == null) return;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Recuperar preferências?'),
+        content: const Text(
+          'A app guarda a cópia danificada e usa as definições e rotinas '
+          'anteriores disponíveis, ou as predefinidas. Alterações mais '
+          'recentes podem não aparecer. Treinos, progresso e rascunhos '
+          'não são alterados.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Recuperar'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true || !mounted || _preferenceRecovery != pending) return;
+    setState(() => _loadFailed = false);
+    try {
+      if (await _storage.recoverPreferences(pending.digest)) {
+        await _initData();
+        if (mounted && _loaded) _notice('Preferências recuperadas.');
+        return;
+      }
     } on Object {
-      if (mounted) setState(() => _loadFailed = true);
+      // Keep the recovery state available; do not reset unrelated records.
+    }
+    if (mounted) {
+      setState(() => _loadFailed = true);
+      _notice(
+          'Não foi possível recuperar com segurança. Nenhum treino foi alterado.');
     }
   }
 
@@ -593,8 +643,10 @@ class _HomeShellState extends State<HomeShell> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Text(
-                        'Não foi possível ler os dados do treino. Nenhum dado foi alterado.',
+                      Text(
+                        _preferenceRecovery == null
+                            ? 'Não foi possível ler os dados do treino. Nenhum dado foi alterado.'
+                            : 'A cópia local das preferências não pôde ser lida. Nenhum treino foi alterado.',
                         textAlign: TextAlign.center,
                       ),
                       const SizedBox(height: 16),
@@ -605,6 +657,11 @@ class _HomeShellState extends State<HomeShell> {
                         },
                         child: const Text('Tentar novamente'),
                       ),
+                      if (_preferenceRecovery != null)
+                        TextButton(
+                          onPressed: _confirmPreferenceRecovery,
+                          child: const Text('Recuperar preferências'),
+                        ),
                     ],
                   ),
                 )

@@ -2,7 +2,7 @@
 A fonte dos requisitos A01–F10 é [o plano original](docs/FLEXOES_PRO_PLANO_2026-12.md).
 O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_ETAPAS.md).
 
-- Validação em código: histórico/rotinas/definições portáteis, atribuição imutável, bloqueio de rascunho obsoleto, plano Fundação, progresso filtrável, Hoje em movimento reduzível, guia 3D opcional e laboratório de câmara local.
-- Próximo: recuperação assistida de preferências inválidas, migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
+- Validação em código: histórico/rotinas/definições portáteis, atribuição imutável, bloqueio de rascunho obsoleto, plano Fundação, progresso filtrável, recuperação assistida de preferências v2 danificadas, Hoje em movimento reduzível, guia 3D opcional e laboratório de câmara local.
+- Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
 - Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
 - Não criar APK/AAB intermédio. A produção exige ID e assinatura estáveis, ciclo de preservação dos dados, hardware e aprovação de publicação.

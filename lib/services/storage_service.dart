@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/workout_models.dart';
@@ -35,10 +36,18 @@ class TrainingState {
       );
 }
 
+/// Only for damaged preference data, never for history or a newer format.
+class PreferenceRecoveryRequired implements Exception {
+  const PreferenceRecoveryRequired(this.digest);
+  final String digest;
+}
+
 class StorageService {
   static const _settingsKey = 'flexoes_pro_settings_v1';
   static const _routinesKey = 'flexoes_pro_routines_v1';
   static const _preferencesBundleKey = 'flexoes_pro_preferences_bundle_v2';
+  static const _preferenceQuarantineKey =
+      'flexoes_pro_preferences_recovery_original';
   static const _trainingStateKey = 'flexoes_pro_training_state_v2';
   static const _historyKey = 'flexoes_pro_history_v1';
   static const _natalDoneKey = 'flexoes_pro_natal_v1';
@@ -47,8 +56,10 @@ class StorageService {
   static Future<void>? _preferenceWrites;
 
   Future<T> _queuePreferences<T>(Future<T> Function() action) {
-    final result = (_preferenceWrites ?? Future<void>.value()).then((_) => action());
-    final drain = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    final result =
+        (_preferenceWrites ?? Future<void>.value()).then((_) => action());
+    final drain =
+        result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
     _preferenceWrites = drain;
     unawaited(drain.then((_) {
       if (identical(_preferenceWrites, drain)) _preferenceWrites = null;
@@ -56,27 +67,81 @@ class StorageService {
     return result;
   }
 
+  static String _preferenceDigest(String raw) =>
+      sha256.convert(utf8.encode(raw)).toString();
+
   Map<String, dynamic>? _readBundle(SharedPreferences prefs) {
     final stored = prefs.getString(_preferencesBundleKey);
     if (stored == null) return null;
-    final bundle = jsonDecode(stored);
+    Object? bundle;
+    try {
+      bundle = jsonDecode(stored);
+    } on FormatException {
+      throw PreferenceRecoveryRequired(_preferenceDigest(stored));
+    }
+    if (bundle is Map<String, dynamic> &&
+        bundle['version'] is num &&
+        (bundle['version'] as num) > 2) {
+      throw const FormatException('Preferências de uma versão mais recente');
+    }
     if (bundle is! Map<String, dynamic> ||
         bundle['version'] != 2 ||
         bundle['settings'] is! Map<String, dynamic> ||
         bundle['routines'] is! List) {
-      throw const FormatException('Preferências locais incompatíveis');
+      throw PreferenceRecoveryRequired(_preferenceDigest(stored));
     }
     return bundle;
   }
 
+  ({AppSettings settings, List<PushUpRoutine> routines}) _preferenceSnapshot(
+    SharedPreferences prefs,
+  ) {
+    final bundle = _readBundle(prefs);
+    try {
+      return (
+        settings: _readSettings(prefs, bundle),
+        routines: _readRoutines(prefs, bundle),
+      );
+    } on Object {
+      final raw = prefs.getString(_preferencesBundleKey);
+      if (bundle == null || raw == null) rethrow;
+      throw PreferenceRecoveryRequired(_preferenceDigest(raw));
+    }
+  }
+
   Future<({AppSettings settings, List<PushUpRoutine> routines})>
       loadPreferenceSnapshot() => _queuePreferences(() async {
+            final prefs = await SharedPreferences.getInstance();
+            return _preferenceSnapshot(prefs);
+          });
+
+  /// Saves the original bytes before replacing a known damaged v2 copy.
+  /// A changed snapshot, newer format or existing distinct original is left alone.
+  Future<bool> recoverPreferences(String expectedDigest) =>
+      _queuePreferences(() async {
         final prefs = await SharedPreferences.getInstance();
-        final bundle = _readBundle(prefs);
-        return (
-          settings: _readSettings(prefs, bundle),
-          routines: _readRoutines(prefs, bundle),
-        );
+        final raw = prefs.getString(_preferencesBundleKey);
+        if (raw == null || _preferenceDigest(raw) != expectedDigest)
+          return false;
+
+        try {
+          _preferenceSnapshot(prefs);
+          return false;
+        } on PreferenceRecoveryRequired {
+          // The same damaged snapshot is still present.
+        }
+        final existing = prefs.getString(_preferenceQuarantineKey);
+        if (existing != null && existing != raw) return false;
+        final repaired = jsonEncode({
+          'version': 2,
+          'settings': _readSettings(prefs, null).toJson(),
+          'routines': _encodeRoutines(_readRoutines(prefs, null)),
+        });
+        if (existing == null) {
+          await _writePreference(prefs, _preferenceQuarantineKey, raw);
+        }
+        await _writePreference(prefs, _preferencesBundleKey, repaired);
+        return true;
       });
 
   Future<AppSettings> loadSettings() => _queuePreferences(() async {

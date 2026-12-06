@@ -53,3 +53,7 @@ aprovação explícita prevista no plano. Não os habilitar por omissão.
 - Não inclui XP, plano ativo, rascunho, credenciais nem permissões. Regras, tempo e validação do APK não foram contornados.
 
 Após corrigir a interação de confirmação de exclusão no teste do ecrã integrado, a suíte completa local passou: 130 testes Flutter. A análise não apresentou erros ou avisos (41 informações). Nenhum APK gerado.
+
+## Evidência de fase: recuperação de preferências danificadas
+
+Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera dados. Uma ação explícita oferece recuperar definições e rotinas anteriores, ou predefinidas, e guarda primeiro o original localmente. Não promete reconstruir alterações recentes. Não toca em treinos, XP nem rascunhos. Não recupera uma versão futura, uma cópia entretanto alterada ou sobrescreve um original de recuperação distinto. O fluxo não substitui migração SQLite nem testes em aparelhos.
