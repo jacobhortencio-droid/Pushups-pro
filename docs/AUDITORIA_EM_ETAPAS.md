@@ -306,3 +306,16 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Próximo: atribuir a variante no início efetivo do treino, preservar
   rascunhos e formatos de exportação antigos e filtrar estatísticas sem
   inventar a variante de um treino histórico.
+
+### B02/B09 — desfazer a última repetição
+
+- Desfazer a única repetição elimina o rascunho e também liberta a
+  rotina, o identificador e a atribuição retidos em memória. A próxima
+  repetição inicia outra sessão com a seleção e data correntes.
+  Desfazer quando ainda sobram repetições não reinicia a sessão.
+- O teste pelo ecrã real de treino reproduziu o erro antes da correção:
+  depois de desfazer e escolher Base Iniciante, o seletor mantinha Treino
+  Livre. A verificação atravessa a meia-noite e exige uma única sessão
+  gravada, nova data, nova rotina, uma repetição e XP sem duplicação.
+- Isto prepara o registo da variante, mas ainda não grava esse campo.
+  Nenhum APK nem validação em dispositivo físico nesta etapa.

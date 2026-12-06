@@ -167,6 +167,51 @@ void main() {
         active.fingerprint);
   });
 
+  testWidgets('desfazer a última flexão liberta a rotina e a data da sessão',
+      (tester) async {
+    tallScreen(tester);
+    final storage = StorageService();
+    final drafts = SharedPreferencesWorkoutDraftStore();
+    var wall = DateTime(2026, 12, 5, 23, 59, 58);
+    await _open(tester, storage: storage, drafts: drafts, clock: () => wall);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    final abandoned = (await drafts.load())!;
+    expect(abandoned.dateISO, '2026-12-05');
+    expect(abandoned.totalReps, 1);
+
+    await _tapText(tester, '-1');
+    expect(await drafts.load(), isNull);
+    expect((await storage.loadTrainingState()).history, isEmpty);
+
+    wall = DateTime(2026, 12, 6, 0, 0, 2);
+    final other = kDefaultRoutines.firstWhere((r) => r.id == 'beginner');
+    expect(abandoned.routine.id, isNot(other.id));
+    final routinePicker = find.byType(DropdownButton<String>);
+    await _tap(tester, routinePicker);
+    await _tapText(tester, other.name);
+    expect(find.text('Descartar treino em curso?'), findsNothing);
+    expect(
+        tester.widget<DropdownButton<String>>(routinePicker).value, other.id);
+
+    await _tapText(tester, '+1 flexão');
+    final current = (await drafts.load())!;
+    expect(current.sessionId, isNot(abandoned.sessionId));
+    expect(current.routine.id, other.id);
+    expect(current.dateISO, '2026-12-06');
+    await _tapText(tester, 'Finalizar');
+
+    final saved = await storage.loadTrainingState();
+    expect(saved.history.single.id, current.sessionId);
+    expect(saved.history.single.routineName, other.name);
+    expect(saved.history.single.attribution!.routineId, other.id);
+    expect(saved.history.single.attribution!.localDay, '2026-12-06');
+    expect(saved.history.single.setsCompleted, [1]);
+    expect(saved.gamification.xp, 10);
+    expect(await drafts.load(), isNull);
+    await _close(tester);
+  });
+
   testWidgets('rever e corrigir guarda uma única sessão com origem original',
       (tester) async {
     tallScreen(tester);

@@ -694,10 +694,15 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   void _undoLastRep() {
     if (_currentReps <= 0 || _isResting || _mustResolveDraft) return;
-    setState(() {
-      _currentReps--;
-      if (_totalRepsSession > 0) _totalRepsSession--;
-    });
+    if (_totalRepsSession == 1) {
+      // At zero there is no session left to resume or attribute.
+      _resetWorkout();
+    } else {
+      setState(() {
+        _currentReps--;
+        _totalRepsSession--;
+      });
+    }
     _checkpoint();
   }
 
