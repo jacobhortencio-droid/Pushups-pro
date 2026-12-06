@@ -91,7 +91,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool _cooldownActive = false;
   bool _cameraRouteActive = false;
   VoidCallback? _refreshCameraRoute;
-  VoidCallback? _onCameraRestFinished;
+  ValueChanged<bool>? _onCameraRestFinished;
   bool _cameraRestInterrupted = false;
 
   bool get _cameraForeground {
@@ -543,16 +543,17 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
     var onPoseResult = forSegment(segment);
 
+    bool canStartNextSegment() =>
+        mounted &&
+        _cameraForeground &&
+        route.isCurrent &&
+        betweenSets &&
+        !_isResting &&
+        !_mustResolveDraft &&
+        widget.draftGeneration == generation;
+
     bool resumeNextSegment() {
-      if (!mounted ||
-          !_cameraForeground ||
-          !route.isCurrent ||
-          !betweenSets ||
-          _isResting ||
-          _mustResolveDraft ||
-          widget.draftGeneration != generation) {
-        return false;
-      }
+      if (!canStartNextSegment()) return false;
       betweenSets = false;
       waitingForStartPose = true;
       onPoseResult = forSegment(segment);
@@ -561,8 +562,15 @@ class WorkoutScreenState extends State<WorkoutScreen>
     }
 
     _refreshCameraRoute = refresh;
-    _onCameraRestFinished = () {
-      if (autoResume && !_cameraRestInterrupted && resumeNextSegment()) return;
+    _onCameraRestFinished = (timerElapsed) {
+      if (!_cameraRestInterrupted && canStartNextSegment()) {
+        if (autoResume && resumeNextSegment()) return;
+        // With auto-resume deliberately off, this signals the rest deadline,
+        // not camera readiness. Manual reopening still waits for a valid top.
+        if (!autoResume && timerElapsed) {
+          unawaited(widget.feedback.onRestFinished(widget.settings));
+        }
+      }
       refresh();
     };
     route = MaterialPageRoute<void>(
@@ -647,7 +655,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
           ? _restRemaining
           : (deadline.difference(_now()).inMilliseconds / 1000).ceil();
       if (remaining <= 0) {
-        _endRest();
+        _endRest(timerElapsed: true);
       } else {
         setState(() => _restRemaining = remaining);
         _refreshCameraRoute?.call();
@@ -661,7 +669,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     final now = _now();
     final currentMs = deadline.difference(now).inMilliseconds;
     if (currentMs <= 0) {
-      _endRest();
+      _endRest(timerElapsed: true);
       return;
     }
     final minMs = currentMs < 5000 ? currentMs : 5000;
@@ -674,7 +682,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     _checkpoint();
   }
 
-  void _endRest() {
+  void _endRest({bool timerElapsed = false}) {
     if (!_isResting) return;
     _restTimer?.cancel();
     _restTimer = null;
@@ -684,8 +692,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     });
     final finishCameraRest = _onCameraRestFinished;
     if (finishCameraRest != null) {
-      // The camera route signals readiness only after detecting a valid top.
-      finishCameraRest();
+      finishCameraRest(timerElapsed);
     } else {
       unawaited(widget.feedback.onRestFinished(widget.settings));
     }

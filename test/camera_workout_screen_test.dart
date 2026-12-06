@@ -366,6 +366,97 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final ending in ['elapsed', 'skip', 'interrupted']) {
+    testWidgets(
+        'sem retoma automática: pausa $ending respeita o aviso e a lente',
+        (tester) async {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      const routine = PushUpRoutine(
+        id: 'manual_camera_resume',
+        name: 'Duas séries',
+        sets: [1, 2],
+        restSeconds: 60,
+        description: '',
+      );
+      final feedback = _ReadyFeedback();
+      var time = DateTime.utc(2026, 12, 6);
+      late ValueChanged<PushUpPoseResult> reportPose;
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: WorkoutScreen(
+            activeRoutine: routine,
+            routines: const [routine],
+            settings: AppSettings(countingMode: CountingMode.camera),
+            feedback: feedback,
+            clock: () => time,
+            onSelectRoutine: (_) {},
+            onFinishWorkout: (_, __, ___) {},
+            cameraBuilder: (report, progress, paused) {
+              reportPose = report;
+              return CameraWorkoutScreen(
+                onPoseResult: report,
+                progress: progress,
+                pausedContent: paused,
+              );
+            },
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Contar com câmara'));
+      await tester.pumpAndSettle();
+      reportPose(const PushUpPoseResult(
+        phase: PushUpPhase.top,
+        confidence: .9,
+        repCompleted: true,
+        message: 'Teste',
+      ));
+      await tester.pumpAndSettle();
+      expect(camera.disposedIds, [1]);
+      await tester.tap(find.text('Retomar câmara automaticamente'));
+      await tester.pump();
+
+      if (ending == 'skip') {
+        await tester.tap(find.text('Saltar pausa'));
+      } else {
+        time = time.add(const Duration(seconds: 59));
+        await tester.pump(const Duration(seconds: 59));
+        expect(feedback.restAlerts, 0);
+        expect(camera.openedIds, [1]);
+        if (ending == 'interrupted') {
+          binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+          await tester.pump();
+          binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+          await tester.pump();
+        }
+        time = time.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Pausa concluída'), findsOneWidget);
+      expect(camera.openedIds, [1]);
+      expect(feedback.restAlerts, ending == 'elapsed' ? 1 : 0);
+      expect(feedback.readyAlerts, 0);
+      time = time.add(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+      expect(feedback.restAlerts, ending == 'elapsed' ? 1 : 0);
+
+      await tester.tap(find.text('Iniciar próxima série com câmara'));
+      await tester.pumpAndSettle();
+      expect(camera.streamingIds, [1, 2]);
+      expect(feedback.readyAlerts, 0);
+      reportPose(const PushUpPoseResult(
+        phase: PushUpPhase.top,
+        confidence: .9,
+        repCompleted: false,
+        readyAtTop: true,
+        message: 'Teste',
+      ));
+      expect(feedback.readyAlerts, 1);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
+
   testWidgets('guia visual espera pelo topo e não soma repetições',
       (tester) async {
     var angle = 90.0;

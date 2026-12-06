@@ -319,3 +319,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   gravada, nova data, nova rotina, uma repetição e XP sem duplicação.
 - Isto prepara o registo da variante, mas ainda não grava esse campo.
   Nenhum APK nem validação em dispositivo físico nesta etapa.
+
+### Câmara — aviso quando a retoma automática está desligada
+
+- Se a pessoa desligar a retoma automática e ficar no ecrã da pausa,
+  o fim natural do tempo volta a emitir um aviso, conforme as preferências
+  de som e vibração. A câmara continua desligada até ao toque explícito.
+- Saltar a pausa ou sair do primeiro plano durante a pausa não emite este
+  aviso. Com retoma automática, mantém-se o comportamento anterior:
+  silêncio no fim da pausa e sinal apenas após detetar a posição inicial.
+- O teste reproduziu a omissão do aviso antes da correção. Com câmara e
+  sinais simulados, distingue o fim natural aos 60 s, salto e interrupção,
+  confirma que a lente não abre e que o sinal de prontidão não sai antes
+  da reabertura manual e da chegada da posição inicial. Sem APK nem
+  medição de som/vibração num telefone.
