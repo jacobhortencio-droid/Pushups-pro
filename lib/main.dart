@@ -285,6 +285,26 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _claimChallenge(String id) async {
+    try {
+      await _changeTraining((next) {
+        if (next.gamification.completedChallengeIds.contains(id) ||
+            !kPushUpChallenges.any((challenge) => challenge.id == id)) {
+          return null;
+        }
+        if (id == PushUpChallenge.variantExplorerId &&
+            PushUpChallenge.countPracticedVariants(next.history) <
+                PushUpVariant.values.length) {
+          return null;
+        }
+        next.gamification.completeChallenge(id);
+        return next;
+      });
+    } on Object {
+      _notice('Não foi possível guardar todas as alterações. Tenta novamente.');
+    }
+  }
+
   Future<void> _persistWorkout(WorkoutDraft draft) async {
     final routine = draft.routine;
     final setsCompleted = draft.resultSets;
@@ -756,6 +776,7 @@ class _HomeShellState extends State<HomeShell> {
           _savePreferences(settings: false);
         },
         gamification: _gamification,
+        history: _history,
         foundation: _training.foundation,
         onEnrollFoundation: (date, lighter) => _changeTraining((next) {
           if (next.foundation != null && !next.foundation!.isComplete)
@@ -763,10 +784,7 @@ class _HomeShellState extends State<HomeShell> {
           next.foundation = FoundationEnrollment.create(date, lighter);
           return next;
         }),
-        onCompleteChallenge: (id) => _tryChangeTraining((next) {
-          next.gamification.completeChallenge(id);
-          return next;
-        }),
+        onCompleteChallenge: _claimChallenge,
       ),
       StatsScreen(
         history: _history,

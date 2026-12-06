@@ -32,6 +32,92 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('Explorador exige quatro apoios e não reaplica XP',
+      (tester) async {
+    setViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageService();
+    final now = DateTime.now();
+    final day = WorkoutAttribution.dayOf(now);
+    WorkoutRecord row(String id, String? variant) => WorkoutRecord(
+          id: id,
+          dateISO: day,
+          routineName: 'Treino',
+          setsCompleted: const [1],
+          totalReps: 1,
+          durationSec: 4,
+          bodyPart: 'queixo',
+          attribution: variant == null
+              ? null
+              : WorkoutAttribution(
+                  startedAtUtc: now.toUtc(),
+                  localDay: day,
+                  offsetMinutes: now.timeZoneOffset.inMinutes,
+                  routineId: 'free',
+                  targetSets: const [],
+                  configuredMode: CountingMode.manual,
+                  effectiveMode: EffectiveCountingMode.manual,
+                  bodyPart: BodyPartTarget.queixo,
+                  routineRestSeconds: 60,
+                  variantId: variant,
+                ),
+        );
+    final history = [
+      row('1', 'wall'),
+      row('2', 'wall'),
+      row('3', null),
+      row('4', 'future_support'),
+    ];
+    final state = TrainingState(
+      history: history,
+      natalDone: {'5_manha': true},
+      gamification: GamificationState(xp: 10),
+      foundation: FoundationEnrollment.create(now, false),
+    );
+    final explorer = find.text('Explorador de variantes');
+    final button =
+        find.byKey(const ValueKey(PushUpChallenge.variantExplorerId));
+    Future<void> openChallenge() async {
+      await showHome(tester);
+      await tester.scrollUntilVisible(find.text('Desafios pessoais'), 220);
+      await tap(tester, find.text('Desafios pessoais'));
+      await tester.scrollUntilVisible(explorer, 220);
+    }
+
+    await storage.saveTrainingState(state);
+    await openChallenge();
+    expect(find.text('1 de 4 variantes praticadas'), findsOneWidget);
+    final claim = find.descendant(
+        of: button,
+        matching: find.widgetWithText(OutlinedButton, 'Concluir desafio'));
+    expect(tester.widget<OutlinedButton>(claim).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    history.addAll([row('5', 'incline'), row('6', 'knees'), row('7', 'floor')]);
+    await storage.saveTrainingState(state);
+    await openChallenge();
+    expect(find.text('4 de 4 variantes praticadas'), findsOneWidget);
+    expect((await storage.loadTrainingState()).gamification.xp, 10);
+    await tap(tester, claim);
+    final saved = await storage.loadTrainingState();
+    expect(saved.gamification.completedChallengeIds,
+        contains(PushUpChallenge.variantExplorerId));
+    expect(saved.gamification.xp, 110);
+    expect(saved.natalDone, {'5_manha': true});
+    expect(saved.foundation!.completedCount, 0);
+    expect(find.descendant(of: button, matching: find.text('Concluído')),
+        findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    // A previously granted badge survives even when its history was removed.
+    saved.history.clear();
+    await storage.saveTrainingState(saved);
+    await openChallenge();
+    expect(find.descendant(of: button, matching: find.text('Concluído')),
+        findsOneWidget);
+    expect((await storage.loadTrainingState()).gamification.xp, 110);
+  });
+
   testWidgets('Planos inscreve, abre sessão e só avança após treino guardado',
       (tester) async {
     setViewport(tester);
@@ -59,6 +145,8 @@ void main() {
     await tap(tester, find.byTooltip('Fechar calendário'));
     await tap(tester, find.text('Treinar sessão'));
     expect(find.textContaining('Fundação Técnica · Sessão 1'), findsWidgets);
+    await tap(tester, find.byType(DropdownButton<PushUpVariant>));
+    await tap(tester, find.text('Na parede').last);
 
     final target = initial.nextRoutine()!.sets;
     for (var i = 0; i < target.length; i++) {
@@ -80,6 +168,7 @@ void main() {
     }
     final saved = await StorageService().loadTrainingState();
     expect(saved.history.single.totalReps, initial.nextRoutine()!.totalReps);
+    expect(saved.history.single.attribution!.variantId, 'wall');
     expect(saved.foundation!.completedCount, 1);
     expect(saved.gamification.completedPlanIds, isEmpty);
     await tap(tester, find.text('Planos'));

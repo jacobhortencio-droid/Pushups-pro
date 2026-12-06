@@ -14,6 +14,7 @@ class RoutinesScreen extends StatelessWidget {
   final List<TrainingPlan> plans;
   final List<PushUpChallenge> challenges;
   final GamificationState gamification;
+  final List<WorkoutRecord> history;
   final FoundationEnrollment? foundation;
   final ValueChanged<PushUpRoutine> onStartRoutine;
   final ValueChanged<List<PushUpRoutine>> onChangeRoutines;
@@ -27,6 +28,7 @@ class RoutinesScreen extends StatelessWidget {
     required this.plans,
     required this.challenges,
     required this.gamification,
+    this.history = const [],
     this.foundation,
     required this.onStartRoutine,
     required this.onChangeRoutines,
@@ -85,6 +87,8 @@ class RoutinesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final available = routines.where((r) => !r.archived).toList();
+    final practicedVariantCount =
+        PushUpChallenge.countPracticedVariants(history);
     final archived = routines.where((r) => r.archived).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -182,10 +186,12 @@ class RoutinesScreen extends StatelessWidget {
               children: [
                 for (final challenge in challenges)
                   _ChallengeCard(
+                    key: ValueKey(challenge.id),
                     challenge: challenge,
                     completed: gamification.completedChallengeIds.contains(
                       challenge.id,
                     ),
+                    practicedVariantCount: practicedVariantCount,
                     onComplete: () => onCompleteChallenge(challenge.id),
                   ),
               ],
@@ -452,14 +458,21 @@ class _AchievementCard extends StatelessWidget {
 class _ChallengeCard extends StatelessWidget {
   final PushUpChallenge challenge;
   final bool completed;
+  final int practicedVariantCount;
   final VoidCallback onComplete;
   const _ChallengeCard({
+    super.key,
     required this.challenge,
     required this.completed,
+    required this.practicedVariantCount,
     required this.onComplete,
   });
   @override
   Widget build(BuildContext context) {
+    final tracksVariants = challenge.requiresVariantPractice;
+    final variantGoal = PushUpVariant.values.length;
+    final canComplete =
+        !completed && (!tracksVariants || practicedVariantCount >= variantGoal);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: LiquidGlassCard(
@@ -482,7 +495,7 @@ class _ChallengeCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${challenge.days} dias',
+                  tracksVariants ? 'Sem prazo' : '${challenge.days} dias',
                   style: const TextStyle(color: AppColors.muted, fontSize: 11),
                 ),
               ],
@@ -501,6 +514,14 @@ class _ChallengeCard extends StatelessWidget {
                 fontSize: 12,
               ),
             ),
+            if (tracksVariants && !completed) ...[
+              const SizedBox(height: 6),
+              Text(
+                  '$practicedVariantCount de $variantGoal variantes praticadas'),
+              const SizedBox(height: 4),
+              if (practicedVariantCount < variantGoal)
+                const Text('Várias sessões do mesmo apoio contam uma vez.'),
+            ],
             const SizedBox(height: 6),
             Text(
               'Hidratação: ${challenge.hydrationTip}',
@@ -514,7 +535,7 @@ class _ChallengeCard extends StatelessWidget {
             Align(
               alignment: Alignment.centerRight,
               child: OutlinedButton(
-                onPressed: completed ? null : onComplete,
+                onPressed: canComplete ? onComplete : null,
                 child: Text(completed ? 'Concluído' : 'Concluir desafio'),
               ),
             ),

@@ -362,3 +362,15 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - O teste usa sessões sintéticas na mesma data, verifica totais separados,
   entrada no calendário e reposição do filtro. A contagem da câmara e os
   formatos de armazenamento não foram alterados nesta etapa.
+
+### B06 — conquista de variantes com evidência no histórico
+
+- “Explorador de variantes” lê os apoios distintos de treinos guardados.
+  Repetir a mesma variante, ou ter origem antiga sem variante ou um ID
+  ainda não reconhecido, não aumenta a contagem. A meta fala em prática,
+  não em domínio técnico medido. Não anuncia um prazo que a app não mede.
+- A conclusão exige um toque explícito e é verificada novamente na fila
+  de escrita. Importar histórico pode repor a evidência, mas não atribui
+  XP ou avança a Fundação automaticamente. Conquistas e XP já obtidos
+  ficam intactos. O Desafio de Natal e a Fundação mantêm os seus critérios
+  de volume e datas: não lhes foi imposta uma variante retroativamente.

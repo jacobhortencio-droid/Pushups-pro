@@ -468,6 +468,21 @@ class TrainingPlan {
 }
 
 class PushUpChallenge {
+  static const variantExplorerId = 'variant_explorer';
+
+  static int countPracticedVariants(Iterable<WorkoutRecord> history) {
+    final variants = <PushUpVariant>{};
+    for (final workout in history) {
+      if (workout.totalReps <= 0) continue;
+      final variant = PushUpVariant.fromId(workout.attribution?.variantId);
+      if (variant != null) variants.add(variant);
+      if (variants.length == PushUpVariant.values.length) break;
+    }
+    return variants.length;
+  }
+
+  bool get requiresVariantPractice => id == variantExplorerId;
+
   final String id;
   final String title;
   final String subtitle;
@@ -690,10 +705,10 @@ const List<PushUpChallenge> kPushUpChallenges = [
       nutritionTip:
           'Uma refeição simples pré-treino ajuda a manter a qualidade.'),
   PushUpChallenge(
-      id: 'variant_explorer',
+      id: PushUpChallenge.variantExplorerId,
       title: 'Explorador de variantes',
-      subtitle: 'Experimenta quatro variações mantendo amplitude e postura.',
-      target: '4 variantes dominadas',
+      subtitle: 'Guarda pelo menos um treino em cada um dos quatro apoios.',
+      target: '4 variantes praticadas',
       days: 14,
       hydrationTip:
           'Mantém água disponível durante o treino, sem forçar excesso.',
