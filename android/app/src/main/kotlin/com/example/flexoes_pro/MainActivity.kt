@@ -1,5 +1,6 @@
 package com.example.flexoes_pro
 
+import android.content.Intent
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -8,9 +9,11 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val awakeScopes = mutableSetOf<String>()
     private var awakeChannel: MethodChannel? = null
+    private var trainingBackup: TrainingBackupBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        trainingBackup = TrainingBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         awakeChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, "flexoes_pro/screen_awake"
         ).also { channel ->
@@ -36,7 +39,16 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    @Deprecated("Uses Activity results to interoperate with FlutterActivity and the Android file picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (trainingBackup?.onActivityResult(requestCode, resultCode, data) != true) {
+            super.onActivityResult(requestCode, resultCode, data)
+        }
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        trainingBackup?.close()
+        trainingBackup = null
         awakeChannel?.setMethodCallHandler(null)
         awakeChannel = null
         awakeScopes.clear()

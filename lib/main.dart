@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core/theme/app_theme.dart';
 import 'models/workout_models.dart';
@@ -15,6 +16,16 @@ import 'screens/dashboard_screen.dart';
 import 'services/feedback_service.dart';
 import 'services/storage_service.dart';
 import 'services/screen_awake.dart';
+import 'services/training_backup.dart';
+import 'services/training_backup_files.dart';
+import 'services/legacy_training_csv.dart';
+
+List<WorkoutRecord> _parseHistoryFile(String content) {
+  final input = content.startsWith('\uFEFF') ? content.substring(1) : content;
+  return input.trimLeft().startsWith('{')
+      ? TrainingBackup.decode(input)
+      : LegacyTrainingCsv.decode(input);
+}
 
 void main() {
   runApp(const FlexoesProApp());
@@ -35,7 +46,10 @@ class FlexoesProApp extends StatelessWidget {
 }
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.historyDecoder});
+
+  @visibleForTesting
+  final Future<List<WorkoutRecord>> Function(String)? historyDecoder;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -71,6 +85,7 @@ class _HomeShellState extends State<HomeShell> {
   GamificationState get _gamification => _training.gamification;
   Future<void> _trainingWrites = Future<void>.value();
   bool _loadFailed = false;
+  bool _historyTransferBusy = false;
   late PushUpRoutine _activeRoutine;
 
   @override
@@ -211,6 +226,112 @@ class _HomeShellState extends State<HomeShell> {
     _notice(finished || targets.isEmpty
         ? 'Treino guardado: $totalReps flexões.'
         : 'Treino parcial guardado: $totalReps flexões.');
+  }
+
+  String _backupError(Object error) {
+    if (error is FormatException) {
+      return 'Ficheiro incompatível ou inválido. Nenhum treino foi alterado.';
+    }
+    if (error is PlatformException) {
+      return switch (error.code) {
+        'file_too_large' => 'O ficheiro excede o limite de 4 MB.',
+        'picker_unavailable' => 'O seletor de ficheiros do Android não abriu.',
+        'busy' => 'Já tens uma operação de histórico em curso.',
+        'invalid_backup' =>
+          'O ficheiro está vazio ou não é texto UTF-8 válido.',
+        _ => 'Não foi possível aceder ao ficheiro. Tenta outra localização.',
+      };
+    }
+    return 'Não foi possível concluir a operação do histórico.';
+  }
+
+  Future<void> _exportHistory() async {
+    if (_historyTransferBusy) return;
+    setState(() => _historyTransferBusy = true);
+    try {
+      await _trainingWrites;
+      if (!mounted) return;
+      if (_history.isEmpty) {
+        _notice('Não há treinos no histórico para exportar.');
+        return;
+      }
+      final content = await compute(TrainingBackup.encode, _history);
+      if (!mounted) return;
+      if (await TrainingBackupFiles.save(content)) {
+        _notice('Cópia do histórico guardada.');
+      }
+    } on Object catch (error) {
+      _notice(_backupError(error));
+    } finally {
+      if (mounted) setState(() => _historyTransferBusy = false);
+    }
+  }
+
+  Future<void> _importHistory() async {
+    if (_historyTransferBusy) return;
+    setState(() => _historyTransferBusy = true);
+    try {
+      final raw = await TrainingBackupFiles.open();
+      if (raw == null || !mounted) return;
+      final decoder = widget.historyDecoder;
+      final imported = decoder == null
+          ? await compute(_parseHistoryFile, raw)
+          : await decoder(raw);
+      final isLegacy =
+          !raw.replaceFirst('\uFEFF', '').trimLeft().startsWith('{');
+      await _trainingWrites;
+      if (!mounted) return;
+      final inspectedState = _training;
+      final preview = TrainingBackup.merge(inspectedState.history, imported);
+      final proceed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          scrollable: true,
+          title: const Text('Prévia da importação'),
+          content: Text(
+            '${preview.added} a adicionar · ${preview.skipped} já existentes'
+            ' · ${preview.conflicts} em conflito.\n\n'
+            'Os treinos deste aparelho são preservados, incluindo nos conflitos. '
+            'Definições, rotinas, XP e treinos em curso não são importados.'
+            '${isLegacy ? "\n\nO CSV antigo não tem identificadores. Evita importar os mesmos treinos também por JSON." : ""}',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: Text(preview.added == 0 ? 'Fechar' : 'Cancelar'),
+            ),
+            if (preview.added > 0)
+              FilledButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: const Text('Importar treinos'),
+              ),
+          ],
+        ),
+      );
+      if (proceed != true || !mounted) return;
+      var changedDuringPreview = false;
+      await _changeTraining((next) {
+        // Do not apply a preview against a different state. The callback runs
+        // in the same queue as the normal history, XP and deletion writes.
+        if (!identical(_training, inspectedState)) {
+          changedDuringPreview = true;
+          return null;
+        }
+        return TrainingState(
+          history: List.of(preview.history),
+          natalDone: next.natalDone,
+          gamification: next.gamification,
+          legacyRecoveryNeeded: next.legacyRecoveryNeeded,
+        );
+      });
+      _notice(changedDuringPreview
+          ? 'O histórico mudou. Abre o ficheiro de novo para rever a importação.'
+          : '${preview.added} novos treinos importados.');
+    } on Object catch (error) {
+      _notice(_backupError(error));
+    } finally {
+      if (mounted) setState(() => _historyTransferBusy = false);
+    }
   }
 
   bool _holdingWorkoutScreen = false;
@@ -355,6 +476,14 @@ class _HomeShellState extends State<HomeShell> {
       ),
       SettingsScreen(
         settings: _settings,
+        onExportHistory: TrainingBackupFiles.supported && !_historyTransferBusy
+            ? _exportHistory
+            : null,
+        onImportHistory: TrainingBackupFiles.supported && !_historyTransferBusy
+            ? _importHistory
+            : null,
+        historyTransferAvailable: TrainingBackupFiles.supported,
+        historyTransferBusy: _historyTransferBusy,
         onChanged: () {
           setState(() {});
           _savePreferences(settings: true);

@@ -5,12 +5,20 @@ class SettingsScreen extends StatelessWidget {
   final AppSettings settings;
   final VoidCallback onChanged;
   final VoidCallback onClearHistory;
+  final VoidCallback? onExportHistory;
+  final VoidCallback? onImportHistory;
+  final bool historyTransferAvailable;
+  final bool historyTransferBusy;
 
   const SettingsScreen({
     super.key,
     required this.settings,
     required this.onChanged,
     required this.onClearHistory,
+    this.onExportHistory,
+    this.onImportHistory,
+    this.historyTransferAvailable = false,
+    this.historyTransferBusy = false,
   });
 
   @override
@@ -124,6 +132,31 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const Divider(height: 32),
+        if (historyTransferAvailable) ...[
+          Text('Cópia do histórico',
+              style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 6),
+          const Text(
+            'Guarda apenas os treinos concluídos. A app não envia o ficheiro; guarda-o num local em que confies, pois não é cifrado.',
+          ),
+          const SizedBox(height: 12),
+          FilledButton.tonalIcon(
+            onPressed: onExportHistory,
+            icon: const Icon(Icons.file_download_outlined),
+            label: const Text('Exportar histórico'),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: onImportHistory,
+            icon: const Icon(Icons.file_upload_outlined),
+            label: const Text('Importar JSON ou CSV antigo'),
+          ),
+          if (historyTransferBusy)
+            Semantics(
+                liveRegion: true,
+                child: const Text('Operação de histórico em curso…')),
+          const Divider(height: 32),
+        ],
         OutlinedButton.icon(
           onPressed: () {
             showDialog<void>(

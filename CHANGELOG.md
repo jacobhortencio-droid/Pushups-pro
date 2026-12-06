@@ -1,5 +1,12 @@
 # Flexões Pro — registo de evolução
 
+## 1.11.0 beta
+
+- Exportação JSON de treinos concluídos e importação de JSON ou dos CSV anteriores, pelo seletor do Android, com prévia e conflitos preservados.
+- Remoção da permissão de microfone herdada e inspeção de permissões no APK final.
+- Nova instalação de teste separada. As preferências, XP e rascunhos ainda não migram.
+
+
 ## 1.9.0 — Fase 6: Contagem inteligente por câmera
 
 - Adicionado workflow GitHub Actions que executa testes e gera automaticamente o APK release ARM64 a cada push na branch `main`, além de permitir execução manual.

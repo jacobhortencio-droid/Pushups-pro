@@ -1,0 +1,6 @@
+# Arquitetura atual
+Flutter concentra shell, telas e domínio de treino em Dart; Android oferece a câmara, ML Kit, ecrã ativo e o seletor de documentos. O módulo de contagem recebe estimativas de pose e admite modo manual. O histórico final, XP e Natal estão no snapshot local de treino; o rascunho e as preferências vivem separadamente. A persistência permanece baseada em SharedPreferences, não é ainda uma base de dados transacional.
+
+A cópia JSON v1 inclui somente treinos concluídos, com IDs estáveis. LegacyTrainingCsv reconhece o CSV histórico e gera IDs determinísticos por linha e ocorrência. TrainingBackup valida e combina entradas sem substituir dados locais. A UI mostra nova prévia se o histórico mudou durante a confirmação; importações aceites usam a mesma fila da gravação de treinos. As duas entradas têm limite de 4 MiB. O Android usa concessões de URI temporárias do seletor do utilizador e I/O fora da UI. Um documento externo parcialmente escrito após uma falha não é considerado uma cópia válida.
+
+Os fotogramas são usadas para contagem, não incluídas no ficheiro. O APK beta mantém ID diferente por versão, para preservar outras instalações; atualizar no lugar exige migração e certificado estável.

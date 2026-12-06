@@ -44,7 +44,7 @@ jobs:
           label = 'android:label="flexoes_pro"'
           if text.count(label) != 1:
               raise SystemExit('Unexpected launcher label; refusing to make an ambiguous preview')
-          text = text.replace(label, 'android:label="Flexões Pro Beta 1.10"')
+          text = text.replace(label, 'android:label="Flexões Pro Beta 1.11"')
           app_open = 'android:icon="@mipmap/ic_launcher">'
           if text.count(app_open) != 1:
               raise SystemExit('Unexpected application block')
@@ -117,6 +117,21 @@ jobs:
               if required:
                   raise SystemExit('Missing reflected constructors: ' + ', '.join(sorted(required)))
           PYCODE
+
+      - name: Check final Android permissions
+        run: |
+          set -eu
+          sdk="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          aapt2=$(find "$sdk/build-tools" -name aapt2 -type f | sort -V | tail -1)
+          test -x "$aapt2"
+          apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+          "$aapt2" dump permissions "$apk" > "$RUNNER_TEMP/flex-permissions.txt"
+          grep -F 'android.permission.CAMERA' "$RUNNER_TEMP/flex-permissions.txt"
+          if grep -Eq 'android[.]permission[.](RECORD_AUDIO|READ_EXTERNAL_STORAGE|WRITE_EXTERNAL_STORAGE|MANAGE_EXTERNAL_STORAGE|READ_MEDIA_AUDIO|READ_MEDIA_VIDEO|READ_MEDIA_IMAGES)' "$RUNNER_TEMP/flex-permissions.txt"; then
+            cat "$RUNNER_TEMP/flex-permissions.txt"
+            exit 1
+          fi
+          echo 'Merged APK retains CAMERA and has no microphone or storage permissions.'
 
       - name: Enable Android emulator acceleration
         if: github.ref_name == 'jacob/flexoes-pro-estabilizacao'
@@ -271,6 +286,41 @@ jobs:
           grep -F 'Hoje' "$RUNNER_TEMP/flex-ui.xml" > /dev/null
           expect_keep_screen_on false
           echo 'Display remained awake past timeout in camera mode and the flag cleared on return to Hoje.'
+          press_label 'Mais opções'
+          sleep 1
+          dump
+          press_label Ajustes
+          picker_launched=0
+          for i in 1 2 3 4 5; do
+            sleep 1
+            dump || continue
+            if press_label 'Importar JSON ou CSV antigo'; then
+              picker_launched=1
+              break
+            fi
+            xy=$(adb shell wm size | tail -1 | awk '{print $NF}' | tr x ' ')
+            read -r width height <<< "$xy"
+            adb shell input swipe "$((width/2))" "$((height*4/5))" "$((width/2))" "$((height/4))" 450
+          done
+          if [ "$picker_launched" -ne 1 ]; then
+            cat "$RUNNER_TEMP/flex-ui.xml"
+            exit 1
+          fi
+          picker_ready=0
+          for i in 1 2 3 4; do
+            sleep 1
+            if adb shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' | grep -qi documentsui; then
+              picker_ready=1
+              break
+            fi
+          done
+          test "$picker_ready" -eq 1
+          adb shell input keyevent 4
+          sleep 1
+          dump
+          grep -F 'Importar JSON ou CSV antigo' "$RUNNER_TEMP/flex-ui.xml" >/dev/null
+          echo 'Android system document picker opened and cancellation returned to Settings.'
+
           BASH
 
       - name: Start the release APK and verify the home screen
