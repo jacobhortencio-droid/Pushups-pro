@@ -654,100 +654,157 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         ],
       ),
       body: controller?.value.isInitialized == true
-          ? Stack(children: [
-              Positioned.fill(
-                child: Center(
-                  child: CameraPreview(
-                    controller!,
-                    child: _framingLab
-                        ? IgnorePointer(
-                            child: Align(
-                              alignment: const Alignment(0, -0.4),
-                              child: FractionallySizedBox(
-                                widthFactor: 0.78,
-                                heightFactor: 0.43,
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    borderRadius: BorderRadius.circular(14),
-                                    border: Border.all(
-                                        color: AppColors.violet, width: 2),
+          ? LayoutBuilder(
+              builder: (context, bounds) => Stack(children: [
+                    Positioned.fill(
+                      child: Center(
+                        child: CameraPreview(
+                          controller!,
+                          child: _framingLab
+                              ? IgnorePointer(
+                                  child: Align(
+                                    alignment: const Alignment(0, -0.4),
+                                    child: FractionallySizedBox(
+                                      widthFactor: 0.78,
+                                      heightFactor: 0.43,
+                                      child: DecoratedBox(
+                                        decoration: BoxDecoration(
+                                          borderRadius:
+                                              BorderRadius.circular(14),
+                                          border: Border.all(
+                                              color: AppColors.violet,
+                                              width: 2),
+                                        ),
+                                      ),
+                                    ),
                                   ),
-                                ),
-                              ),
-                            ),
-                          )
-                        : null,
-                  ),
-                ),
-              ),
-              _hud(controller.description, controller.value.previewSize),
-            ])
-          : Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.videocam_off_outlined, size: 56),
-                  const SizedBox(height: 16),
-                  if (widget.progress case final progress?) ...[
-                    _workoutProgress(progress),
-                    const SizedBox(height: 8),
-                  ],
-                  Text(_status, textAlign: TextAlign.center),
-                  const SizedBox(height: 20),
-                  FilledButton.icon(
-                      onPressed: () => Navigator.pop(context),
-                      icon: const Icon(Icons.touch_app),
-                      label: const Text('Usar modo manual')),
-                ]),
-              ),
-            ),
+                                )
+                              : null,
+                        ),
+                      ),
+                    ),
+                    _hud(
+                      controller.description,
+                      controller.value.previewSize,
+                      bounds.maxHeight,
+                    ),
+                  ]))
+          : _unavailableCamera(),
     );
   }
 
-  Widget _hud(CameraDescription camera, Size? previewSize) => Positioned(
+  Widget _unavailableCamera() => SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Flexible(
+                  child: SingleChildScrollView(
+                    primary: false,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      children: [
+                        const Icon(Icons.videocam_off_outlined, size: 56),
+                        const SizedBox(height: 12),
+                        if (widget.progress case final progress?) ...[
+                          _workoutProgress(progress),
+                          const SizedBox(height: 8),
+                        ],
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(_status, textAlign: TextAlign.center),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                _manualAction(prominent: true),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _manualAction({required bool prominent}) {
+    void onPressed() {
+      Navigator.maybePop(context);
+    }
+
+    const icon = Icon(Icons.touch_app_outlined);
+    const label = Text('Usar modo manual');
+    const size = Size(48, 48);
+    return prominent
+        ? FilledButton.icon(
+            onPressed: onPressed,
+            style: FilledButton.styleFrom(minimumSize: size),
+            icon: icon,
+            label: label,
+          )
+        : TextButton.icon(
+            onPressed: onPressed,
+            style: TextButton.styleFrom(minimumSize: size),
+            icon: icon,
+            label: label,
+          );
+  }
+
+  Widget _hud(
+    CameraDescription camera,
+    Size? previewSize,
+    double availableHeight,
+  ) =>
+      Positioned(
         left: 12,
         right: 12,
-        bottom: 12,
+        bottom: 8,
         child: SafeArea(
           top: false,
           child: ConstrainedBox(
             constraints: BoxConstraints(
-              maxHeight: MediaQuery.sizeOf(context).height * 0.49,
+              maxHeight: availableHeight * (availableHeight < 360 ? .65 : .54),
             ),
             child: Card(
               margin: EdgeInsets.zero,
               color: AppColors.surface.withValues(alpha: 0.96),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_streamHealth == _StreamHealth.waiting ||
-                        _streamHealth.canRestart)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(_streamHealth.label),
-                      ),
-                    if (_streamHealth.canRestart)
-                      TextButton.icon(
-                        onPressed: () => _restartCamera('A reiniciar câmara…'),
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Reiniciar câmara'),
-                      ),
-                    if (_framingLab)
-                      ..._framingDetails(camera, previewSize)
-                    else
-                      ..._countingDetails(previewSize),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: () => Navigator.maybePop(context),
-                        icon: const Icon(Icons.touch_app_outlined),
-                        label: const Text('Usar modo manual'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Flexible(
+                    child: SingleChildScrollView(
+                      primary: false,
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (_streamHealth == _StreamHealth.waiting ||
+                              _streamHealth.canRestart)
+                            Semantics(
+                              liveRegion: true,
+                              child: Text(_streamHealth.label),
+                            ),
+                          if (_streamHealth.canRestart)
+                            TextButton.icon(
+                              onPressed: () =>
+                                  _restartCamera('A reiniciar câmara…'),
+                              icon: const Icon(Icons.refresh),
+                              label: const Text('Reiniciar câmara'),
+                            ),
+                          if (_framingLab)
+                            ..._framingDetails(camera, previewSize)
+                          else
+                            ..._countingDetails(previewSize),
+                        ],
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _manualAction(prominent: false),
+                  ),
+                ],
               ),
             ),
           ),
@@ -764,6 +821,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         : '${progress.accepted} / $target repetições';
     return Semantics(
       container: true,
+      excludeSemantics: true,
+      label: target == null
+          ? '$set. $reps'
+          : '$set. ${progress.accepted} de $target repetições',
       child:
           Text('$set · $reps', style: Theme.of(context).textTheme.titleLarge),
     );

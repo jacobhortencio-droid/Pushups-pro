@@ -137,3 +137,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   entre instalações deve ser uma opção explícita, com versão e conflitos
   próprios. A chave legada tem dia e horário, mas não ano; não a reutilizar
   entre edições sem um identificador de edição. Não foi gerado APK.
+
+### Saída manual da câmara com texto ampliado
+
+- A 640 × 320 dp com texto a 200%, a abertura lenta da câmara provocava
+  um overflow de 140 px no teste de interface antes da correção.
+- Estado da câmara e instruções passam a ser roláveis; a ação de voltar
+  ao modo manual não fica dentro dessa rolagem. A saída mantém alvo de
+  pelo menos 48 dp e respeita as margens do sistema. O progresso da
+  série tem uma descrição semântica explícita, sem anúncios a cada frame.
+- O teste usa câmara simulada, margens de sistema simuladas e a rota
+  real da câmara para verificar abertura lenta, laboratório e saída,
+  incluindo libertar a câmara e remover o pedido de ecrã ativo.
+- Falta validar TalkBack, orientação, recortes e a imagem em aparelhos
+  físicos. Não mudou o detector nem foi gerado APK/AAB.

@@ -263,6 +263,76 @@ void main() {
     expect(camera.disposedIds, [1, 2]);
   });
 
+  testWidgets(
+      'câmara lenta e laboratório mantêm a saída manual com texto a 200%',
+      (tester) async {
+    tester.view.physicalSize = const Size(640, 320);
+    tester.view.devicePixelRatio = 1;
+    tester.view.padding = const FakeViewPadding(left: 26, bottom: 24);
+    final semantics = tester.ensureSemantics();
+    addTearDown(tester.view.resetPadding);
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    camera.firstInitialization = Completer<void>();
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: TextButton(
+            onPressed: () => Navigator.push<void>(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => CameraWorkoutScreen(
+                    onPoseResult: (_) {},
+                    progress: (
+                      setNumber: 1,
+                      setCount: 2,
+                      accepted: 4,
+                      target: 10
+                    ),
+                  ),
+                )),
+            child: const Text('Abrir câmara'),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Abrir câmara'));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+    final manual = find.ancestor(
+      of: find.text('Usar modo manual'),
+      matching: find.byWidgetPredicate((widget) => widget is ButtonStyleButton),
+    );
+    expect(tester.takeException(), isNull);
+    expect(
+      find.bySemanticsLabel('Série 1 de 2. 4 de 10 repetições'),
+      findsOneWidget,
+    );
+    expect(manual.hitTestable(), findsOneWidget);
+    expect(tester.getSize(manual).height, greaterThanOrEqualTo(48));
+
+    camera.firstInitialization!.complete();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Testar enquadramento'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(manual.hitTestable(), findsOneWidget);
+    expect(tester.getSize(manual).height, greaterThanOrEqualTo(48));
+    expect(tester.getRect(manual).bottom, lessThanOrEqualTo(320 - 24));
+    semantics.dispose();
+    expect(tester.getRect(manual).left, greaterThanOrEqualTo(26));
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    expect(find.text('Abrir câmara').hitTestable(), findsOneWidget);
+    expect(camera.disposedIds, [1]);
+    expect(wakeCalls.last, isFalse);
+  });
+
   testWidgets('uma abertura lenta mantém o modo manual como saída',
       (tester) async {
     camera.firstInitialization = Completer<void>();
