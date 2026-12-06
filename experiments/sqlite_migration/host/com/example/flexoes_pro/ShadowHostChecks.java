@@ -11,8 +11,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 public final class ShadowHostChecks {
@@ -32,6 +36,15 @@ public final class ShadowHostChecks {
             switch (args[1]) {
                 case "before" -> SQLiteDatabase.haltAfterNextValue = true;
                 case "after" -> SQLiteDatabase.haltAfterCommit = true;
+                case "candidate-base" -> {
+                    TrainingShadowPayload a = payload(originals, KNOWN_SHA, 1);
+                    TrainingShadowBridge.stage(TrainingShadowBridge.candidate(directory, a), a);
+                    Runtime.getRuntime().halt(SQLiteDatabase.HALTED_WITHOUT_CLEANUP);
+                }
+                case "candidate-reserved" -> {
+                    TrainingShadowBridge.candidate(directory, payload(originals, KNOWN_SHA, 1));
+                    Runtime.getRuntime().halt(SQLiteDatabase.HALTED_WITHOUT_CLEANUP);
+                }
                 default -> throw new IllegalArgumentException("Unknown interruption checkpoint");
             }
             TrainingShadowBridge.stage(directory, payload(originals, KNOWN_SHA, 1));
@@ -140,6 +153,82 @@ public final class ShadowHostChecks {
             reject("shadow_history_corrupt",
                     () -> TrainingShadowBridge.verifyHistory(file, initial, expected));
             require(!TrainingShadowBridge.stage(file, initial), "projection changed originals");
+        });
+
+
+        check("new workout can stage a new candidate after process loss", () -> {
+            File candidates = new File(directory, "recovered-candidates");
+            require(candidates.mkdir(), "test candidates folder");
+            File oldCopy = new File(candidates, "flexoes_pro_training_shadow_v1.sqlite");
+            TrainingShadowPayload a = payload(originals, KNOWN_SHA, 1);
+            require(TrainingShadowBridge.stage(oldCopy, a), "old snapshot not staged");
+            haltChild(candidates, "candidate-base");
+            File before = TrainingShadowBridge.candidate(candidates, a);
+            require(!TrainingShadowBridge.stage(before, a), "first candidate overwritten or lost");
+            TreeMap<String, byte[]> changed = new TreeMap<>(originals);
+            changed.put(HISTORY, utf8("""
+                    [{"id":"novo","dateISO":"2026-12-06","routineName":"Sintético",
+                    "setsCompleted":[4],"totalReps":4}]
+                    """));
+            TrainingShadowPayload b = payload(changed);
+            File after = TrainingShadowBridge.candidate(candidates, b);
+            require(!before.equals(after), "different sources must not share a file");
+            List<TrainingShadowHistory.Row> added = TrainingShadowHistory.parseRows(
+                    List.of(List.of(0, "2026-12-06", "novo", 4)));
+            require(TrainingShadowBridge.verifyHistory(after, b, added) == 1, "new page absent");
+            require(TrainingShadowBridge.verifyHistory(after, b, added) == 1, "retry changed page");
+            require(!TrainingShadowBridge.stage(before, a), "old candidate changed");
+            require(!TrainingShadowBridge.stage(oldCopy, a), "old fixed shadow changed");
+        });
+
+        check("reservation survives process loss and cap keeps all earlier candidates", () -> {
+            File candidates = new File(directory, "candidate-cap");
+            require(candidates.mkdir(), "test candidates folder");
+            haltChild(candidates, "candidate-reserved");
+            TrainingShadowPayload a = payload(originals, KNOWN_SHA, 1);
+            File reserved = TrainingShadowBridge.candidate(candidates, a);
+            require(reserved.length() == 0, "reservation should be empty");
+            require(TrainingShadowBridge.stage(reserved, a), "could not complete reservation");
+            for (int n = 1; n <= 2; n++) {
+                TrainingShadowPayload other = payload(Map.of(HISTORY, utf8("[" + " ".repeat(n) + "]")));
+                File occupied = TrainingShadowBridge.candidate(candidates, other);
+                require(TrainingShadowBridge.stage(occupied, other), "could not allocate candidate");
+            }
+            reject("shadow_capacity", () -> TrainingShadowBridge.candidate(candidates,
+                    payload(Map.of(HISTORY, utf8("[   ]")))));
+            require(TrainingShadowBridge.candidate(candidates, a).equals(reserved), "original unavailable");
+            require(!TrainingShadowBridge.stage(reserved, a), "reservation content changed");
+        });
+        check("parallel reservations never exceed capacity", () -> {
+            File candidates = new File(directory, "candidate-race");
+            require(candidates.mkdir(), "test candidates folder");
+            var workers = Executors.newFixedThreadPool(8);
+            var start = new CountDownLatch(1);
+            var attempts = new ArrayList<Future<File>>();
+            try {
+                for (int i = 0; i < 8; i++) {
+                    TrainingShadowPayload source = payload(
+                            Map.of(HISTORY, utf8("[" + " ".repeat(i) + "]")));
+                    attempts.add(workers.submit(() -> {
+                        start.await();
+                        try {
+                            return TrainingShadowBridge.candidate(candidates, source);
+                        } catch (TrainingShadowPayload.Rejected full) {
+                            require("shadow_capacity".equals(full.code), "unexpected reservation error");
+                            return null;
+                        }
+                    }));
+                }
+                start.countDown();
+                var accepted = new HashSet<File>();
+                for (Future<File> pending : attempts) {
+                    File candidate = pending.get(5, TimeUnit.SECONDS);
+                    if (candidate != null) require(accepted.add(candidate), "duplicate reservation");
+                }
+                require(accepted.size() == 3, "parallel attempts exceeded or missed capacity");
+            } finally {
+                workers.shutdownNow();
+            }
         });
 
         check("native partial index rolls back and empty history is valid", () -> {

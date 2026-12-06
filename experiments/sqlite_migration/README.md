@@ -56,3 +56,21 @@ verificam a ordem e conferem a conservação dos dados de origem. O canal não
 chegou a ser executado num Android instalado nesta fase; falta medir a
 transferência pelo canal e a leitura em hardware, incluindo os limites de
 memória. Não utilizar este ensaio como autorização para promoção automática.
+
+## Retomar com uma origem mais recente
+
+Se um treino for guardado entre duas tentativas, o Android reserva outro
+ficheiro em `noBackupFilesDir`, identificado pela impressão digital validada.
+Uma interrupção logo após reservar o ficheiro, ou após confirmar os bytes mas
+antes de indexar o histórico, permite completar a mesma cópia em nova tentativa.
+O ficheiro de uma origem anterior e a antiga sombra de nome fixo não são
+modificados. O recibo de uma origem alterada continua a ser rejeitado pelo Dart.
+
+A reserva é serializada entre motores/processos e limitada a três cópias novas
+por instalação de desenvolvimento (a antiga, se existir, fica à parte). Ao
+chegar a esse limite, uma origem nova recebe `shadow_capacity`. As cópias
+existentes continuam verificáveis; nenhuma é removida automaticamente.
+Usar instalações de desenvolvimento e dados fictícios. O limite contabiliza
+reservas interrompidas, que podem ser reutilizadas para a mesma origem.
+Este mecanismo não atribui estado ativo a nenhuma cópia e não é uma promoção
+ou reversão de armazenamento de produção.

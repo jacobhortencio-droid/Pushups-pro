@@ -9,14 +9,21 @@ import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.RandomAccessFile;
+import java.nio.channels.FileLock;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /** Development-only bridge; no migration runs at startup and no app reads from this DB. */
 final class TrainingShadowBridge {
     private static final String CHANNEL = "flexoes_pro/training_sqlite_shadow";
-    private static final String FILE_NAME = "flexoes_pro_training_shadow_v1.sqlite";
+    private static final String CANDIDATE_PREFIX = "flexoes_pro_training_shadow_v2_";
+    private static final Pattern CANDIDATE_FILE =
+            Pattern.compile(CANDIDATE_PREFIX + "[0-9a-f]{64}[.]sqlite");
+    private static final int MAX_CANDIDATES = 3;
     private static final int READ_CHUNK_BYTES = 128 * 1024;
     private static final String BASE_SQL = "CREATE TABLE IF NOT EXISTS migration_base ("
             + "singleton INTEGER PRIMARY KEY CHECK (singleton = 1),"
@@ -56,7 +63,7 @@ final class TrainingShadowBridge {
                 if (privateDirectory == null) {
                     throw new TrainingShadowPayload.Rejected("shadow_unavailable");
                 }
-                File destination = new File(privateDirectory, FILE_NAME);
+                File destination = candidate(privateDirectory, payload);
                 Map<String, Object> receipt = new HashMap<>();
                 if (history) {
                     receipt.put("pageCount", verifyHistory(destination, payload, rows));
@@ -71,7 +78,7 @@ final class TrainingShadowBridge {
                 result.success(receipt);
             } catch (TrainingShadowPayload.Rejected rejected) {
                 result.error(rejected.code, "Shadow snapshot not accepted", null);
-            } catch (RuntimeException failure) {
+            } catch (IOException | RuntimeException failure) {
                 // SQL exceptions can include underlying paths or queries. Do not log or relay them.
                 result.error("shadow_io", "Could not verify the shadow snapshot", null);
             }
@@ -80,6 +87,34 @@ final class TrainingShadowBridge {
 
     void close() {
         channel.setMethodCallHandler(null);
+    }
+
+    /**
+     * Reserve a diagnostic file for this validated snapshot. Previous candidates
+     * and the old single-file shadow are not deleted or reused for other bytes.
+     */
+    static synchronized File candidate(File directory, TrainingShadowPayload payload)
+            throws IOException, TrainingShadowPayload.Rejected {
+        File destination = new File(directory, CANDIDATE_PREFIX + payload.fingerprint + ".sqlite");
+        File lockFile = new File(directory, CANDIDATE_PREFIX + "registry.lock");
+        // The Java monitor handles multiple engines in this process; FileLock
+        // also serializes reservations by other debug processes. This lock
+        // never covers SQLite verification or active preference reads/writes.
+        try (RandomAccessFile registry = new RandomAccessFile(lockFile, "rw");
+             FileLock lock = registry.getChannel().lock()) {
+            if (!lock.isValid()) throw new IOException("Could not reserve shadow");
+            if (destination.isFile()) return destination;
+            if (destination.exists()) throw new IOException("Invalid shadow destination");
+            String[] candidates = directory.list((dir, name) -> CANDIDATE_FILE.matcher(name).matches());
+            if (candidates == null) throw new IOException("Could not enumerate shadows");
+            if (candidates.length >= MAX_CANDIDATES) {
+                throw new TrainingShadowPayload.Rejected("shadow_capacity");
+            }
+            // Reserving an empty file counts towards the cap. If interrupted
+            // here, SQLite can initialize the same reserved file on retry.
+            if (!destination.createNewFile()) throw new IOException("Could not reserve shadow");
+            return destination;
+        }
     }
 
     // Package visibility permits a host harness or future Android instrumentation test.

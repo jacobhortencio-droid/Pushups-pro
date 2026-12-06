@@ -1,11 +1,18 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:flexoes_pro/core/theme/app_theme.dart';
 import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/services/sqlite_migration_shadow.dart';
+import 'package:flexoes_pro/services/sqlite_migration_source.dart';
 import 'package:flexoes_pro/services/storage_service.dart';
 import 'package:flexoes_pro/services/training_backup.dart';
 import 'package:flexoes_pro/services/workout_draft_store.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -75,6 +82,90 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
   }
+
+  testWidgets('retoma verificação depois de guardar treino sem repetir XP',
+      (tester) async {
+    tallScreen(tester);
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    const channel = SqliteMigrationShadow.channel;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    const trainingKey = SqliteMigrationSource.training;
+    const draftKey = SqliteMigrationSource.draft;
+    final training = File('test/fixtures/natal_transfer_training_v2.json')
+        .readAsStringSync();
+    final retired = File('test/fixtures/natal_migration_retired_draft_v2.json')
+        .readAsStringSync();
+    SharedPreferences.setMockInitialValues({
+      trainingKey: training,
+      draftKey: retired,
+    });
+    final candidates = <String, Map<String, String>>{};
+    String? firstFingerprint;
+    int verified = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'verifyHistory');
+      final request = call.arguments as Map;
+      final snapshot = request['snapshot'] as Map;
+      final fingerprint = snapshot['fingerprint'] as String;
+      final original = (snapshot['original'] as Map).cast<String, Uint8List>();
+      final raw =
+          original.map((key, value) => MapEntry(key, utf8.decode(value)));
+      expect(candidates.putIfAbsent(fingerprint, () => raw), raw);
+      if (firstFingerprint == null) {
+        // The original verification process committed the base but never
+        // returned a receipt. The next attempt starts after a normal save.
+        firstFingerprint = fingerprint;
+        throw PlatformException(code: 'shadow_io');
+      }
+      expect(fingerprint, isNot(firstFingerprint));
+      expect((request['rows'] as List).length, 4);
+      verified++;
+      return {
+        'fingerprint': fingerprint,
+        'sourceVersion': snapshot['sourceVersion'],
+        'valueCount': original.length,
+        'rowCount': 4,
+        'pageCount': 1,
+      };
+    });
+    await expectLater(
+      SqliteMigrationShadow.verifyCurrentHistory(),
+      throwsA(isA<PlatformException>()),
+    );
+
+    final storage = StorageService();
+    final drafts = _FailingDraftCleanup();
+    await _open(tester,
+        storage: storage,
+        drafts: drafts,
+        clock: () => DateTime(2026, 12, 7, 13));
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, '+1 flexão');
+    await _tapText(tester, 'Finalizar');
+    await _close(tester);
+    final saved = await storage.loadTrainingState();
+    expect(saved.history, hasLength(4));
+    expect(saved.history.map((record) => record.id).toSet(), hasLength(4));
+    expect(saved.gamification.xp, 40);
+    expect(
+        saved.natalDone, {'5_manha': true, '5_tarde': true, '6_manha': false});
+    final active = await SqliteMigrationSource.capture();
+    expect(active.draftDisposition, MigrationDraftDisposition.alreadyCommitted);
+    expect(await SqliteMigrationShadow.verifyCurrentHistory(),
+        (rowCount: 4, pageCount: 1));
+    expect(await SqliteMigrationShadow.verifyCurrentHistory(),
+        (rowCount: 4, pageCount: 1));
+    expect(verified, 2);
+    expect(candidates, hasLength(2));
+    expect(candidates[firstFingerprint],
+        {trainingKey: training, draftKey: retired});
+    expect(candidates[active.fingerprint],
+        active.original.map((key, value) => MapEntry(key, utf8.decode(value))));
+    expect((await SqliteMigrationSource.capture()).fingerprint,
+        active.fingerprint);
+  });
 
   testWidgets('rever e corrigir guarda uma única sessão com origem original',
       (tester) async {

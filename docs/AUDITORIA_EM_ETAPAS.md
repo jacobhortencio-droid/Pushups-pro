@@ -183,3 +183,19 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Isto é compilação das classes Java contra o SDK e execução com SQLite/JDBC,
   com o canal simulado no teste Flutter. Não é validação num Android físico.
   Não houve troca de armazenamento, novos acessos nem APK/AAB.
+
+### Nova tentativa após interrupção e treino entretanto guardado
+
+- Uma origem mais recente já não colide com o ficheiro de uma origem anterior.
+  A verificação debug reserva a cópia pelo identificador dos bytes; preserva a
+  sombra anterior e conserva o limite de três novas cópias. No limite, uma
+  origem nova é recusada sem apagar as anteriores.
+- O ensaio local do código Java termina processos após a reserva e após a
+  gravação da base, antes do índice, e confirma que a mesma ou outra origem
+  pode ser retomada. Um teste de interface Flutter guarda um treino pelo
+  fluxo normal entre tentativas, confirma que aparece uma única vez e que
+  repetir a verificação não atribui XP adicional nem altera Natal ou rascunho.
+  O canal desse teste é simulado, e o SQLite do ensaio Java corre no computador.
+- A base ativa e o arranque não mudaram. Ainda faltam validação num Android
+  físico e um mecanismo explícito de recuperação antes de qualquer promoção.
+  Nenhum APK/AAB foi gerado.
