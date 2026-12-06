@@ -24,6 +24,12 @@ class FoundationEnrollment {
   static final _noncePattern = RegExp(r'^[0-9a-f]{32}$');
   static final _datePattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
+  static final _sessionPattern =
+      RegExp(r'^foundation_v1_[0-9a-f]{32}_(?:[0-9]|1[01])_[sl]$');
+
+  static bool isSessionId(String? id) =>
+      id != null && _sessionPattern.hasMatch(id);
+
   static const sessionCount = 12;
   final String _nonce;
   final DateTime startDate;

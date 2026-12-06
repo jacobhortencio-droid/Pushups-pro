@@ -28,6 +28,7 @@ internal class TrainingBackupBridge(
         val reply: MethodChannel.Result,
         var bytes: ByteBuffer? = null,
         var pickerOpen: Boolean = false,
+        var exportTitle: String = "Flexoes-Pro-historico.json",
     )
 
     private class BackupException(val code: String) : IOException()
@@ -64,7 +65,11 @@ internal class TrainingBackupBridge(
             openPicker(request)
             return
         }
-        val content = (call.arguments as? Map<*, *>)?.get("content") as? String
+        val args = call.arguments as? Map<*, *>
+        val content = args?.get("content") as? String
+        if (args?.get("kind") == "preferences") {
+            request.exportTitle = "Flexoes-Pro-definicoes-e-rotinas.json"
+        }
         if (content.isNullOrEmpty()) {
             result.error("invalid_backup", "Backup content is missing", null)
             return
@@ -90,7 +95,7 @@ internal class TrainingBackupBridge(
             addCategory(Intent.CATEGORY_OPENABLE)
             // Providers can label an existing backup as text or octet-stream.
             type = if (request.isExport) "application/json" else "*/*"
-            if (request.isExport) putExtra(Intent.EXTRA_TITLE, "Flexoes-Pro-historico.json")
+            if (request.isExport) putExtra(Intent.EXTRA_TITLE, request.exportTitle)
         }
         try {
             request.pickerOpen = true

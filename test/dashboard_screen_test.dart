@@ -1,5 +1,6 @@
 import 'package:flexoes_pro/core/theme/app_theme.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/screens/dashboard_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,6 +37,8 @@ Widget _app({
   GamificationState? gamification,
   VoidCallback? onStart,
   ValueChanged<TrainingPlan>? onStartPlan,
+  FoundationEnrollment? foundation,
+  VoidCallback? onOpenFoundation,
 }) =>
     MaterialApp(
       theme: AppTheme.dark(),
@@ -48,6 +51,8 @@ Widget _app({
           onStartWorkout: onStart ?? () {},
           onStartPlan: onStartPlan ?? (_) {},
           clock: () => _today,
+          foundation: foundation,
+          onOpenFoundation: onOpenFoundation,
         ),
       ),
     );
@@ -97,6 +102,28 @@ void main() {
       find.text('${today.day}/${today.month}: 7 repetições'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('Hoje distingue sessão disponível de recuperação do plano',
+      (tester) async {
+    var opened = false;
+    final first = FoundationEnrollment.create(_today, false);
+    await tester.pumpWidget(
+        _app(foundation: first, onOpenFoundation: () => opened = true));
+    await tester.pumpAndSettle();
+    final action = find.text('Abrir sessão do plano');
+    await tester.ensureVisible(action);
+    await tester.pumpAndSettle();
+    await tester.tap(action);
+    expect(opened, isTrue);
+    final routine = first.nextRoutine()!;
+    final after = first.credit(
+        routine: routine, dateISO: _date(0), setsCompleted: routine.sets);
+    await tester.pumpWidget(_app(foundation: after, onOpenFoundation: () {}));
+    await tester.pumpAndSettle();
+    expect(
+        find.textContaining('Recuperação · próxima sessão:'), findsOneWidget);
+    expect(find.text('Abrir sessão do plano'), findsNothing);
   });
 
   testWidgets('usa ações distintas e abre o primeiro plano por concluir', (

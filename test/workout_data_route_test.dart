@@ -203,7 +203,11 @@ void main() {
     await _tapText(tester, '+1 flexão');
     final draft = (await drafts.load())!;
     await _nav(tester, Icons.bar_chart);
-    await _tap(tester, find.byTooltip('Eliminar treino'));
+    final delete = find.byTooltip('Eliminar treino');
+    await Scrollable.ensureVisible(tester.element(delete), alignment: 0.65);
+    await tester.pumpAndSettle();
+    await tester.tap(delete.hitTestable());
+    await tester.pumpAndSettle();
     await _tapText(tester, 'Eliminar');
     final history = await storage.loadTrainingState();
     expect(history.history, isEmpty);
@@ -226,7 +230,11 @@ void main() {
     await _tapText(tester, '+1 flexão');
     await _tapText(tester, 'Finalizar');
     await _nav(tester, Icons.bar_chart);
-    await _tap(tester, find.byTooltip('Eliminar treino'));
+    final delete = find.byTooltip('Eliminar treino');
+    await Scrollable.ensureVisible(tester.element(delete), alignment: 0.65);
+    await tester.pumpAndSettle();
+    await tester.tap(delete.hitTestable());
+    await tester.pumpAndSettle();
     expect(find.textContaining('O XP, a sequência'), findsOneWidget);
     await _tapText(tester, 'Eliminar');
     final erased = await StorageService().loadTrainingState();

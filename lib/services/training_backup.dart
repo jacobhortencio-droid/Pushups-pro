@@ -62,6 +62,12 @@ abstract final class TrainingBackup {
       // data through diagnostic or user-facing exceptions.
       throw const FormatException('A cópia não contém JSON válido.');
     }
+    return decodeDocument(json);
+  }
+
+  /// Validates a JSON value from a caller that already enforced the byte limit
+  /// and parsed the document (e.g. the shared backup-format dispatcher).
+  static List<WorkoutRecord> decodeDocument(Object? json) {
     if (json is! Map<String, dynamic> || json['format'] != format) {
       throw const FormatException('O ficheiro não é uma cópia do Flexões Pro.');
     }

@@ -7,6 +7,7 @@ class SettingsScreen extends StatelessWidget {
   final VoidCallback onClearHistory;
   final VoidCallback? onExportHistory;
   final VoidCallback? onImportHistory;
+  final VoidCallback? onExportPreferences;
   final bool historyTransferAvailable;
   final bool historyTransferBusy;
 
@@ -17,6 +18,7 @@ class SettingsScreen extends StatelessWidget {
     required this.onClearHistory,
     this.onExportHistory,
     this.onImportHistory,
+    this.onExportPreferences,
     this.historyTransferAvailable = false,
     this.historyTransferBusy = false,
   });
@@ -26,14 +28,18 @@ class SettingsScreen extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const Text('Contagem & Pausas',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+        const Text(
+          'Contagem & Pausas',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
         const SizedBox(height: 14),
         DropdownButtonFormField<CountingMode>(
+          key: ValueKey(settings.countingMode),
           initialValue: settings.countingMode,
           decoration: const InputDecoration(
-              labelText: 'Modo de contagem preferido',
-              border: OutlineInputBorder()),
+            labelText: 'Modo de contagem preferido',
+            border: OutlineInputBorder(),
+          ),
           items: CountingMode.values
               .map((m) => DropdownMenuItem(value: m, child: Text(m.label)))
               .toList(),
@@ -51,13 +57,16 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<BodyPartTarget>(
+          key: ValueKey(settings.bodyPart),
           initialValue: settings.bodyPart,
           decoration: const InputDecoration(
-              labelText: 'Parte do corpo para toque',
-              border: OutlineInputBorder()),
+            labelText: 'Parte do corpo para toque',
+            border: OutlineInputBorder(),
+          ),
           items: BodyPartTarget.values
               .map(
-                  (b) => DropdownMenuItem(value: b, child: Text(b.instruction)))
+                (b) => DropdownMenuItem(value: b, child: Text(b.instruction)),
+              )
               .toList(),
           onChanged: (v) {
             if (v != null) {
@@ -96,11 +105,14 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<SoundMode>(
+          key: ValueKey(settings.soundMode),
           initialValue: settings.soundMode == SoundMode.voice
               ? SoundMode.beep
               : settings.soundMode,
           decoration: const InputDecoration(
-              labelText: 'Feedback Sonoro', border: OutlineInputBorder()),
+            labelText: 'Feedback Sonoro',
+            border: OutlineInputBorder(),
+          ),
           items: SoundMode.values
               .where((mode) => mode != SoundMode.voice)
               .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
@@ -133,17 +145,25 @@ class SettingsScreen extends StatelessWidget {
         ),
         const Divider(height: 32),
         if (historyTransferAvailable) ...[
-          Text('Cópia do histórico',
-              style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Cópias e importação',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 6),
           const Text(
-            'Guarda apenas os treinos concluídos. A app não envia o ficheiro; guarda-o num local em que confies, pois não é cifrado.',
+            'Podes copiar os treinos concluídos ou, em separado, as definições e rotinas personalizadas. Os ficheiros não são cifrados; escolhe um local em que confies.',
           ),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(
             onPressed: onExportHistory,
             icon: const Icon(Icons.file_download_outlined),
             label: const Text('Exportar histórico'),
+          ),
+          const SizedBox(height: 8),
+          FilledButton.tonalIcon(
+            onPressed: onExportPreferences,
+            icon: const Icon(Icons.tune_outlined),
+            label: const Text('Exportar definições e rotinas'),
           ),
           const SizedBox(height: 8),
           OutlinedButton.icon(
@@ -153,8 +173,9 @@ class SettingsScreen extends StatelessWidget {
           ),
           if (historyTransferBusy)
             Semantics(
-                liveRegion: true,
-                child: const Text('Operação de histórico em curso…')),
+              liveRegion: true,
+              child: const Text('Operação de cópia em curso…'),
+            ),
           const Divider(height: 32),
         ],
         OutlinedButton.icon(

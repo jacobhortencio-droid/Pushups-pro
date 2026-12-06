@@ -1,7 +1,8 @@
 # Roadmap Flexões Pro
-O plano principal continua em docs/FLEXOES_PRO_PLANO_2026-12.md.
+A fonte dos requisitos A01–F10 é [o plano original](docs/FLEXOES_PRO_PLANO_2026-12.md).
+O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_ETAPAS.md).
 
-- Agora: cópia portátil de sessões concluídas (JSON v1 + CSV de versões antigas); preservar dados locais e rejeitar ficheiros inválidos sem alterações. Verificar manifesto final sem microfone e sem permissões de acesso geral ao armazenamento.
-- Próximo: concluir recuperação para definir data e modo imutáveis, evitar que um rascunho recrie histórico apagado e incluir rotinas/preferências numa futura cópia versionada. Exercitar restauração e instalação num Android ARM64 físico.
-- Depois da portabilidade: identidade e assinatura estáveis, verificação de duas versões com histórico preservado. Não mudar main, chave nem publicar em loja sem validação.
-- Produto: plano com calendário, e só depois laboratório de câmara com precisão e latência medidas em aparelhos.
+- Validação em código: histórico/rotinas/definições portáteis, atribuição imutável, bloqueio de rascunho obsoleto, plano Fundação, progresso filtrável, Hoje em movimento reduzível, guia 3D opcional e laboratório de câmara local.
+- Próximo: recuperação assistida de preferências inválidas, migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
+- Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
+- Não criar APK/AAB intermédio. A produção exige ID e assinatura estáveis, ciclo de preservação dos dados, hardware e aprovação de publicação.

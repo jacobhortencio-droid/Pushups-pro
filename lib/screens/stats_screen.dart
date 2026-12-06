@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
 import '../models/workout_models.dart';
+import '../models/foundation_plan.dart';
 import '../services/history_index.dart';
 
 class StatsScreen extends StatefulWidget {
@@ -24,6 +25,28 @@ class StatsScreen extends StatefulWidget {
   State<StatsScreen> createState() => _StatsScreenState();
 }
 
+enum _RecordingFilter {
+  all('Todas as origens'),
+  manual('Contagem manual'),
+  camera('Câmara'),
+  mixed('Câmara e manual'),
+  legacy('Origem não registada');
+
+  const _RecordingFilter(this.label);
+  final String label;
+
+  bool matches(WorkoutRecord record) {
+    final mode = record.attribution?.effectiveMode;
+    return switch (this) {
+      all => true,
+      manual => mode == EffectiveCountingMode.manual,
+      camera => mode == EffectiveCountingMode.camera,
+      mixed => mode == EffectiveCountingMode.mixed,
+      legacy => mode == null,
+    };
+  }
+}
+
 class _StatsScreenState extends State<StatsScreen> {
   static const _periods = [7, 30, 90];
 
@@ -31,6 +54,10 @@ class _StatsScreenState extends State<StatsScreen> {
   late List<WorkoutRecord> _indexedSource;
   late HistoryIndex _index;
   int _visibleRecords = HistoryIndex.pageSize;
+  _RecordingFilter _mode = _RecordingFilter.all;
+  bool _onlyFoundation = false;
+
+  bool get _hasFilter => _mode != _RecordingFilter.all || _onlyFoundation;
 
   @override
   void initState() {
@@ -47,7 +74,75 @@ class _StatsScreenState extends State<StatsScreen> {
 
   void _reindexHistory() {
     _indexedSource = List.of(widget.history, growable: false);
-    _index = HistoryIndex(_indexedSource);
+    _rebuildFilteredIndex();
+  }
+
+  void _rebuildFilteredIndex() {
+    _index = HistoryIndex(_indexedSource.where(
+      (record) =>
+          _mode.matches(record) &&
+          (!_onlyFoundation ||
+              FoundationEnrollment.isSessionId(record.attribution?.routineId)),
+    ));
+  }
+
+  Future<void> _filterHistory() async {
+    var mode = _mode;
+    var onlyFoundation = _onlyFoundation;
+    final selection = await showDialog<(_RecordingFilter, bool)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, choose) => AlertDialog(
+          scrollable: true,
+          title: const Text('Filtrar evolução'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('Origem das repetições'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final item in _RecordingFilter.values)
+                    ChoiceChip(
+                      label: Text(item.label),
+                      selected: item == mode,
+                      onSelected: (selected) {
+                        if (selected) choose(() => mode = item);
+                      },
+                    ),
+                ],
+              ),
+              CheckboxListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Só Fundação Técnica'),
+                value: onlyFoundation,
+                onChanged: (checked) =>
+                    choose(() => onlyFoundation = checked ?? false),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, (mode, onlyFoundation)),
+              child: const Text('Aplicar'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || selection == null) return;
+    setState(() {
+      _mode = selection.$1;
+      _onlyFoundation = selection.$2;
+      _visibleRecords = HistoryIndex.pageSize;
+      _rebuildFilteredIndex();
+    });
   }
 
   Future<void> _showCalendar() async {
@@ -171,10 +266,19 @@ class _StatsScreenState extends State<StatsScreen> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                TextButton.icon(
-                  onPressed: _showCalendar,
-                  icon: const Icon(Icons.calendar_month_outlined),
-                  label: const Text('Calendário de treino'),
+                Wrap(
+                  children: [
+                    TextButton.icon(
+                      onPressed: _showCalendar,
+                      icon: const Icon(Icons.calendar_month_outlined),
+                      label: const Text('Calendário de treino'),
+                    ),
+                    TextButton.icon(
+                      onPressed: _filterHistory,
+                      icon: const Icon(Icons.filter_list),
+                      label: Text(_hasFilter ? 'Filtros ativos' : 'Filtrar'),
+                    ),
+                  ],
                 ),
                 _MetricGrid(
                   repetitions: reps,
@@ -192,18 +296,23 @@ class _StatsScreenState extends State<StatsScreen> {
                   children: [
                     Semantics(
                       header: true,
-                      child: Text('Histórico completo',
+                      child: Text(
+                          _hasFilter
+                              ? 'Histórico filtrado'
+                              : 'Histórico completo',
                           style: theme.textTheme.titleLarge),
                     ),
                     TextButton.icon(
-                      onPressed: history.isEmpty ? null : _copyCsv,
+                      onPressed: _indexedSource.isEmpty ? null : _copyCsv,
                       icon: const Icon(Icons.copy_outlined, size: 18),
                       label: const Text('Copiar CSV'),
                     ),
                   ],
                 ),
                 Text(
-                  'Mostra todos os treinos, independentemente do filtro.',
+                  _hasFilter
+                      ? 'O CSV inclui todos os treinos, sem estes filtros.'
+                      : 'O período altera os gráficos, não a lista completa.',
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 6),
@@ -212,10 +321,13 @@ class _StatsScreenState extends State<StatsScreen> {
           ),
         ),
         if (history.isEmpty)
-          const SliverPadding(
-            padding: EdgeInsets.fromLTRB(16, 12, 16, 20),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
             sliver: SliverToBoxAdapter(
-              child: Center(child: Text('Nenhum registo ainda.')),
+              child: Center(
+                  child: Text(_hasFilter
+                      ? 'Nenhum treino corresponde a estes filtros.'
+                      : 'Nenhum registo ainda.')),
             ),
           )
         else

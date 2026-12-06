@@ -11,6 +11,7 @@ import 'models/foundation_plan.dart';
 import 'screens/natal_screen.dart';
 import 'screens/routines_screen.dart';
 import 'screens/settings_screen.dart';
+import 'screens/preference_import_dialog.dart';
 import 'screens/stats_screen.dart';
 import 'screens/workout_screen.dart';
 import 'screens/guide_screen.dart';
@@ -20,15 +21,42 @@ import 'services/storage_service.dart';
 import 'services/workout_draft_store.dart';
 import 'services/screen_awake.dart';
 import 'services/training_backup.dart';
+import 'services/preference_backup.dart';
 import 'services/training_backup_files.dart';
 import 'services/legacy_training_csv.dart';
 
-List<WorkoutRecord> _parseHistoryFile(String content) {
+typedef _BackupContent = ({
+  List<WorkoutRecord>? history,
+  bool legacy,
+  PreferenceBackup? preferences,
+});
+
+_BackupContent _parseBackupFile(String content) {
   final input = content.startsWith('\uFEFF') ? content.substring(1) : content;
-  return input.trimLeft().startsWith('{')
-      ? TrainingBackup.decode(input)
-      : LegacyTrainingCsv.decode(input);
+  if (!input.trimLeft().startsWith('{')) {
+    return (
+      history: LegacyTrainingCsv.decode(input),
+      legacy: true,
+      preferences: null,
+    );
+  }
+  final document = PreferenceBackup.parseJson(input);
+  if (document is Map<String, dynamic> &&
+      document['format'] == PreferenceBackup.format) {
+    return (
+      history: null,
+      legacy: false,
+      preferences: PreferenceBackup.fromJson(document),
+    );
+  }
+  return (
+    history: TrainingBackup.decodeDocument(document),
+    legacy: false,
+    preferences: null,
+  );
 }
+
+String _encodePreferencesBackup(PreferenceBackup backup) => backup.encode();
 
 void main() {
   runApp(const FlexoesProApp());
@@ -52,6 +80,7 @@ class HomeShell extends StatefulWidget {
   const HomeShell({
     super.key,
     this.historyDecoder,
+    this.decodeBackupInline = false,
     this.storage,
     this.draftStore,
     this.workoutWallClock,
@@ -59,6 +88,8 @@ class HomeShell extends StatefulWidget {
 
   @visibleForTesting
   final Future<List<WorkoutRecord>> Function(String)? historyDecoder;
+  @visibleForTesting
+  final bool decodeBackupInline;
   @visibleForTesting
   final StorageService? storage;
   @visibleForTesting
@@ -317,26 +348,28 @@ class _HomeShellState extends State<HomeShell> {
     } on Object {
       leftovers = true;
     }
-    _notice(leftovers
-        ? 'Histórico apagado. Algumas cópias antigas não foram removidas. Repete a limpeza para tentar de novo.'
-        : 'Histórico apagado. O XP e as conquistas foram mantidos.');
+    _notice(
+      leftovers
+          ? 'Histórico apagado. Algumas cópias antigas não foram removidas. Repete a limpeza para tentar de novo.'
+          : 'Histórico apagado. O XP e as conquistas foram mantidos.',
+    );
   }
 
   String _backupError(Object error) {
     if (error is FormatException) {
-      return 'Ficheiro incompatível ou inválido. Nenhum treino foi alterado.';
+      return 'Ficheiro incompatível ou inválido. Nenhum dado foi alterado.';
     }
     if (error is PlatformException) {
       return switch (error.code) {
         'file_too_large' => 'O ficheiro excede o limite de 4 MB.',
         'picker_unavailable' => 'O seletor de ficheiros do Android não abriu.',
-        'busy' => 'Já tens uma operação de histórico em curso.',
+        'busy' => 'Já tens uma operação de cópia em curso.',
         'invalid_backup' =>
           'O ficheiro está vazio ou não é texto UTF-8 válido.',
         _ => 'Não foi possível aceder ao ficheiro. Tenta outra localização.',
       };
     }
-    return 'Não foi possível concluir a operação do histórico.';
+    return 'Não foi possível concluir a operação da cópia.';
   }
 
   Future<void> _exportHistory() async {
@@ -361,6 +394,88 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  Future<void> _exportPreferences() async {
+    if (_historyTransferBusy) return;
+    setState(() => _historyTransferBusy = true);
+    try {
+      final snapshot = PreferenceBackup.capture(_settings, _routines);
+      final content = widget.decodeBackupInline
+          ? snapshot.encode()
+          : await compute(_encodePreferencesBackup, snapshot);
+      if (!mounted) return;
+      if (await TrainingBackupFiles.save(content, preferences: true)) {
+        _notice('Cópia de definições e rotinas guardada.');
+      }
+    } on Object catch (error) {
+      _notice(_backupError(error));
+    } finally {
+      if (mounted) setState(() => _historyTransferBusy = false);
+    }
+  }
+
+  Future<void> _importPreferences(PreferenceBackup backup) async {
+    final settingsRevision = _settingsRevision;
+    final routinesRevision = _routinesRevision;
+    final expectedSettings = AppSettings.fromJson(_settings.toJson());
+    final expectedRoutines =
+        _routines.map((routine) => routine.frozen()).toList(growable: false);
+    final preview = PreferenceBackupPreview.inspect(
+      expectedSettings,
+      expectedRoutines,
+      backup,
+    );
+    final applied = await showDialog<bool>(
+      barrierDismissible: false,
+      context: context,
+      builder: (_) => PreferenceImportDialog(
+        preview: preview,
+        onApply: (applySettings, addRoutines) async {
+          if (settingsRevision != _settingsRevision ||
+              routinesRevision != _routinesRevision) {
+            return false;
+          }
+          final changes = applySettings ? backup.settings : null;
+          final routines =
+              addRoutines ? List.of(preview.resultingRoutines) : null;
+          final committed = await _storage.savePortablePreferences(
+            expectedSettings: expectedSettings,
+            expectedRoutines: expectedRoutines,
+            settings: changes,
+            routines: routines,
+          );
+          if (committed && mounted) {
+            setState(() {
+              if (changes != null) {
+                _settings = changes;
+                _settingsRevision++;
+              }
+              if (routines != null) {
+                _routines = routines;
+                _routinesRevision++;
+              }
+            });
+            _applyWakelock();
+          } else if (!committed && mounted) {
+            final current = await _storage.loadPreferenceSnapshot();
+            if (mounted &&
+                settingsRevision == _settingsRevision &&
+                routinesRevision == _routinesRevision) {
+              setState(() {
+                _settings = current.settings;
+                _routines = current.routines;
+              });
+              _applyWakelock();
+            }
+          }
+          return committed;
+        },
+      ),
+    );
+    if (applied == true) {
+      _notice('Seleção importada.');
+    }
+  }
+
   Future<void> _importHistory() async {
     if (_historyTransferBusy) return;
     setState(() => _historyTransferBusy = true);
@@ -368,11 +483,16 @@ class _HomeShellState extends State<HomeShell> {
       final raw = await TrainingBackupFiles.open();
       if (raw == null || !mounted) return;
       final decoder = widget.historyDecoder;
-      final imported = decoder == null
-          ? await compute(_parseHistoryFile, raw)
-          : await decoder(raw);
-      final isLegacy =
-          !raw.replaceFirst('\uFEFF', '').trimLeft().startsWith('{');
+      final parsed = widget.decodeBackupInline || decoder != null
+          ? _parseBackupFile(raw)
+          : await compute(_parseBackupFile, raw);
+      if (!mounted) return;
+      if (parsed.preferences case final preferences?) {
+        await _importPreferences(preferences);
+        return;
+      }
+      final imported = decoder == null ? parsed.history! : await decoder(raw);
+      final isLegacy = parsed.legacy;
       await _trainingWrites;
       if (!mounted) return;
       final inspectedState = _training;
@@ -500,6 +620,8 @@ class _HomeShellState extends State<HomeShell> {
         plans: kTrainingPlans,
         challenges: kPushUpChallenges,
         gamification: _gamification,
+        foundation: _training.foundation,
+        onOpenFoundation: () => _selectTab(3),
         onStartWorkout: () => _selectTab(1),
         onStartPlan: (plan) => plan.id == FoundationEnrollment.planId
             ? _selectTab(3)
@@ -579,6 +701,10 @@ class _HomeShellState extends State<HomeShell> {
         onImportHistory: TrainingBackupFiles.supported && !_historyTransferBusy
             ? _importHistory
             : null,
+        onExportPreferences:
+            TrainingBackupFiles.supported && !_historyTransferBusy
+                ? _exportPreferences
+                : null,
         historyTransferAvailable: TrainingBackupFiles.supported,
         historyTransferBusy: _historyTransferBusy,
         onChanged: () {

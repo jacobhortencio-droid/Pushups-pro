@@ -43,3 +43,13 @@ infere precisão global a partir de um vídeo sintético ou do primeiro frame.
 Os itens de conta/sincronização cloud, Wear OS, replay de vídeo, assinaturas e
 publicação dependem do objetivo de produto, material/dispositivos e/ou
 aprovação explícita prevista no plano. Não os habilitar por omissão.
+
+## Evidência de fase: planos no Hoje, preferências e rotinas portáteis
+
+- Hoje distingue sessão disponível, recuperação e conclusão; o atalho abre o plano sem iniciar a câmara.
+- Estatísticas filtram a origem registada e Fundação Técnica. Histórico legado aparece como origem desconhecida; CSV exporta todo o histórico, não os resultados filtrados.
+- A cópia de preferências/rotinas tem formato separado da cópia de treinamentos. Preserva as versões de histórico legadas, apresenta conflitos, não marca nada automaticamente e bloqueia uma prévia desatualizada de alterações.
+- Alterar preferências e adicionar rotinas selecionadas usa uma escrita lógica conjunta. Não é migração de base de dados, transferência por dispositivo ou garantia de downgrade: continuar a guardar a origem até validar a importação em hardware.
+- Não inclui XP, plano ativo, rascunho, credenciais nem permissões. Regras, tempo e validação do APK não foram contornados.
+
+Após corrigir a interação de confirmação de exclusão no teste do ecrã integrado, a suíte completa local passou: 130 testes Flutter. A análise não apresentou erros ou avisos (41 informações). Nenhum APK gerado.

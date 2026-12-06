@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -37,91 +38,190 @@ class TrainingState {
 class StorageService {
   static const _settingsKey = 'flexoes_pro_settings_v1';
   static const _routinesKey = 'flexoes_pro_routines_v1';
+  static const _preferencesBundleKey = 'flexoes_pro_preferences_bundle_v2';
   static const _trainingStateKey = 'flexoes_pro_training_state_v2';
   static const _historyKey = 'flexoes_pro_history_v1';
   static const _natalDoneKey = 'flexoes_pro_natal_v1';
   static const _gamificationKey = 'flexoes_pro_gamification_v1';
 
-  Future<AppSettings> loadSettings() async {
-    final prefs = await SharedPreferences.getInstance();
+  static Future<void>? _preferenceWrites;
+
+  Future<T> _queuePreferences<T>(Future<T> Function() action) {
+    final result = (_preferenceWrites ?? Future<void>.value()).then((_) => action());
+    final drain = result.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    _preferenceWrites = drain;
+    unawaited(drain.then((_) {
+      if (identical(_preferenceWrites, drain)) _preferenceWrites = null;
+    }));
+    return result;
+  }
+
+  Map<String, dynamic>? _readBundle(SharedPreferences prefs) {
+    final stored = prefs.getString(_preferencesBundleKey);
+    if (stored == null) return null;
+    final bundle = jsonDecode(stored);
+    if (bundle is! Map<String, dynamic> ||
+        bundle['version'] != 2 ||
+        bundle['settings'] is! Map<String, dynamic> ||
+        bundle['routines'] is! List) {
+      throw const FormatException('Preferências locais incompatíveis');
+    }
+    return bundle;
+  }
+
+  Future<({AppSettings settings, List<PushUpRoutine> routines})>
+      loadPreferenceSnapshot() => _queuePreferences(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final bundle = _readBundle(prefs);
+        return (
+          settings: _readSettings(prefs, bundle),
+          routines: _readRoutines(prefs, bundle),
+        );
+      });
+
+  Future<AppSettings> loadSettings() => _queuePreferences(() async {
+        final prefs = await SharedPreferences.getInstance();
+        return _readSettings(prefs, _readBundle(prefs));
+      });
+
+  AppSettings _readSettings(
+    SharedPreferences prefs,
+    Map<String, dynamic>? bundle,
+  ) {
+    if (bundle != null) return AppSettings.fromJson(bundle['settings']);
     final raw = prefs.getString(_settingsKey);
     if (raw == null) return AppSettings();
     try {
       return AppSettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-    } catch (_) {
+    } on Object {
       return AppSettings();
     }
   }
 
-  Future<void> _preferenceWrites = Future<void>.value();
+  Future<List<PushUpRoutine>> loadRoutines() => _queuePreferences(() async {
+        final prefs = await SharedPreferences.getInstance();
+        return _readRoutines(prefs, _readBundle(prefs));
+      });
 
-  // Encode before awaiting: settings and routines are mutable in the UI.
-  // Writes and cache reload on failure are serialized, with last intent winning.
-  Future<void> _writePreference(String key, String snapshot) {
-    final write = _preferenceWrites.then((_) async {
-      final prefs = await SharedPreferences.getInstance();
-      try {
-        if (!await prefs.setString(key, snapshot)) {
-          throw StateError('Não foi possível guardar preferências');
-        }
-      } on Object {
-        try {
-          await prefs.reload();
-        } on Object {
-          // The caller presents the retry; do not mask the original error.
-        }
-        rethrow;
-      }
-    });
-    _preferenceWrites =
-        write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
-    return write;
-  }
-
-  Future<void> saveSettings(AppSettings settings) =>
-      _writePreference(_settingsKey, jsonEncode(settings.toJson()));
-
-  Future<List<PushUpRoutine>> loadRoutines() async {
-    final prefs = await SharedPreferences.getInstance();
+  List<PushUpRoutine> _readRoutines(
+    SharedPreferences prefs,
+    Map<String, dynamic>? bundle,
+  ) {
+    if (bundle != null) return _decodeRoutines(bundle['routines']);
     final raw = prefs.getString(_routinesKey);
-    if (raw == null) return List<PushUpRoutine>.from(kDefaultRoutines);
+    if (raw == null) return List.of(kDefaultRoutines);
     try {
-      final list = jsonDecode(raw) as List<dynamic>;
-      final routines = list
-          .map((e) => PushUpRoutine.fromJson(e as Map<String, dynamic>))
-          .map((r) {
-        final rest = r.id == 'free' && !r.isCustom
-            ? 0
-            : r.restSeconds.clamp(0, RoutineLimits.maxRestSeconds).toInt();
-        if (r.restSeconds == rest) {
-          return r;
-        }
-        // Existing custom routines previously allowed a pause outside the
-        // draft format. Keep their ID and series rather than dropping them.
-        return PushUpRoutine(
-          id: r.id,
-          name: r.name,
-          sets: List.unmodifiable(r.sets),
-          restSeconds: rest,
-          description: r.description,
-          isCustom: r.isCustom,
-          natalKey: r.natalKey,
-          archived: r.archived,
-          setRestSeconds: r.setRestSeconds,
-        );
-      }).toList();
-      return routines.isEmpty
-          ? List<PushUpRoutine>.from(kDefaultRoutines)
-          : routines;
-    } catch (_) {
-      return List<PushUpRoutine>.from(kDefaultRoutines);
+      return _decodeRoutines(jsonDecode(raw));
+    } on Object {
+      return List.of(kDefaultRoutines);
     }
   }
 
-  Future<void> saveRoutines(List<PushUpRoutine> routines) => _writePreference(
-        _routinesKey,
-        jsonEncode(routines.map((e) => e.toJson()).toList()),
+  List<PushUpRoutine> _decodeRoutines(Object? decoded) {
+    final routines = (decoded as List)
+        .map((e) => PushUpRoutine.fromJson(e as Map<String, dynamic>))
+        .map((r) {
+      final rest = r.id == 'free' && !r.isCustom
+          ? 0
+          : r.restSeconds.clamp(0, RoutineLimits.maxRestSeconds).toInt();
+      if (r.restSeconds == rest) return r;
+      return PushUpRoutine(
+        id: r.id,
+        name: r.name,
+        sets: List.unmodifiable(r.sets),
+        restSeconds: rest,
+        description: r.description,
+        isCustom: r.isCustom,
+        natalKey: r.natalKey,
+        archived: r.archived,
+        setRestSeconds: r.setRestSeconds,
       );
+    }).toList();
+    return routines.isEmpty ? List.of(kDefaultRoutines) : routines;
+  }
+
+  List<Map<String, dynamic>> _encodeRoutines(List<PushUpRoutine> routines) =>
+      routines.map((routine) => routine.toJson()).toList();
+
+  Future<void> _writePreference(
+    SharedPreferences prefs,
+    String key,
+    String encoded,
+  ) async {
+    try {
+      if (!await prefs.setString(key, encoded)) {
+        throw StateError('Não foi possível guardar preferências');
+      }
+    } on Object {
+      try {
+        await prefs.reload();
+        if (prefs.getString(key) == encoded) return;
+      } on Object {
+        // Preserve the reported write failure.
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> _updatePreference(String key, String field, Object snapshot) =>
+      _queuePreferences(() async {
+        final prefs = await SharedPreferences.getInstance();
+        final bundle = _readBundle(prefs);
+        if (bundle == null) {
+          await _writePreference(prefs, key, jsonEncode(snapshot));
+        } else {
+          await _writePreference(
+            prefs,
+            _preferencesBundleKey,
+            jsonEncode({...bundle, field: snapshot}),
+          );
+        }
+      });
+
+  Future<void> saveSettings(AppSettings settings) =>
+      _updatePreference(_settingsKey, 'settings', settings.toJson());
+
+  Future<void> saveRoutines(List<PushUpRoutine> routines) => _updatePreference(
+        _routinesKey,
+        'routines',
+        _encodeRoutines(routines.map((r) => r.frozen()).toList()),
+      );
+
+  /// Compare and apply only what the person approved. One persistent write
+  /// commits both sections or neither; the old local keys remain recoverable.
+  Future<bool> savePortablePreferences({
+    required AppSettings expectedSettings,
+    required List<PushUpRoutine> expectedRoutines,
+    AppSettings? settings,
+    List<PushUpRoutine>? routines,
+  }) {
+    final expectedSettingsJson = jsonEncode(expectedSettings.toJson());
+    final expectedRoutinesJson = jsonEncode(_encodeRoutines(expectedRoutines));
+    final importedSettings = settings?.toJson();
+    final importedRoutines = routines == null
+        ? null
+        : _encodeRoutines(routines.map((r) => r.frozen()).toList());
+    return _queuePreferences(() async {
+      final prefs = await SharedPreferences.getInstance();
+      final bundle = _readBundle(prefs);
+      final currentSettings = _readSettings(prefs, bundle).toJson();
+      final currentRoutines = _encodeRoutines(_readRoutines(prefs, bundle));
+      if (jsonEncode(currentSettings) != expectedSettingsJson ||
+          jsonEncode(currentRoutines) != expectedRoutinesJson) {
+        return false;
+      }
+      await _writePreference(
+        prefs,
+        _preferencesBundleKey,
+        jsonEncode({
+          'version': 2,
+          'settings': importedSettings ?? currentSettings,
+          'routines': importedRoutines ?? currentRoutines,
+        }),
+      );
+      return true;
+    });
+  }
 
   Future<TrainingState> loadTrainingState() async {
     final prefs = await SharedPreferences.getInstance();
@@ -143,8 +243,9 @@ class StorageService {
             ? null
             : FoundationEnrollment.fromJson(root['foundation']),
         history: (root['history'] as List<dynamic>)
-            .map((entry) =>
-                WorkoutRecord.fromJson(entry as Map<String, dynamic>))
+            .map(
+              (entry) => WorkoutRecord.fromJson(entry as Map<String, dynamic>),
+            )
             .toList(),
         natalDone: _decodeNatal(root['natalDone']),
         gamification: GamificationState.fromJson(
@@ -238,7 +339,8 @@ class StorageService {
       try {
         if (prefs.containsKey(key) && !await prefs.remove(key)) {
           throw StateError(
-              'Não foi possível eliminar uma cópia de recuperação');
+            'Não foi possível eliminar uma cópia de recuperação',
+          );
         }
       } on Object {
         // Failed removals also update the SharedPreferences cache first.

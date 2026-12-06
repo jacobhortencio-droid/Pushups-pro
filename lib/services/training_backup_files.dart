@@ -7,8 +7,12 @@ abstract final class TrainingBackupFiles {
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  static Future<bool> save(String content) async =>
-      await channel.invokeMethod<bool>('export', {'content': content}) ?? false;
+  static Future<bool> save(String content, {bool preferences = false}) async =>
+      await channel.invokeMethod<bool>('export', {
+        'content': content,
+        if (preferences) 'kind': 'preferences',
+      }) ??
+      false;
 
   static Future<String?> open() => channel.invokeMethod<String>('import');
 }

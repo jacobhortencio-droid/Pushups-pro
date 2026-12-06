@@ -181,6 +181,58 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('origem e plano filtram sem reclassificar sessões legadas',
+      (tester) async {
+    final local = DateTime.now();
+    final day = dateWithOffset(0);
+    final withPlan = WorkoutRecord(
+      id: 'based',
+      dateISO: day,
+      routineName: 'Fundação técnica',
+      setsCompleted: const [8],
+      totalReps: 8,
+      durationSec: 20,
+      bodyPart: 'queixo',
+      attribution: WorkoutAttribution(
+        startedAtUtc: local.toUtc(),
+        localDay: day,
+        offsetMinutes: local.timeZoneOffset.inMinutes,
+        routineId: 'foundation_v1_0123456789abcdef0123456789abcdef_0_s',
+        targetSets: const [8],
+        configuredMode: CountingMode.manual,
+        effectiveMode: EffectiveCountingMode.manual,
+        bodyPart: BodyPartTarget.queixo,
+        routineRestSeconds: 45,
+      ),
+    );
+    await openStats(tester, [session('sem origem', 0, 12), withPlan]);
+    final filter = find.widgetWithText(TextButton, 'Filtrar');
+    await tester.ensureVisible(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Origem não registada'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(find.text('Filtros ativos'), findsOneWidget);
+    expect(
+      find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 12 repetições')),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Filtros ativos'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Todas as origens'));
+    await tester.tap(find.text('Só Fundação Técnica'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aplicar'));
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 8 repetições')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('ecrã a 320 dp e texto a 200% sem overflow', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/dashboard_energy_artwork.dart';
 import '../models/workout_models.dart';
+import '../models/foundation_plan.dart';
 
 class DashboardScreen extends StatelessWidget {
   final List<WorkoutRecord> history;
@@ -15,6 +16,8 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback onStartWorkout;
   final ValueChanged<TrainingPlan> onStartPlan;
   final DateTime Function()? clock;
+  final FoundationEnrollment? foundation;
+  final VoidCallback? onOpenFoundation;
 
   const DashboardScreen({
     super.key,
@@ -25,6 +28,8 @@ class DashboardScreen extends StatelessWidget {
     required this.onStartWorkout,
     required this.onStartPlan,
     this.clock,
+    this.foundation,
+    this.onOpenFoundation,
   });
 
   @override
@@ -126,6 +131,11 @@ class DashboardScreen extends StatelessWidget {
               onStartWorkout: onStartWorkout,
             ),
             const SizedBox(height: 18),
+            if (foundation != null && onOpenFoundation != null) ...[
+              _ScheduledSession(
+                  today: now, plan: foundation!, onOpen: onOpenFoundation!),
+              const SizedBox(height: 18),
+            ],
             _ResponsivePair(
               wide: wide,
               primary: _WeekPanel(
@@ -193,6 +203,62 @@ T? _firstPending<T>(List<T> items, bool Function(T) isDone) {
 }
 
 String _dayKey(DateTime day) => day.toIso8601String().substring(0, 10);
+
+class _ScheduledSession extends StatelessWidget {
+  final DateTime today;
+  final FoundationEnrollment plan;
+  final VoidCallback onOpen;
+
+  const _ScheduledSession({
+    required this.today,
+    required this.plan,
+    required this.onOpen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final next = plan.nextDate;
+    final onTrack =
+        next != null && !FoundationEnrollment.day(today).isBefore(next);
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.surface,
+        border: Border.all(color: AppColors.fieldOutline),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('O MEU PLANO',
+              style: Theme.of(context)
+                  .textTheme
+                  .labelLarge
+                  ?.copyWith(color: AppColors.violet)),
+          const SizedBox(height: 5),
+          Text('Fundação Técnica',
+              style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 5),
+          Text(
+            next == null
+                ? 'Plano concluído: ${plan.completedCount} sessões.'
+                : onTrack
+                    ? 'Sessão ${plan.completedCount + 1} de ${FoundationEnrollment.sessionCount} disponível.'
+                    : plan.completedCount > 0
+                        ? 'Recuperação · próxima sessão: ${next.day}/${next.month}.'
+                        : 'Primeira sessão: ${next.day}/${next.month}.',
+          ),
+          TextButton.icon(
+            onPressed: onOpen,
+            icon: const Icon(Icons.event_available_outlined),
+            label: Text(
+                onTrack ? 'Abrir sessão do plano' : 'Ver calendário do plano'),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
 class _ResponsivePair extends StatelessWidget {
   final bool wide;
@@ -266,8 +332,8 @@ class _TrainingHero extends StatelessWidget {
           Text(
             sessionsToday == 0
                 ? latestPrior == null
-                      ? 'Abre o treino e escolhe a contagem manual ou pela câmara.'
-                      : 'Ainda não registaste nenhum treino hoje.'
+                    ? 'Abre o treino e escolhe a contagem manual ou pela câmara.'
+                    : 'Ainda não registaste nenhum treino hoje.'
                 : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
             style: text.bodyLarge?.copyWith(color: AppColors.muted),
           ),
@@ -659,8 +725,7 @@ class _ActivityBars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final reducedMotion =
-        MediaQuery.disableAnimationsOf(context) ||
+    final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
         MediaQuery.accessibleNavigationOf(context);
     if (reducedMotion) {
       return CustomPaint(painter: _ActivityChartPainter(dailyReps, 1));
@@ -696,9 +761,8 @@ class _ActivityChartPainter extends CustomPainter {
       final h = (size.height - 4) * dailyReps[i] / highest * fraction;
       if (h == 0) continue;
       final bar = Paint()
-        ..color = i == dailyReps.length - 1
-            ? AppColors.mint
-            : AppColors.mintStrong;
+        ..color =
+            i == dailyReps.length - 1 ? AppColors.mint : AppColors.mintStrong;
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(cell * (i + 0.24), size.height - h, cell * 0.52, h),
