@@ -23,5 +23,12 @@ Flutter → ML Kit recebe também só o tamanho novo.
   conversor com fotogramas sintéticos. O teste Flutter simula uma câmara HD
   e comprova as dimensões/bytes entregues ao canal de pose. Validar em
   aparelho a precisão a várias distâncias, luz, lentes e rotações antes de
-  anunciar ganhos. A redução de caudal do sensor e a opção de contagem de
-  alta resolução ficam para uma fase posterior.
+  anunciar ganhos. A redução de caudal do sensor fica para outra fase.
+
+A seleção Android ficou disponível no menu de qualidade da câmara. “Análise
+em detalhe” é o modo anterior, integral e predefinido. “Análise mais leve”
+pede o formato NV21 e habilita o conversor desta experiência quando as
+dimensões permitem. Se o modo leve falhar na abertura, tenta novamente na
+mesma resolução de pré-visualização, sem usar a redução. As escolhas de
+análise e pré-visualização são independentes; reaplicar uma não altera a
+outra num aparelho que suporta ambos os modos.

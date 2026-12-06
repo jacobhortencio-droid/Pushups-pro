@@ -214,3 +214,25 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   incluem funções Java em computador e câmara/canal ML simulados em Flutter.
   Ainda falta validação em Android físico e a opção de análise em detalhe.
   Sem APK/AAB intercalar.
+
+### Retoma automática e confirmação de série
+
+- Este passo substitui a regra anterior de reinício sempre manual entre
+  séries em modo Câmara. Numa sessão iniciada pelo utilizador, a câmara é
+  libertada durante a pausa e abre uma vez no fim, se a rota continua visível
+  e a app ficou em primeiro plano. O ecrã de pausa permite desligar a retoma
+  para essa sessão ou voltar ao modo manual. Ir ao fundo, bloquear o ecrã
+  ou fechar a rota impede a reabertura automática nessa pausa.
+- A pausa mostra a série que terminou e o total aceite. O ensaio de duas
+  séries de 10 prova que a pausa começa na décima repetição, que a câmara
+  não inicia antes dos 60 s, e que resultados do segmento anterior não entram
+  na segunda série. O último grupo fecha uma única sessão, com [10, 10] e
+  20 flexões, sem terceira abertura. A combinação real de ecrãs foi
+  exercitada com plugin e resultados de pose simulados.
+- O menu Android da câmara distingue resolução de pré-visualização e análise.
+  “Análise em detalhe” conserva a imagem integral e continua por defeito.
+  “Análise mais leve” seleciona explicitamente NV21 para usar a redução
+  previamente validada a nível de conversor. Se a abertura leve for recusada,
+  tenta detalhe antes de baixar a resolução do ecrã. Não mudou o formato
+  padrão nem se promete deteção de uma pessoa distante.
+- Não houve teste num Android físico, nem APK/AAB intercalar.

@@ -91,6 +91,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool _cooldownActive = false;
   bool _cameraRouteActive = false;
   VoidCallback? _refreshCameraRoute;
+  VoidCallback? _onCameraRestFinished;
+  bool _cameraRestInterrupted = false;
+
+  bool get _cameraForeground {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    return lifecycle == null || lifecycle == AppLifecycleState.resumed;
+  }
+
   _RepSource? _lastRepSource;
   DateTime? _lastRepAt;
   final TouchCounterController _touchCounter = TouchCounterController();
@@ -159,8 +167,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     if (_draftStore != null) {
-      WidgetsBinding.instance.addObserver(this);
       _loadingDraft = true;
       unawaited(_loadDraft());
     }
@@ -168,6 +176,13 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed &&
+        _isResting &&
+        _cameraRouteActive) {
+      // A delayed timer must not turn the lens back on when the user returns.
+      _cameraRestInterrupted = true;
+      _refreshCameraRoute?.call();
+    }
     if (state != AppLifecycleState.resumed &&
         !_mustResolveDraft &&
         _totalRepsSession > 0) {
@@ -459,17 +474,26 @@ class WorkoutScreenState extends State<WorkoutScreen>
   }
 
   Future<void> _openCamera() async {
-    if (_cameraRouteActive || _isResting || _mustResolveDraft) return;
+    if (_cameraRouteActive ||
+        !_cameraForeground ||
+        _isResting ||
+        _mustResolveDraft) {
+      return;
+    }
     final navigator = Navigator.of(context);
     setState(() => _cameraRouteActive = true);
     late final MaterialPageRoute<void> route;
     var betweenSets = false;
+    var autoResume = true; // Applies only to this deliberately opened route.
     var segment = 0;
     final generation = widget.draftGeneration;
     final ui = ValueNotifier((
       progress: _cameraProgress(),
       betweenSets: false,
       restSeconds: null as int?,
+      completedReps: null as int?,
+      autoResume: autoResume,
+      restInterrupted: false,
     ));
 
     void refresh() {
@@ -477,11 +501,15 @@ class WorkoutScreenState extends State<WorkoutScreen>
         progress: _cameraProgress(),
         betweenSets: betweenSets,
         restSeconds: _isResting ? _restRemaining : null,
+        completedReps: _completedSetsReps.lastOrNull,
+        autoResume: autoResume,
+        restInterrupted: _cameraRestInterrupted,
       );
     }
 
     ValueChanged<PushUpPoseResult> forSegment(int cameraSegment) => (result) {
           if (!mounted ||
+              !_cameraForeground ||
               !route.isCurrent ||
               widget.draftGeneration != generation ||
               cameraSegment != segment ||
@@ -498,6 +526,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
           }
           if (_isResting) {
             betweenSets = true;
+            _cameraRestInterrupted = !_cameraForeground;
             // Discard any final in-flight result from this camera segment.
             segment++;
           }
@@ -505,7 +534,28 @@ class WorkoutScreenState extends State<WorkoutScreen>
         };
 
     var onPoseResult = forSegment(segment);
+
+    bool resumeNextSegment() {
+      if (!mounted ||
+          !_cameraForeground ||
+          !route.isCurrent ||
+          !betweenSets ||
+          _isResting ||
+          _mustResolveDraft ||
+          widget.draftGeneration != generation) {
+        return false;
+      }
+      betweenSets = false;
+      onPoseResult = forSegment(segment);
+      refresh();
+      return true;
+    }
+
     _refreshCameraRoute = refresh;
+    _onCameraRestFinished = () {
+      if (autoResume && !_cameraRestInterrupted && resumeNextSegment()) return;
+      refresh();
+    };
     route = MaterialPageRoute<void>(
       builder: (_) => ValueListenableBuilder(
         valueListenable: ui,
@@ -516,20 +566,15 @@ class WorkoutScreenState extends State<WorkoutScreen>
                   time: state.restSeconds == null
                       ? null
                       : _fmt(state.restSeconds!),
+                  completedReps: state.completedReps,
+                  autoResume: state.autoResume,
+                  restInterrupted: state.restInterrupted,
                   onSkip: _endRest,
-                  onStart: () {
-                    if (!mounted ||
-                        !route.isCurrent ||
-                        !betweenSets ||
-                        _isResting ||
-                        _mustResolveDraft ||
-                        widget.draftGeneration != generation) {
-                      return;
-                    }
-                    betweenSets = false;
-                    onPoseResult = forSegment(segment);
+                  onAutoResumeChanged: (value) {
+                    autoResume = value;
                     refresh();
                   },
+                  onStart: resumeNextSegment,
                 )
               : null;
           return widget.cameraBuilder
@@ -546,6 +591,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       await navigator.push(route);
     } finally {
       _refreshCameraRoute = null;
+      _onCameraRestFinished = null;
       if (mounted) setState(() => _cameraRouteActive = false);
       // The route can still be visible during its exit transition.
       await route.completed;
@@ -627,7 +673,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _isResting = false;
       _restDeadline = null;
     });
-    _refreshCameraRoute?.call();
+    _onCameraRestFinished?.call();
     widget.feedback.onRestFinished(widget.settings);
     _checkpoint();
   }
@@ -1352,14 +1398,22 @@ class _CameraRestView extends StatelessWidget {
   const _CameraRestView({
     required this.progress,
     required this.time,
+    required this.completedReps,
+    required this.autoResume,
+    required this.restInterrupted,
     required this.onSkip,
     required this.onStart,
+    required this.onAutoResumeChanged,
   });
 
   final WorkoutCameraProgress progress;
   final String? time;
+  final int? completedReps;
+  final bool autoResume;
+  final bool restInterrupted;
   final VoidCallback onSkip;
   final VoidCallback onStart;
+  final ValueChanged<bool> onAutoResumeChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -1379,19 +1433,35 @@ class _CameraRestView extends StatelessWidget {
                 if (time case final remaining?)
                   Text(remaining, style: theme.displayMedium),
                 const SizedBox(height: 12),
+                if (completedReps case final reps?)
+                  Text(
+                    'Série ${progress.setNumber - 1} concluída · '
+                    '$reps ${reps == 1 ? 'flexão' : 'flexões'}',
+                    textAlign: TextAlign.center,
+                    style: theme.titleMedium,
+                  ),
                 Text(
                   'Próxima série: ${progress.setNumber} de ${progress.setCount}'
                   ' · ${progress.target} repetições',
                   textAlign: TextAlign.center,
                 ),
                 const SizedBox(height: 8),
-                const Text('A câmara está em pausa.',
-                    textAlign: TextAlign.center),
-                const SizedBox(height: 20),
-                if (resting)
+                Text(
+                  resting && autoResume && !restInterrupted
+                      ? 'A câmara está desligada e volta no fim da pausa.'
+                      : 'A câmara está desligada. Podes retomá-la manualmente.',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                if (resting) ...[
+                  SwitchListTile(
+                    title: const Text('Retomar câmara automaticamente'),
+                    value: autoResume && !restInterrupted,
+                    onChanged: restInterrupted ? null : onAutoResumeChanged,
+                  ),
                   OutlinedButton(
-                      onPressed: onSkip, child: const Text('Saltar pausa'))
-                else
+                      onPressed: onSkip, child: const Text('Saltar pausa')),
+                ] else
                   FilledButton.icon(
                     onPressed: onStart,
                     icon: const Icon(Icons.videocam_outlined),

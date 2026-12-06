@@ -256,7 +256,7 @@ void main() {
   });
 
   testWidgets(
-      'câmara mostra a série real e espera início explícito depois da pausa',
+      'câmara mostra a série real e permite desligar a retoma automática',
       (tester) async {
     final workout = _Workout(tester);
     await workout.show([3, 2], routineRestSeconds: 5);
@@ -275,6 +275,8 @@ void main() {
     await tester.pump();
     expect(find.text('Próxima série: 2 de 2 · 2 repetições'), findsOneWidget);
     expect(find.text('00:05'), findsOneWidget);
+    expect(find.text('Série 1 concluída · 3 flexões'), findsOneWidget);
+    await workout.tap('Retomar câmara automaticamente');
     workout.cameraRep(); // o último quadro da primeira série não passa na pausa
     await workout.advance(const Duration(seconds: 2));
     expect(find.text('00:03'), findsOneWidget);
@@ -295,6 +297,85 @@ void main() {
     expect(workout.finishes.single.sets, [3, 2]);
     expect(workout.finishes.single.total, 5);
     expect(find.text('Contar com câmara'), findsOneWidget);
+    await workout.close();
+  });
+
+  testWidgets('dez flexões fecham uma série e a câmara retoma ao fim de 60 s',
+      (tester) async {
+    final workout = _Workout(tester);
+    await workout.show([10, 10], countingMode: CountingMode.camera);
+    await workout.tap('Contar com câmara');
+    await tester.pumpAndSettle();
+    for (var rep = 0; rep < 9; rep++) {
+      workout.cameraRep();
+    }
+    await tester.pump();
+    expect(find.text('Teste: 1/2 · 9/10'), findsOneWidget);
+    expect(workout.finishes, isEmpty);
+    workout.cameraRep(completed: false);
+    workout.cameraRep();
+    await tester.pump();
+    expect(find.text('Série 1 concluída · 10 flexões'), findsOneWidget);
+    expect(find.text('01:00'), findsOneWidget);
+    expect(workout.finishes, isEmpty);
+    workout.cameraRep();
+    await workout.advance(const Duration(seconds: 59));
+    expect(find.text('00:01'), findsOneWidget);
+    expect(workout.poseCallbacks, hasLength(1));
+
+    await workout.advance(const Duration(seconds: 1));
+    expect(find.text('Teste: 2/2 · 0/10'), findsOneWidget);
+    expect(workout.poseCallbacks, hasLength(2));
+    workout.cameraRep();
+    await tester.pump();
+    expect(find.text('Teste: 2/2 · 0/10'), findsOneWidget);
+    for (var rep = 0; rep < 10; rep++) {
+      workout.cameraRep(route: 1);
+    }
+    workout.cameraRep(route: 1);
+    await tester.pumpAndSettle();
+    expect(workout.finishes.single.sets, [10, 10]);
+    expect(workout.finishes.single.total, 20);
+    expect(
+        workout.poseCallbacks, hasLength(2)); // sem pausa após a última série
+    await workout.close();
+  });
+
+  testWidgets('não retoma a câmara se o utilizador saiu durante a pausa',
+      (tester) async {
+    final workout = _Workout(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await workout.show([1, 1], routineRestSeconds: 5);
+    await workout.tap('Contar com câmara');
+    await tester.pumpAndSettle();
+    workout.cameraRep();
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await workout.advance(const Duration(seconds: 3));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await workout.advance(const Duration(seconds: 2));
+    expect(workout.poseCallbacks, hasLength(1));
+    expect(find.text('Pausa concluída'), findsOneWidget);
+    await workout.tap('Iniciar próxima série com câmara');
+    expect(workout.poseCallbacks, hasLength(2));
+    await workout.close();
+  });
+
+  testWidgets('voltar ao modo manual cancela a retoma da câmara',
+      (tester) async {
+    final workout = _Workout(tester);
+    await workout.show([1, 1], routineRestSeconds: 5);
+    await workout.tap('Contar com câmara');
+    await tester.pumpAndSettle();
+    workout.cameraRep();
+    await tester.pump();
+    await workout.tap('Voltar ao treino manual');
+    await tester.pumpAndSettle();
+    await workout.advance(const Duration(seconds: 5));
+    expect(workout.poseCallbacks, hasLength(1));
+    expect(find.text('Contar com câmara'), findsOneWidget);
+    await workout.tap('+1 flexão');
+    expect(workout.finishes.single.sets, [1, 1]);
     await workout.close();
   });
 

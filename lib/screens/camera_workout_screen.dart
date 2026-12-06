@@ -22,6 +22,15 @@ enum _CameraQuality {
   final ResolutionPreset preset;
 }
 
+enum _CameraAnalysis {
+  detailed('Análise em detalhe', ImageFormatGroup.yuv420),
+  light('Análise mais leve', ImageFormatGroup.nv21);
+
+  const _CameraAnalysis(this.label, this.format);
+  final String label;
+  final ImageFormatGroup format;
+}
+
 enum _StreamHealth {
   waiting,
   receiving,
@@ -98,6 +107,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   Duration? _lastLightSample;
   _CameraQuality _quality = _CameraQuality.sharp;
   _CameraQuality _activeQuality = _CameraQuality.sharp;
+  // Keep the previous full-detail behaviour, especially for distant poses.
+  _CameraAnalysis _analysis = _CameraAnalysis.detailed;
   int _hudConfidence = 0;
   final _frameClock = Stopwatch()..start();
   final _frameEpoch = DateTime.utc(2000);
@@ -196,16 +207,24 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       _preferredCamera = camera;
       final android = defaultTargetPlatform == TargetPlatform.android;
       final quality = _quality;
-      for (final attempt in [
-        quality,
-        if (quality != _CameraQuality.smooth) _CameraQuality.smooth,
-      ]) {
+      final analysis = _analysis;
+      final attempts = [
+        for (final preset in [
+          quality,
+          if (quality != _CameraQuality.smooth) _CameraQuality.smooth,
+        ]) ...[
+          (quality: preset, analysis: analysis),
+          if (android && analysis == _CameraAnalysis.light)
+            (quality: preset, analysis: _CameraAnalysis.detailed),
+        ],
+      ];
+      for (final attempt in attempts) {
         final controller = CameraController(
           camera,
-          attempt.preset,
+          attempt.quality.preset,
           enableAudio: false,
           imageFormatGroup:
-              android ? ImageFormatGroup.yuv420 : ImageFormatGroup.bgra8888,
+              android ? attempt.analysis.format : ImageFormatGroup.bgra8888,
         );
         pending = controller;
         try {
@@ -217,7 +236,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           if (!_isCurrent(generation)) return;
           setState(() {
             _controller = controller;
-            _activeQuality = attempt;
+            _activeQuality = attempt.quality;
+            _analysis = attempt.analysis;
           });
           _setScreenAwake(true);
           _startFrameWatchdog(generation);
@@ -226,7 +246,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         } catch (error) {
           if (!_isCurrent(generation) ||
               _isPermissionError(error) ||
-              attempt == _CameraQuality.smooth) {
+              attempt == attempts.last) {
             rethrow;
           }
           pending = null;
@@ -485,6 +505,18 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _restartCamera('A ajustar a qualidade…');
   }
 
+  void _changeCameraOption(Object option) {
+    if (option is _CameraQuality) {
+      _changeQuality(option);
+    } else if (option is _CameraAnalysis &&
+        _foreground &&
+        _controller != null &&
+        option != _analysis) {
+      _analysis = option;
+      _restartCamera('A ajustar a análise…');
+    }
+  }
+
   void _clearFrameState() {
     _openingWatchdog?.cancel();
     _frameWatchdog?.cancel();
@@ -632,10 +664,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
               icon: Icon(_framingLab ? Icons.check : Icons.center_focus_weak),
             ),
           if (controller != null)
-            PopupMenuButton<_CameraQuality>(
+            PopupMenuButton<Object>(
               tooltip: 'Qualidade da câmara',
               icon: const Icon(Icons.hd_outlined),
-              onSelected: _changeQuality,
+              onSelected: _changeCameraOption,
               itemBuilder: (_) => [
                 for (final quality in _CameraQuality.values)
                   CheckedPopupMenuItem(
@@ -643,6 +675,15 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                     checked: quality == _activeQuality,
                     child: Text(quality.label),
                   ),
+                if (defaultTargetPlatform == TargetPlatform.android) ...[
+                  const PopupMenuDivider(),
+                  for (final analysis in _CameraAnalysis.values)
+                    CheckedPopupMenuItem(
+                      value: analysis,
+                      checked: analysis == _analysis,
+                      child: Text(analysis.label),
+                    ),
+                ],
               ],
             ),
           if (controller != null && _cameras.length > 1)

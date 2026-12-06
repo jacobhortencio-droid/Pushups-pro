@@ -5,7 +5,11 @@ import 'dart:typed_data';
 // The platform interface is used only to replace the device plugin in tests.
 // ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
+import 'package:flexoes_pro/core/workout/push_up_pose_counter.dart';
+import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/screens/camera_workout_screen.dart';
+import 'package:flexoes_pro/screens/workout_screen.dart';
+import 'package:flexoes_pro/services/feedback_service.dart';
 import 'package:flexoes_pro/services/screen_awake.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show DeviceOrientation, MethodChannel;
@@ -17,7 +21,9 @@ class _FakeCamera extends CameraPlatform {
   final stoppedIds = <int>[];
   final openedIds = <int>[];
   final presets = <ResolutionPreset?>[];
+  final formats = <ImageFormatGroup>[];
   bool rejectHd = false;
+  bool rejectLight = false;
   int previewWidth = 640;
   int previewHeight = 480;
   final _frames = <int, StreamController<CameraImageData>>{};
@@ -58,6 +64,10 @@ class _FakeCamera extends CameraPlatform {
     int cameraId, {
     ImageFormatGroup imageFormatGroup = ImageFormatGroup.unknown,
   }) async {
+    formats.add(imageFormatGroup);
+    if (rejectLight && imageFormatGroup == ImageFormatGroup.nv21) {
+      throw CameraException('AnalysisFormatUnsupported', 'NV21 unavailable');
+    }
     if (cameraId == 1) await firstInitialization?.future;
   }
 
@@ -215,6 +225,87 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
     expect(wakeCalls, [true, false, true, false]);
+  });
+
+  testWidgets(
+      'treino mantém a câmara desligada por 60 s e abre a próxima série',
+      (tester) async {
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    const routine = PushUpRoutine(
+      id: 'simulado',
+      name: 'Duas séries de 10',
+      sets: [10, 10],
+      restSeconds: 60,
+      description: '',
+    );
+    const completedRep = PushUpPoseResult(
+      phase: PushUpPhase.top,
+      confidence: .9,
+      repCompleted: true,
+      message: 'Teste',
+    );
+    var time = DateTime.utc(2026, 12, 6);
+    final finishes = <List<int>>[];
+    late ValueChanged<PushUpPoseResult> reportPose;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: WorkoutScreen(
+          activeRoutine: routine,
+          routines: const [routine],
+          settings: AppSettings(
+            countingMode: CountingMode.camera,
+            soundMode: SoundMode.mute,
+            vibrate: false,
+          ),
+          feedback: FeedbackService(),
+          clock: () => time,
+          onSelectRoutine: (_) {},
+          onFinishWorkout: (sets, total, _) {
+            expect(total, 20);
+            finishes.add(sets);
+          },
+          cameraBuilder: (report, progress, paused) {
+            reportPose = report;
+            return CameraWorkoutScreen(
+              onPoseResult: report,
+              progress: progress,
+              pausedContent: paused,
+            );
+          },
+        ),
+      ),
+    ));
+    await tester.tap(find.text('Contar com câmara'));
+    await tester.pumpAndSettle();
+    expect(camera.streamingIds, [1]);
+    final first = reportPose;
+    for (var rep = 0; rep < 10; rep++) {
+      first(completedRep);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Série 1 concluída · 10 flexões'), findsOneWidget);
+    expect(camera.stoppedIds, [1]);
+    expect(camera.disposedIds, [1]);
+    time = time.add(const Duration(seconds: 59));
+    await tester.pump(const Duration(seconds: 59));
+    expect(camera.openedIds, [1]);
+    time = time.add(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(camera.streamingIds, [1, 2]);
+    first(completedRep); // resultado atrasado da primeira série
+    await tester.pump();
+    expect(find.text('Série 2 de 2 · 0 / 10 repetições'), findsOneWidget);
+    for (var rep = 0; rep < 10; rep++) {
+      reportPose(completedRep);
+    }
+    await tester.pumpAndSettle();
+    expect(finishes, [
+      [10, 10]
+    ]);
+    expect(camera.openedIds, [1, 2]); // não abre uma terceira vez
+    expect(camera.disposedIds, [1, 2]);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('reinicia a pré-visualização ao regressar de segundo plano', (
@@ -590,9 +681,19 @@ void main() {
       return <Object>[];
     });
     await open(tester);
+    expect(camera.formats, [ImageFormatGroup.yuv420]);
+    await tester.tap(find.byTooltip('Qualidade da câmara'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.ancestor(
+      of: find.text('Análise mais leve'),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    ));
+    await tester.pumpAndSettle();
+    expect(camera.formats, [ImageFormatGroup.yuv420, ImageFormatGroup.nv21]);
+    expect(camera.presets, [ResolutionPreset.high, ResolutionPreset.high]);
     await tester.tap(find.byTooltip('Testar enquadramento'));
     await tester.pumpAndSettle();
-    camera.emitFrame(1, size: 640, height: 360, light: 150);
+    camera.emitFrame(2, size: 640, height: 360, light: 150);
     await tester.pumpAndSettle();
     expect(find.text('Pré-visualização: 1280 × 720'), findsOneWidget);
     expect(find.text('Imagem para análise: 640 × 360'), findsOneWidget);
@@ -603,7 +704,30 @@ void main() {
     expect(metadata['bytes_per_row'], 640);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
-    expect(camera.disposedIds, [1]);
+    expect(camera.disposedIds, [1, 2]);
+  });
+
+  testWidgets('mantém a pré-visualização HD se a análise leve falhar',
+      (tester) async {
+    camera.rejectLight = true;
+    await open(tester);
+    await tester.tap(find.byTooltip('Qualidade da câmara'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.ancestor(
+      of: find.text('Análise mais leve'),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    ));
+    await tester.pumpAndSettle();
+    expect(camera.formats, [
+      ImageFormatGroup.yuv420,
+      ImageFormatGroup.nv21,
+      ImageFormatGroup.yuv420,
+    ]);
+    expect(camera.presets, List.filled(3, ResolutionPreset.high));
+    expect(camera.streamingIds, [1, 3]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(camera.disposedIds, [1, 2, 3]);
   });
 
   testWidgets('laboratório mostra a câmara real sem alimentar a contagem',
