@@ -199,3 +199,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - A base ativa e o arranque não mudaram. Ainda faltam validação num Android
   físico e um mecanismo explícito de recuperação antes de qualquer promoção.
   Nenhum APK/AAB foi gerado.
+
+### Pré-visualização e resolução de análise separadas
+
+- A configuração da pré-visualização não muda. No Camera2 Android, imagens
+  NV21 suficientemente grandes podem ser compactadas ainda no código nativo,
+  antes do Flutter; preservam todo o enquadramento e os metadados de rotação.
+  O laboratório distingue as dimensões da pré-visualização e da análise.
+- No cenário 1280 × 720 → 640 × 360, cada fotograma NV21 transporta
+  345 600 bytes em vez de 1 382 400. Testes sintéticos conferem planos
+  separados e intercalados, padding, ordem VU, limites e entrada truncada.
+- Este passo não muda o tamanho do stream do sensor, não mede fluidez,
+  aquecimento ou precisão em pessoas e não ativa CameraX. As verificações
+  incluem funções Java em computador e câmara/canal ML simulados em Flutter.
+  Ainda falta validação em Android físico e a opção de análise em detalhe.
+  Sem APK/AAB intercalar.

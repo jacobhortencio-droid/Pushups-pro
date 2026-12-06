@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.Test;
+import org.mockito.ArgumentCaptor;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 
@@ -70,7 +71,7 @@ public class ImageStreamReaderTest {
 
     // Note: the code for getImage() was previously inlined, with uSize set to one less than
     // getImage() calculates (see function implementation)
-    Image mockImage = ImageStreamReaderTestUtils.getImage(1280, 720, 256, ImageFormat.YUV_420_888);
+    Image mockImage = ImageStreamReaderTestUtils.getImage(640, 480, 256, ImageFormat.YUV_420_888);
 
     CameraCaptureProperties mockCaptureProps = mock(CameraCaptureProperties.class);
     EventChannel.EventSink mockEventSink = mock(EventChannel.EventSink.class);
@@ -80,6 +81,33 @@ public class ImageStreamReaderTest {
     verify(mockImageStreamReaderUtils)
         .yuv420ThreePlanesToNV21(
             mockImage.getPlanes(), mockImage.getWidth(), mockImage.getHeight());
+  }
+
+  @Test
+  public void onImageAvailable_sendsPackedAnalysisDimensionsInsteadOfCaptureDimensions() {
+    ImageReader mockReader = mock(ImageReader.class);
+    ImageStreamReaderUtils mockUtils = mock(ImageStreamReaderUtils.class);
+    ImageStreamReader reader = new ImageStreamReader(mockReader, ImageFormat.NV21, mockUtils);
+    reader.handler = mock(Handler.class);
+    when(reader.handler.post(any(Runnable.class))).thenAnswer(invocation -> {
+      invocation.<Runnable>getArgument(0).run();
+      return true;
+    });
+    Image image = ImageStreamReaderTestUtils.getImage(1280, 720, 256, ImageFormat.YUV_420_888);
+    EventChannel.EventSink sink = mock(EventChannel.EventSink.class);
+    reader.onImageAvailable(image, new CameraCaptureProperties(), sink);
+
+    ArgumentCaptor<Object> captured = ArgumentCaptor.forClass(Object.class);
+    verify(sink).success(captured.capture());
+    Map<?, ?> event = (Map<?, ?>) captured.getValue();
+    assertEquals(640, event.get("width"));
+    assertEquals(360, event.get("height"));
+    assertEquals(ImageFormat.NV21, event.get("format"));
+    Map<?, ?> plane = (Map<?, ?>) ((List<?>) event.get("planes")).get(0);
+    assertEquals(640, plane.get("bytesPerRow"));
+    assertEquals(345600, ((byte[]) plane.get("bytes")).length);
+    verify(image).close();
+    verify(mockUtils, never()).yuv420ThreePlanesToNV21(any(), anyInt(), anyInt());
   }
 
   /** If we are requesting YUV420, then we should send the 3-plane image as it is. */

@@ -18,6 +18,8 @@ class _FakeCamera extends CameraPlatform {
   final openedIds = <int>[];
   final presets = <ResolutionPreset?>[];
   bool rejectHd = false;
+  int previewWidth = 640;
+  int previewHeight = 480;
   final _frames = <int, StreamController<CameraImageData>>{};
   Completer<void>? firstInitialization;
   final orientations =
@@ -64,8 +66,8 @@ class _FakeCamera extends CameraPlatform {
       Stream.value(
         CameraInitializedEvent(
           cameraId,
-          640,
-          480,
+          previewWidth.toDouble(),
+          previewHeight.toDouble(),
           ExposureMode.auto,
           false,
           FocusMode.auto,
@@ -99,22 +101,27 @@ class _FakeCamera extends CameraPlatform {
     return controller.stream;
   }
 
-  void emitFrame(int cameraId,
-          {bool invalid = false, int size = 4, int light = 0}) =>
-      _frames[cameraId]!.add(
-        CameraImageData(
-          format: const CameraImageFormat(ImageFormatGroup.nv21, raw: 17),
-          planes: [
-            CameraImagePlane(
-              bytes: Uint8List(invalid ? 3 : size * size * 3 ~/ 2)
-                ..fillRange(0, invalid ? 3 : size * size * 3 ~/ 2, light),
-              bytesPerRow: size,
-            )
-          ],
-          height: size,
-          width: size,
+  void emitFrame(
+    int cameraId, {
+    bool invalid = false,
+    int size = 4,
+    int? height,
+    int light = 0,
+  }) {
+    final rows = height ?? size;
+    final length = invalid ? 3 : size * rows * 3 ~/ 2;
+    _frames[cameraId]!.add(CameraImageData(
+      format: const CameraImageFormat(ImageFormatGroup.nv21, raw: 17),
+      planes: [
+        CameraImagePlane(
+          bytes: Uint8List(length)..fillRange(0, length, light),
+          bytesPerRow: size,
         ),
-      );
+      ],
+      height: rows,
+      width: size,
+    ));
+  }
 
   @override
   Widget buildPreview(int cameraId) =>
@@ -569,6 +576,34 @@ void main() {
     expect(find.textContaining('a análise deixou de responder'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('laboratório distingue preview HD e análise mais leve',
+      (tester) async {
+    camera.previewWidth = 1280;
+    camera.previewHeight = 720;
+    Map<Object?, Object?>? imageData;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      imageData = (call.arguments as Map)['imageData'] as Map<Object?, Object?>;
+      return <Object>[];
+    });
+    await open(tester);
+    await tester.tap(find.byTooltip('Testar enquadramento'));
+    await tester.pumpAndSettle();
+    camera.emitFrame(1, size: 640, height: 360, light: 150);
+    await tester.pumpAndSettle();
+    expect(find.text('Pré-visualização: 1280 × 720'), findsOneWidget);
+    expect(find.text('Imagem para análise: 640 × 360'), findsOneWidget);
+    expect((imageData!['bytes'] as Uint8List).length, 345600);
+    final metadata = imageData!['metadata'] as Map;
+    expect(metadata['width'], 640);
+    expect(metadata['height'], 360);
+    expect(metadata['bytes_per_row'], 640);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(camera.disposedIds, [1]);
   });
 
   testWidgets('laboratório mostra a câmara real sem alimentar a contagem',

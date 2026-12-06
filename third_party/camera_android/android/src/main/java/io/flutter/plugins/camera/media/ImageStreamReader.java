@@ -17,6 +17,7 @@ import androidx.annotation.VisibleForTesting;
 import io.flutter.plugin.common.EventChannel;
 import io.flutter.plugins.camera.types.CameraCaptureProperties;
 import java.lang.ref.WeakReference;
+import java.nio.BufferUnderflowException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -116,11 +117,17 @@ public class ImageStreamReader {
     try {
       // Get plane data ready
       if (dartImageFormat == ImageFormat.NV21) {
-        imageBuffer.put("planes", parsePlanesForNv21(image));
+        List<Map<String, Object>> planes = parsePlanesForNv21(image);
+        int analysisWidth = (int) planes.get(0).get("bytesPerRow");
+        imageBuffer.put("width", analysisWidth);
+        imageBuffer.put(
+            "height", analysisWidth == image.getWidth() ? image.getHeight() : image.getHeight() / 2);
+        imageBuffer.put("planes", planes);
       } else {
         imageBuffer.put("planes", parsePlanesForYuvOrJpeg(image));
       }
-    } catch (IllegalStateException e) {
+    } catch (IllegalStateException | IllegalArgumentException | IndexOutOfBoundsException
+        | BufferUnderflowException e) {
       // Handle "buffer is inaccessible" errors that can happen on some devices from
       // ImageStreamReaderUtils.yuv420ThreePlanesToNV21()
       final Handler handler =
@@ -128,9 +135,11 @@ public class ImageStreamReader {
       handler.post(
           () ->
               imageStreamSink.error(
-                  "IllegalStateException",
-                  "Caught IllegalStateException: " + e.getMessage(),
+                  "FrameUnavailable",
+                  "Unable to read the camera frame",
                   null));
+      // Do not send a second event containing partially populated metadata.
+      return;
     } finally {
       image.close();
     }
@@ -214,17 +223,32 @@ public class ImageStreamReader {
   public List<Map<String, Object>> parsePlanesForNv21(@NonNull Image image) {
     List<Map<String, Object>> planes = new ArrayList<>();
 
-    // We will convert the YUV data to NV21 which is a single-plane image
-    ByteBuffer bytes =
-        imageStreamReaderUtils.yuv420ThreePlanesToNV21(
-            image.getPlanes(), image.getWidth(), image.getHeight());
+    int width = image.getWidth();
+    int height = image.getHeight();
+    Image.Plane[] source = image.getPlanes();
+    byte[] bytes = null;
+    if (AnalysisNv21.shouldReduce(width, height) && source.length == 3) {
+      bytes = AnalysisNv21.reduce(
+          width, height, analysisPlane(source[0]), analysisPlane(source[1]), analysisPlane(source[2]));
+    }
+    int bytesPerRow;
+    if (bytes == null) {
+      bytes = imageStreamReaderUtils.yuv420ThreePlanesToNV21(source, width, height).array();
+      bytesPerRow = width;
+    } else {
+      bytesPerRow = width / 2;
+    }
 
     Map<String, Object> planeBuffer = new HashMap<>();
-    planeBuffer.put("bytesPerRow", image.getWidth());
+    planeBuffer.put("bytesPerRow", bytesPerRow);
     planeBuffer.put("bytesPerPixel", 1);
-    planeBuffer.put("bytes", bytes.array());
+    planeBuffer.put("bytes", bytes);
     planes.add(planeBuffer);
     return planes;
+  }
+
+  private static AnalysisNv21.Plane analysisPlane(Image.Plane plane) {
+    return new AnalysisNv21.Plane(plane.getBuffer(), plane.getRowStride(), plane.getPixelStride());
   }
 
   /** Returns the image reader surface. */
