@@ -291,40 +291,29 @@ class StorageService {
   Future<TrainingState> loadTrainingState() async {
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_trainingStateKey);
-    if (saved != null) {
-      // An unreadable current snapshot must not silently become empty and
-      // later overwrite the only copy. Let the shell show a retry state.
-      final root = jsonDecode(saved) as Map<String, dynamic>;
-      if (root['version'] != 2) {
-        throw const FormatException('Versão de treino incompatível');
-      }
-      final draftGeneration = root['draftGeneration'] ?? 0;
-      if (draftGeneration is! int || draftGeneration < 0) {
-        throw const FormatException('Geração de rascunho inválida');
-      }
-      return TrainingState(
-        draftGeneration: draftGeneration,
-        foundation: root['foundation'] == null
-            ? null
-            : FoundationEnrollment.fromJson(root['foundation']),
-        history: (root['history'] as List<dynamic>)
-            .map(
-              (entry) => WorkoutRecord.fromJson(entry as Map<String, dynamic>),
-            )
-            .toList(),
-        natalDone: _decodeNatal(root['natalDone']),
-        gamification: GamificationState.fromJson(
-          root['gamification'] as Map<String, dynamic>,
-        ),
-        legacyRecoveryNeeded: root['legacyRecoveryNeeded'] == true,
-      );
-    }
+    if (saved != null) return decodeTrainingState(saved: saved);
+    return decodeTrainingState(
+      oldHistory: prefs.getString(_historyKey),
+      oldNatal: prefs.getString(_natalDoneKey),
+      oldGamification: prefs.getString(_gamificationKey),
+    );
+  }
+
+  /// Shared domain decoder for app boot and read-only migration verification.
+  /// App boot may show a partially recoverable legacy snapshot; migration
+  /// must additionally reject [TrainingState.legacyRecoveryNeeded].
+  static TrainingState decodeTrainingState({
+    String? saved,
+    String? oldHistory,
+    String? oldNatal,
+    String? oldGamification,
+  }) {
+    if (saved != null) return decodeCurrentTrainingDocument(jsonDecode(saved));
 
     final history = <WorkoutRecord>[];
     var natalDone = <String, bool>{};
     var gamification = GamificationState();
     var recoveryNeeded = false;
-    final oldHistory = prefs.getString(_historyKey);
     if (oldHistory != null) {
       try {
         for (final item in jsonDecode(oldHistory) as List<dynamic>) {
@@ -338,7 +327,6 @@ class StorageService {
         recoveryNeeded = true;
       }
     }
-    final oldNatal = prefs.getString(_natalDoneKey);
     if (oldNatal != null) {
       try {
         natalDone = _decodeNatal(jsonDecode(oldNatal));
@@ -346,7 +334,6 @@ class StorageService {
         recoveryNeeded = true;
       }
     }
-    final oldGamification = prefs.getString(_gamificationKey);
     if (oldGamification != null) {
       try {
         gamification = GamificationState.fromJson(
@@ -364,7 +351,35 @@ class StorageService {
     );
   }
 
-  Map<String, bool> _decodeNatal(Object? value) =>
+  static TrainingState decodeCurrentTrainingDocument(Object? root) {
+    // An unreadable current snapshot must not silently become empty and
+    // later overwrite the only copy. Let the shell show a retry state.
+    if (root is! Map<String, dynamic> || root['version'] != 2) {
+      throw const FormatException('Versão de treino incompatível');
+    }
+    final draftGeneration = root['draftGeneration'] ?? 0;
+    if (draftGeneration is! int || draftGeneration < 0) {
+      throw const FormatException('Geração de rascunho inválida');
+    }
+    return TrainingState(
+      draftGeneration: draftGeneration,
+      foundation: root['foundation'] == null
+          ? null
+          : FoundationEnrollment.fromJson(root['foundation']),
+      history: (root['history'] as List<dynamic>)
+          .map(
+            (entry) => WorkoutRecord.fromJson(entry as Map<String, dynamic>),
+          )
+          .toList(),
+      natalDone: _decodeNatal(root['natalDone']),
+      gamification: GamificationState.fromJson(
+        root['gamification'] as Map<String, dynamic>,
+      ),
+      legacyRecoveryNeeded: root['legacyRecoveryNeeded'] == true,
+    );
+  }
+
+  static Map<String, bool> _decodeNatal(Object? value) =>
       (value as Map<String, dynamic>).map((k, v) => MapEntry(k, v as bool));
 
   Future<void> saveTrainingState(TrainingState state) async {
