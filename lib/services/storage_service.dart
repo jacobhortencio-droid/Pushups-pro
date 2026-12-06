@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/workout_models.dart';
 import '../models/foundation_plan.dart';
 import '../models/routine_limits.dart';
+import 'training_storage_queue.dart';
 
 /// State that must change together when a completed workout is recorded.
 class TrainingState {
@@ -383,7 +384,6 @@ class StorageService {
       (value as Map<String, dynamic>).map((k, v) => MapEntry(k, v as bool));
 
   Future<void> saveTrainingState(TrainingState state) async {
-    final prefs = await SharedPreferences.getInstance();
     final encoded = jsonEncode({
       'version': 2,
       'history': state.history.map((r) => r.toJson()).toList(),
@@ -393,48 +393,51 @@ class StorageService {
       'draftGeneration': state.draftGeneration,
       if (state.foundation != null) 'foundation': state.foundation!.toJson(),
     });
-    try {
-      if (!await prefs.setString(_trainingStateKey, encoded)) {
-        throw StateError('Não foi possível guardar o treino');
-      }
-    } on Object {
-      // SharedPreferences updates its cache before platform completion.
-      // If the platform accepted the exact bytes but failed to acknowledge
-      // them, reconcile instead of replaying against stale in-memory state.
+    return TrainingStorageQueue.run(() async {
+      final prefs = await SharedPreferences.getInstance();
       try {
-        await prefs.reload();
-        if (prefs.getString(_trainingStateKey) == encoded) return;
+        if (!await prefs.setString(_trainingStateKey, encoded)) {
+          throw StateError('Não foi possível guardar o treino');
+        }
       } on Object {
-        // The caller still has the last successfully loaded snapshot.
+        // SharedPreferences updates its cache before platform completion.
+        // If the platform accepted the exact bytes but failed to acknowledge
+        // them, reconcile instead of replaying against stale in-memory state.
+        try {
+          await prefs.reload();
+          if (prefs.getString(_trainingStateKey) == encoded) return;
+        } on Object {
+          // The caller still has the last successfully loaded snapshot.
+        }
+        rethrow;
       }
-      rethrow;
-    }
+    });
   }
 
   /// Once an explicit clear is confirmed, remove older copies too. Never
   /// remove a damaged legacy snapshot as a side effect of migrating it.
-  Future<void> clearLegacyTrainingState() async {
-    final prefs = await SharedPreferences.getInstance();
-    for (final key in [_historyKey, _natalDoneKey, _gamificationKey]) {
-      try {
-        if (prefs.containsKey(key) && !await prefs.remove(key)) {
-          throw StateError(
-            'Não foi possível eliminar uma cópia de recuperação',
-          );
+  Future<void> clearLegacyTrainingState() => TrainingStorageQueue.run(() async {
+        final prefs = await SharedPreferences.getInstance();
+        for (final key in [_historyKey, _natalDoneKey, _gamificationKey]) {
+          try {
+            if (prefs.containsKey(key) && !await prefs.remove(key)) {
+              throw StateError(
+                'Não foi possível eliminar uma cópia de recuperação',
+              );
+            }
+          } on Object {
+            // Failed removals also update the SharedPreferences cache first.
+            // Reload so another explicit clear can retry the actual legacy key.
+            try {
+              await prefs.reload();
+              if (!prefs.containsKey(key)) continue;
+            } on Object {
+              // Preserve the original cleanup error.
+            }
+            rethrow;
+          }
         }
-      } on Object {
-        // Failed removals also update the SharedPreferences cache first.
-        // Reload so another explicit clear can retry the actual legacy key.
-        try {
-          await prefs.reload();
-          if (!prefs.containsKey(key)) continue;
-        } on Object {
-          // Preserve the original cleanup error.
-        }
-        rethrow;
-      }
-    }
-  }
+      });
 
   // CSV quoting alone does not stop a spreadsheet from treating a cell as
   // a formula. Preserve the value as text when opened in a spreadsheet.

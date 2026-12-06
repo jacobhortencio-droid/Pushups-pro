@@ -1,13 +1,18 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
+import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/sqlite_migration_shadow.dart';
 import 'package:flexoes_pro/services/sqlite_migration_source.dart';
+import 'package:flexoes_pro/services/storage_service.dart';
+import 'package:flexoes_pro/services/workout_draft_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+// Delay the real plugin's storage boundary without adding a runtime dependency.
+// ignore: depend_on_referenced_packages
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 
 const history = SqliteMigrationSource.history;
 const natal = SqliteMigrationSource.natal;
@@ -21,6 +26,44 @@ Map<String, Object?> _receipt(MethodCall call, String status) {
     'valueCount': (request['original'] as Map).length,
   };
 }
+
+const _training = SqliteMigrationSource.training;
+const _draft = SqliteMigrationSource.draft;
+
+class _DelayedPreferences extends InMemorySharedPreferencesStore {
+  _DelayedPreferences() : super.withData({'flutter.$history': '[]'});
+
+  final writeStarted = Completer<void>();
+  final allowWrite = Completer<void>();
+  bool rejectWrite = false;
+  bool delayNext = true;
+  final mutations = <String>[];
+
+  @override
+  Future<bool> setValue(String valueType, String key, Object value) async {
+    if (key == 'flutter.$_training' && delayNext) {
+      delayNext = false;
+      writeStarted.complete();
+      await allowWrite.future;
+      if (rejectWrite) return false;
+    }
+    mutations.add(key);
+    return super.setValue(valueType, key, value);
+  }
+
+  @override
+  Future<bool> remove(String key) {
+    mutations.add(key);
+    return super.remove(key);
+  }
+}
+
+TrainingState _state() => TrainingState(
+      history: [],
+      natalDone: {},
+      gamification: GamificationState(xp: 70),
+      draftGeneration: 4,
+    );
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -104,6 +147,95 @@ void main() {
       )),
     );
     expect((await SharedPreferences.getInstance()).getString(history), '[ ]');
+  });
+
+  test('snapshot espera treino pendente e a limpeza legada anterior', () async {
+    final platform = _DelayedPreferences();
+    SharedPreferencesStorePlatform.instance = platform;
+    final storage = StorageService();
+    final write = storage.saveTrainingState(_state());
+    await platform.writeStarted.future;
+    var handedOff = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      handedOff = true;
+      final original = ((call.arguments as Map)['original'] as Map)
+          .cast<String, Uint8List>();
+      expect(original.keys, [_training]);
+      expect(
+          jsonDecode(utf8.decode(original[_training]!))['gamification']['xp'],
+          70);
+      return _receipt(call, 'created');
+    });
+    final clear = storage.clearLegacyTrainingState();
+    final result = SqliteMigrationShadow.stageCurrent();
+    try {
+      await Future<void>.delayed(Duration.zero);
+      expect(handedOff, isFalse);
+    } finally {
+      platform.allowWrite.complete();
+    }
+    await write;
+    await clear;
+    expect(await result, ShadowStageOutcome.created);
+    expect(platform.mutations, ['flutter.$_training', 'flutter.$history']);
+  });
+
+  test('recibo aguarda escrita em voo; treino e rascunho não são revertidos',
+      () async {
+    final platform = _DelayedPreferences();
+    SharedPreferencesStorePlatform.instance = platform;
+    final storage = StorageService();
+    final nativeEntered = Completer<MethodCall>();
+    final nativeResponse = Completer<Map<String, Object?>>();
+    messenger.setMockMethodCallHandler(channel, (call) {
+      nativeEntered.complete(call);
+      return nativeResponse.future;
+    });
+    final result = SqliteMigrationShadow.stageCurrent();
+    final call = await nativeEntered.future;
+    final write = storage.saveTrainingState(_state());
+    await platform.writeStarted.future; // Native staging did not lock workouts.
+    final clear = SharedPreferencesWorkoutDraftStore().clear();
+    var settled = false;
+    final expectation = expectLater(
+      result.whenComplete(() => settled = true),
+      throwsA(isA<MigrationSourceException>().having(
+        (e) => e.reason,
+        'reason',
+        MigrationSourceFailure.sourceChanged,
+      )),
+    );
+    nativeResponse.complete(_receipt(call, 'created'));
+    try {
+      await Future<void>.delayed(Duration.zero);
+      expect(settled, isFalse);
+      expect(platform.mutations, isEmpty);
+    } finally {
+      platform.allowWrite.complete();
+    }
+    await write;
+    await clear;
+    await expectation;
+    expect(platform.mutations, ['flutter.$_training', 'flutter.$_draft']);
+    expect((await storage.loadTrainingState()).gamification.xp, 70);
+  });
+
+  test('escrita rejeitada não entra no snapshot nem bloqueia a fila', () async {
+    final platform = _DelayedPreferences()..rejectWrite = true;
+    SharedPreferencesStorePlatform.instance = platform;
+    final storage = StorageService();
+    final failedWrite = expectLater(
+      storage.saveTrainingState(_state()),
+      throwsStateError,
+    );
+    await platform.writeStarted.future;
+    final snapshot = SqliteMigrationSource.capture();
+    platform.allowWrite.complete();
+    await failedWrite;
+    expect((await snapshot).original.keys, [history]);
+    await storage.saveTrainingState(_state());
+    expect((await SqliteMigrationSource.capture()).original.keys,
+        [history, _training]);
   });
 
   test('conflito, recibo incorreto e concorrência terminam sem falso sucesso',

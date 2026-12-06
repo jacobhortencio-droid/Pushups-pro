@@ -19,7 +19,10 @@ public final class SQLiteDatabase implements Closeable {
     public interface CursorFactory {}
     private final Connection connection;
     private boolean successful;
+    public static final int HALTED_WITHOUT_CLEANUP = 73;
     public static boolean interruptAfterNextValue;
+    public static boolean haltAfterNextValue;
+    public static boolean haltAfterCommit;
     public static boolean corruptBeforeNextReopen;
 
     private SQLiteDatabase(String url) {
@@ -59,8 +62,12 @@ public final class SQLiteDatabase implements Closeable {
 
     public void endTransaction() {
         try {
-            if (successful) connection.commit();
-            else connection.rollback();
+            if (successful) {
+                connection.commit();
+                if (haltAfterCommit) Runtime.getRuntime().halt(HALTED_WITHOUT_CLEANUP);
+            } else {
+                connection.rollback();
+            }
             connection.setAutoCommit(true);
         } catch (SQLException e) {
             throw hostError(e);
@@ -83,6 +90,9 @@ public final class SQLiteDatabase implements Closeable {
             int index = 1;
             for (Object value : row.data.values()) stmt.setObject(index++, value);
             long inserted = stmt.executeUpdate();
+            if ("migration_value".equals(table) && haltAfterNextValue) {
+                Runtime.getRuntime().halt(HALTED_WITHOUT_CLEANUP);
+            }
             if ("migration_value".equals(table) && interruptAfterNextValue) {
                 interruptAfterNextValue = false;
                 throw new IllegalStateException("simulated failure during transaction");

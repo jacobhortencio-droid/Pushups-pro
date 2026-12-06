@@ -5,10 +5,12 @@ import android.database.sqlite.SQLiteDatabase;
 import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.concurrent.TimeUnit;
 
 public final class ShadowHostChecks {
     private static final String HISTORY = TrainingShadowPayload.HISTORY;
@@ -22,6 +24,16 @@ public final class ShadowHostChecks {
         TreeMap<String, byte[]> originals = new TreeMap<>();
         originals.put(HISTORY, utf8("[ ]\n"));
         originals.put(NATAL, utf8("{\"manhã\":false}"));
+
+        if (args.length == 2) {
+            switch (args[1]) {
+                case "before" -> SQLiteDatabase.haltAfterNextValue = true;
+                case "after" -> SQLiteDatabase.haltAfterCommit = true;
+                default -> throw new IllegalArgumentException("Unknown interruption checkpoint");
+            }
+            TrainingShadowBridge.stage(directory, payload(originals, KNOWN_SHA, 1));
+            throw new AssertionError("Expected child to terminate without cleanup");
+        }
 
         check("fingerprint from Dart and Python", () -> {
             TrainingShadowPayload payload = payload(originals, KNOWN_SHA, 1);
@@ -57,6 +69,25 @@ public final class ShadowHostChecks {
             require(!TrainingShadowBridge.stage(file, initial), "retry lost written values");
         });
 
+        check("abrupt process loss before commit rolls back on restart", () -> {
+            File file = new File(directory, "halt-before.sqlite");
+            haltChild(file, "before");
+            TrainingShadowPayload initial = payload(originals, KNOWN_SHA, 1);
+            require(TrainingShadowBridge.stage(file, initial), "uncommitted state survived");
+            require(!TrainingShadowBridge.stage(file, initial), "verified retry created twice");
+        });
+
+        check("abrupt process loss after commit recovers without rewriting", () -> {
+            File file = new File(directory, "halt-after.sqlite");
+            haltChild(file, "after");
+            TrainingShadowPayload initial = payload(originals, KNOWN_SHA, 1);
+            require(!TrainingShadowBridge.stage(file, initial), "committed snapshot was lost");
+            TreeMap<String, byte[]> changed = new TreeMap<>(originals);
+            changed.put(HISTORY, utf8("[]"));
+            reject("shadow_conflict", () -> TrainingShadowBridge.stage(file, payload(changed)));
+            require(!TrainingShadowBridge.stage(file, initial), "conflict modified committed data");
+        });
+
         check("large BLOB, equal-length corruption after commit, and reopen verification", () -> {
             File file = new File(directory, "corruption.sqlite");
             byte[] large = new byte[3 * 1024 * 1024 + 17];
@@ -68,6 +99,20 @@ public final class ShadowHostChecks {
             reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
             reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
         });
+    }
+
+    private static void haltChild(File file, String checkpoint) throws Exception {
+        String java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+        Process child = new ProcessBuilder(java, "-cp", System.getProperty("java.class.path"),
+                ShadowHostChecks.class.getName(), file.toString(), checkpoint)
+                .inheritIO().start();
+        try {
+            require(child.waitFor(15, TimeUnit.SECONDS), "interruption fixture timed out");
+            require(child.exitValue() == SQLiteDatabase.HALTED_WITHOUT_CLEANUP,
+                    "child did not reach interruption checkpoint");
+        } finally {
+            if (child.isAlive()) child.destroyForcibly().waitFor();
+        }
     }
 
     private static byte[] utf8(String text) { return text.getBytes(StandardCharsets.UTF_8); }

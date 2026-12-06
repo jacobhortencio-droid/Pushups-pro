@@ -8,6 +8,7 @@ import '../models/foundation_plan.dart';
 import '../models/workout_draft.dart';
 import '../models/workout_models.dart';
 import 'storage_service.dart';
+import 'training_storage_queue.dart';
 import 'workout_draft_store.dart';
 
 enum MigrationSourceFailure {
@@ -100,18 +101,22 @@ abstract final class SqliteMigrationSource {
   static const sourceKeys = {training, history, natal, gamification, draft};
 
   static Future<ValidatedMigrationSource> capture() async {
-    final prefs = await SharedPreferences.getInstance();
-    // getAll is one platform snapshot. No await separates copying its keys.
-    await prefs.reload();
-    return validate({
-      for (final key in sourceKeys)
-        if (prefs.containsKey(key)) key: prefs.get(key),
+    final raw = await TrainingStorageQueue.run(() async {
+      final prefs = await SharedPreferences.getInstance();
+      // Wait for earlier app writes. Copy the platform read without yielding
+      // between keys, then release the queue before validation/native I/O.
+      await prefs.reload();
+      return {
+        for (final key in sourceKeys)
+          if (prefs.containsKey(key)) key: prefs.get(key),
+      };
     });
+    return validate(raw);
   }
 
   /// A stale or newly-invalid source cannot silently replace staged data.
-  /// This is a re-read, not a lock: activation still requires pausing writers
-  /// across the final verification and promotion. No activation exists here.
+  /// Reads are ordered with in-process writes but there is no activation or
+  /// exclusive lock spanning the native copy.
   static Future<void> verifyStillCurrent(
       ValidatedMigrationSource expected) async {
     final observed = await capture();

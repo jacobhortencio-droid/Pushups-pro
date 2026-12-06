@@ -31,9 +31,9 @@ abstract final class SqliteMigrationShadow {
             'O snapshot excede o limite de cópia em sombra');
       }
 
-      // Re-read before handing off and again after native commit/read-back.
-      // Writers are not frozen here: a source change invalidates the receipt
-      // but leaves the write-once shadow quarantined for later inspection.
+      // Both reads wait for previously queued app writes. Do not freeze
+      // workouts during native I/O: new data invalidates the receipt, leaving
+      // any previous shadow isolated. This never promotes SQLite.
       await SqliteMigrationSource.verifyStillCurrent(snapshot);
       final receipt = await channel.invokeMapMethod<String, Object?>('stage', {
         'sourceVersion': snapshot.sourceVersion,

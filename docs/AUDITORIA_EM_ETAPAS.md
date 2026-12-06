@@ -76,3 +76,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Próximo passo: testar com a ligação SQLite real num aparelho, quedas e
   concorrência; conceber recuperação e exclusão mútua antes de ligar
   qualquer migração ao arranque. Nenhum APK/AAB foi gerado nesta fase.
+
+
+## Evidência de fase: concorrência e recuperação da cópia em sombra
+
+- A escrita do histórico e do rascunho, a remoção das cópias legadas e
+  a recolha das chaves ficam ordenadas numa fila por isolate Dart.
+  O I/O da sombra fica fora da fila, para não travar a gravação de treinos.
+- A releitura final aguarda escritas já em curso e rejeita uma origem
+  alterada; uma falha de escrita não bloqueia a fila nem passa os bytes
+  rejeitados à sombra. O armazenamento ativo e o arranque não mudaram.
+- O harness com SQLite/JDBC encerra um processo sem limpeza antes e
+  depois do commit, e verifica rollback ou reutilização em novo processo.
+  Falta repetir no ciclo Android real, com Flutter e o plugin instalado.
+- A fila não é uma barreira entre processos ou ao longo de uma futura
+  promoção. Não foi ativado o SQLite nem gerado um APK/AAB.
