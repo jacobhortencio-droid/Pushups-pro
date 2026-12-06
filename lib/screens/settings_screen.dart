@@ -22,7 +22,7 @@ class SettingsScreen extends StatelessWidget {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
         const SizedBox(height: 14),
         DropdownButtonFormField<CountingMode>(
-          value: settings.countingMode,
+          initialValue: settings.countingMode,
           decoration: const InputDecoration(
               labelText: 'Modo de contagem preferido',
               border: OutlineInputBorder()),
@@ -38,12 +38,12 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         const Text(
-          'A câmera conta pela sequência de postura e nunca exige que o queixo toque no chão. Se a permissão falhar, use o botão manual.',
+          'O modo preferido aparece em destaque no ecrã de treino. A câmara só liga quando tocas no botão; podes sempre contar manualmente.',
           style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12),
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<BodyPartTarget>(
-          value: settings.bodyPart,
+          initialValue: settings.bodyPart,
           decoration: const InputDecoration(
               labelText: 'Parte do corpo para toque',
               border: OutlineInputBorder()),
@@ -73,7 +73,7 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const SizedBox(height: 8),
-        Text('Tempo de Pausa Padrão: ${settings.restSeconds} s',
+        Text('Pausa do treino livre: ${settings.restSeconds} s',
             style: const TextStyle(fontWeight: FontWeight.w600)),
         Slider(
           value: settings.restSeconds.toDouble(),
@@ -88,10 +88,13 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<SoundMode>(
-          value: settings.soundMode,
+          initialValue: settings.soundMode == SoundMode.voice
+              ? SoundMode.beep
+              : settings.soundMode,
           decoration: const InputDecoration(
               labelText: 'Feedback Sonoro', border: OutlineInputBorder()),
           items: SoundMode.values
+              .where((mode) => mode != SoundMode.voice)
               .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
               .toList(),
           onChanged: (v) {

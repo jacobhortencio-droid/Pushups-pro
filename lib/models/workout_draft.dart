@@ -1,13 +1,14 @@
 import 'dart:convert';
 
 import 'workout_models.dart';
+import 'routine_limits.dart';
 
 /// A local checkpoint, not a history entry. Versioning is independent of app
 /// versions so an incompatible checkpoint is never silently restored.
 class WorkoutDraft {
   static const version = 1;
   static const maxElapsedSeconds = 366 * 24 * 3600;
-  static const maxRestMs = 600000;
+  static const maxRestMs = RoutineLimits.maxRestSeconds * 1000;
 
   WorkoutDraft({
     required this.sessionId,
@@ -83,7 +84,7 @@ class WorkoutDraft {
         savedAt is! String ||
         currentReps is! int ||
         currentReps < 0 ||
-        currentReps > 1000000 ||
+        currentReps > RoutineLimits.maxRepsPerSet ||
         elapsedSeconds is! int ||
         elapsedSeconds < 0 ||
         elapsedSeconds > maxElapsedSeconds ||
@@ -109,9 +110,9 @@ class WorkoutDraft {
         id.length > 256 ||
         name is! String ||
         name.isEmpty ||
-        name.length > 512 ||
+        name.length > RoutineLimits.maxNameLength ||
         description is! String ||
-        description.length > 4096 ||
+        description.length > RoutineLimits.maxDescriptionLength ||
         rest is! int ||
         rest < 0 ||
         rest > maxRestMs ~/ 1000 ||
@@ -160,8 +161,9 @@ class WorkoutDraft {
 
   static List<int> _decodeSets(Object? data) {
     if (data is! List ||
-        data.length > 1000 ||
-        data.any((e) => e is! int || e <= 0 || e > 1000000)) {
+        data.length > RoutineLimits.maxSets ||
+        data.any(
+            (e) => e is! int || e <= 0 || e > RoutineLimits.maxRepsPerSet)) {
       throw const FormatException('Lista de séries inválida');
     }
     return data.cast<int>();

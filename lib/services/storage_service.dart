@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/workout_models.dart';
+import '../models/routine_limits.dart';
 
 /// State that must change together when a completed workout is recorded.
 class TrainingState {
@@ -45,10 +46,33 @@ class StorageService {
     }
   }
 
-  Future<void> saveSettings(AppSettings settings) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_settingsKey, jsonEncode(settings.toJson()));
+  Future<void> _preferenceWrites = Future<void>.value();
+
+  // Encode before awaiting: settings and routines are mutable in the UI.
+  // Writes and cache reload on failure are serialized, with last intent winning.
+  Future<void> _writePreference(String key, String snapshot) {
+    final write = _preferenceWrites.then((_) async {
+      final prefs = await SharedPreferences.getInstance();
+      try {
+        if (!await prefs.setString(key, snapshot)) {
+          throw StateError('Não foi possível guardar preferências');
+        }
+      } on Object {
+        try {
+          await prefs.reload();
+        } on Object {
+          // The caller presents the retry; do not mask the original error.
+        }
+        rethrow;
+      }
+    });
+    _preferenceWrites =
+        write.then<void>((_) {}, onError: (Object _, StackTrace __) {});
+    return write;
   }
+
+  Future<void> saveSettings(AppSettings settings) =>
+      _writePreference(_settingsKey, jsonEncode(settings.toJson()));
 
   Future<List<PushUpRoutine>> loadRoutines() async {
     final prefs = await SharedPreferences.getInstance();
@@ -58,7 +82,25 @@ class StorageService {
       final list = jsonDecode(raw) as List<dynamic>;
       final routines = list
           .map((e) => PushUpRoutine.fromJson(e as Map<String, dynamic>))
-          .toList();
+          .map((r) {
+        final rest = r.id == 'free' && !r.isCustom
+            ? 0
+            : r.restSeconds.clamp(0, RoutineLimits.maxRestSeconds).toInt();
+        if (r.restSeconds == rest) {
+          return r;
+        }
+        // Existing custom routines previously allowed a pause outside the
+        // draft format. Keep their ID and series rather than dropping them.
+        return PushUpRoutine(
+          id: r.id,
+          name: r.name,
+          sets: List.unmodifiable(r.sets),
+          restSeconds: rest,
+          description: r.description,
+          isCustom: r.isCustom,
+          natalKey: r.natalKey,
+        );
+      }).toList();
       return routines.isEmpty
           ? List<PushUpRoutine>.from(kDefaultRoutines)
           : routines;
@@ -67,13 +109,10 @@ class StorageService {
     }
   }
 
-  Future<void> saveRoutines(List<PushUpRoutine> routines) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _routinesKey,
-      jsonEncode(routines.map((e) => e.toJson()).toList()),
-    );
-  }
+  Future<void> saveRoutines(List<PushUpRoutine> routines) => _writePreference(
+        _routinesKey,
+        jsonEncode(routines.map((e) => e.toJson()).toList()),
+      );
 
   Future<TrainingState> loadTrainingState() async {
     final prefs = await SharedPreferences.getInstance();

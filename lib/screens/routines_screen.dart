@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/liquid_glass_card.dart';
 import '../models/workout_models.dart';
+import '../models/routine_limits.dart';
 
 class RoutinesScreen extends StatelessWidget {
   final List<PushUpRoutine> routines;
@@ -26,58 +27,12 @@ class RoutinesScreen extends StatelessWidget {
       required this.onCompletePlan,
       required this.onCompleteChallenge});
 
-  void _openCreateDialog(BuildContext context) {
-    final nameCtrl = TextEditingController();
-    final setsCtrl = TextEditingController(text: '15, 15, 12, 10');
-    final restCtrl = TextEditingController(text: '60');
-    showDialog<void>(
+  Future<void> _openCreateDialog(BuildContext context) async {
+    final routine = await showDialog<PushUpRoutine>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: AppColors.surface,
-        title: const Text('Nova Rotina'),
-        content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(
-              controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Nome da rotina')),
-          const SizedBox(height: 10),
-          TextField(
-              controller: setsCtrl,
-              decoration:
-                  const InputDecoration(labelText: 'Séries (ex: 15, 15, 10)')),
-          const SizedBox(height: 10),
-          TextField(
-              controller: restCtrl,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Pausa (segundos)')),
-        ]),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancelar')),
-          FilledButton(
-            onPressed: () {
-              final name = nameCtrl.text.trim();
-              final sets = setsCtrl.text
-                  .split(',')
-                  .map((s) => int.tryParse(s.trim()) ?? 0)
-                  .where((n) => n > 0)
-                  .toList();
-              final rest = int.tryParse(restCtrl.text.trim()) ?? 60;
-              if (name.isEmpty || sets.isEmpty) return;
-              onAddRoutine(PushUpRoutine(
-                  id: 'custom_${DateTime.now().millisecondsSinceEpoch}',
-                  name: name,
-                  sets: sets,
-                  restSeconds: rest,
-                  description: 'Rotina personalizada (${sets.length} séries)',
-                  isCustom: true));
-              Navigator.pop(ctx);
-            },
-            child: const Text('Salvar'),
-          ),
-        ],
-      ),
+      builder: (_) => const _CreateRoutineDialog(),
     );
+    if (context.mounted && routine != null) onAddRoutine(routine);
   }
 
   @override
@@ -126,6 +81,103 @@ class RoutinesScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _CreateRoutineDialog extends StatefulWidget {
+  const _CreateRoutineDialog();
+
+  @override
+  State<_CreateRoutineDialog> createState() => _CreateRoutineDialogState();
+}
+
+class _CreateRoutineDialogState extends State<_CreateRoutineDialog> {
+  final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _sets = TextEditingController(text: '15, 15, 12, 10');
+  final _rest = TextEditingController(text: '60');
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _sets.dispose();
+    _rest.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    if (_form.currentState?.validate() != true) return;
+    final sets = RoutineLimits.parseSets(_sets.text)!;
+    Navigator.pop(
+        context,
+        PushUpRoutine(
+          id: 'custom_${DateTime.now().microsecondsSinceEpoch}',
+          name: _name.text.trim(),
+          sets: List.unmodifiable(sets),
+          restSeconds: RoutineLimits.parseRest(_rest.text)!,
+          description: 'Rotina personalizada (${sets.length} séries)',
+          isCustom: true,
+        ));
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        scrollable: true,
+        backgroundColor: AppColors.surface,
+        title: const Text('Nova rotina'),
+        content: Form(
+          key: _form,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextFormField(
+                controller: _name,
+                textCapitalization: TextCapitalization.sentences,
+                textInputAction: TextInputAction.next,
+                decoration: const InputDecoration(labelText: 'Nome da rotina'),
+                validator: (value) {
+                  final name = (value ?? '').trim();
+                  if (name.isEmpty) return 'Escreve um nome para a rotina.';
+                  if (name.length > RoutineLimits.maxNameLength) {
+                    return 'Usa um nome mais curto.';
+                  }
+                  return null;
+                },
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _sets,
+                textInputAction: TextInputAction.next,
+                decoration:
+                    const InputDecoration(labelText: 'Séries (ex: 15, 15, 10)'),
+                validator: (value) => RoutineLimits.parseSets(value ?? '') ==
+                        null
+                    ? 'Usa números inteiros positivos separados por vírgulas.'
+                    : null,
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _rest,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                onFieldSubmitted: (_) => _save(),
+                decoration:
+                    const InputDecoration(labelText: 'Pausa (segundos)'),
+                validator: (value) =>
+                    RoutineLimits.parseRest(value ?? '') == null
+                        ? 'Escolhe uma pausa entre 1 e 600 segundos.'
+                        : null,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancelar')),
+          FilledButton(onPressed: _save, child: const Text('Guardar rotina')),
+        ],
+      );
 }
 
 class _AchievementCard extends StatelessWidget {

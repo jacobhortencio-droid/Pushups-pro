@@ -15,7 +15,7 @@ class GuideScreen extends StatefulWidget {
 
 class _GuideScreenState extends State<GuideScreen> {
   int _waterMl = 0;
-  bool _showAdvancedFasting = false;
+  bool _show3d = false;
 
   @override
   void initState() {
@@ -84,14 +84,23 @@ class _GuideScreenState extends State<GuideScreen> {
         const Text('Treina melhor quando cada repetição tem intenção.',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 16),
-        const Exercise3DDemo(),
+        if (_show3d)
+          const Exercise3DDemo()
+        else
+          LiquidGlassCard(
+            child: OutlinedButton.icon(
+              onPressed: () => setState(() => _show3d = true),
+              icon: const Icon(Icons.view_in_ar_outlined),
+              label: const Text('Abrir demonstração 3D'),
+            ),
+          ),
         const SizedBox(height: 14),
         LiquidGlassCard(
           tint: AppColors.surfaceRaised.withOpacity(0.82),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text('A repetição perfeita',
+              const Text('Como fazer uma flexão clássica',
                   style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               const Text(
@@ -211,43 +220,31 @@ class _GuideScreenState extends State<GuideScreen> {
         ),
         const SizedBox(height: 14),
         _SectionTitle(
-            title: 'Nutrição e jejum',
+            title: 'Como enquadrar a câmara',
             subtitle:
-                'Orientação geral, não substitui nutricionista ou médico.'),
+                'Usa a contagem automática quando o movimento estiver visível.'),
         const SizedBox(height: 8),
-        LiquidGlassCard(
+        const LiquidGlassCard(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const _NutritionRow(
-                icon: Icons.restaurant,
-                title: 'Antes do treino',
-                text:
-                    'Se tiver fome, escolhe algo simples com hidratos e proteína: banana com iogurte, aveia ou pão com ovo.'),
-            const _NutritionRow(
-                icon: Icons.refresh,
-                title: 'Depois do treino',
-                text:
-                    'Nas próximas horas, combina proteína, hidratos, vegetais e água. A consistência vale mais que suplementos.'),
-            const _NutritionRow(
-                icon: Icons.schedule,
-                title: 'Jejum',
-                text:
-                    'Para adultos saudáveis, começa por uma janela noturna confortável de 12 horas, sem treinar intensamente em jejum prolongado.'),
-            SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Mostrar opções avançadas de jejum'),
-                subtitle: const Text(
-                    'Nunca usar em menores, gravidez, diabetes, histórico de distúrbios alimentares ou orientação clínica contrária.'),
-                value: _showAdvancedFasting,
-                onChanged: (value) =>
-                    setState(() => _showAdvancedFasting = value)),
-            if (_showAdvancedFasting)
-              const Padding(
-                  padding: EdgeInsets.only(top: 4),
-                  child: Text(
-                      'Opção conservadora: 12–14 horas noturnas, 2 a 3 vezes por semana, mantendo hidratação e interrompendo se houver tontura, fraqueza ou compulsão alimentar.',
-                      style: TextStyle(
-                          color: AppColors.amber, fontSize: 12, height: 1.35))),
+            _GuideTipRow(
+              icon: Icons.screen_rotation_outlined,
+              title: 'Mostra o lado do corpo',
+              text:
+                  'Apoia o telemóvel na horizontal e deixa ombro, cotovelo, pulso e anca dentro da imagem.',
+            ),
+            _GuideTipRow(
+              icon: Icons.videocam_outlined,
+              title: 'Confirma a posição inicial',
+              text:
+                  'Espera pela mensagem «Posição inicial detetada». Se o ecrã pedir melhor enquadramento, ajusta a distância ou experimenta a outra lente.',
+            ),
+            _GuideTipRow(
+              icon: Icons.touch_app_outlined,
+              title: 'O modo manual está sempre disponível',
+              text:
+                  'Se o movimento não for detetado, volta ao contador manual sem precisares de começar um treino novo.',
+            ),
           ]),
         ),
       ],
@@ -416,11 +413,11 @@ class _CueRow extends StatelessWidget {
       ]));
 }
 
-class _NutritionRow extends StatelessWidget {
+class _GuideTipRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String text;
-  const _NutritionRow(
+  const _GuideTipRow(
       {required this.icon, required this.title, required this.text});
   @override
   Widget build(BuildContext context) => Padding(

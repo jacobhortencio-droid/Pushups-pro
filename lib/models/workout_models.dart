@@ -10,8 +10,9 @@ enum BodyPartTarget {
 }
 
 enum SoundMode {
-  beep('Beep'),
-  voice('Voz (PT)'),
+  beep('Som do sistema'),
+  // Compatibility alias for saved preferences from older releases.
+  voice('Som do sistema (modo antigo)'),
   mute('Silencioso');
 
   const SoundMode(this.label);
@@ -20,7 +21,7 @@ enum SoundMode {
 
 enum CountingMode {
   manual('Manual'),
-  camera('Câmera / postura');
+  camera('Câmara');
 
   const CountingMode(this.label);
   final String label;
@@ -59,6 +60,18 @@ class AppSettings {
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
+    int boundedInt(String key, int fallback, int minimum, int maximum) {
+      final value = json[key];
+      return value is num && value.isFinite
+          ? value.toInt().clamp(minimum, maximum).toInt()
+          : fallback;
+    }
+
+    bool flag(String key, bool fallback) {
+      final value = json[key];
+      return value is bool ? value : fallback;
+    }
+
     return AppSettings(
       bodyPart: BodyPartTarget.values.firstWhere(
         (e) => e.name == json['bodyPart'],
@@ -68,15 +81,15 @@ class AppSettings {
         (e) => e.name == json['countingMode'],
         orElse: () => CountingMode.manual,
       ),
-      restSeconds: (json['restSeconds'] as num?)?.toInt() ?? 60,
-      cooldownMs: (json['cooldownMs'] as num?)?.toInt() ?? 600,
+      restSeconds: boundedInt('restSeconds', 60, 15, 180),
+      cooldownMs: boundedInt('cooldownMs', 600, 300, 1500),
       soundMode: SoundMode.values.firstWhere(
-        (e) => e.name == json['soundMode'],
+        (e) => e != SoundMode.voice && e.name == json['soundMode'],
         orElse: () => SoundMode.beep,
       ),
-      vibrate: json['vibrate'] as bool? ?? true,
-      keepScreenOn: json['keepScreenOn'] as bool? ?? true,
-      doubleSessionNatal: json['doubleSessionNatal'] as bool? ?? true,
+      vibrate: flag('vibrate', true),
+      keepScreenOn: flag('keepScreenOn', true),
+      doubleSessionNatal: flag('doubleSessionNatal', true),
     );
   }
 }
@@ -593,7 +606,7 @@ const List<PushUpRoutine> kDefaultRoutines = [
     id: 'free',
     name: 'Treino Livre (Sem Limite)',
     sets: [],
-    restSeconds: 60,
+    restSeconds: 0,
     description: 'Conte livremente quantas flexões quiser sem meta fixa',
   ),
   PushUpRoutine(

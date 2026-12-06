@@ -1,17 +1,15 @@
 import 'package:flutter/services.dart';
+
 import '../models/workout_models.dart';
 
-/// Feedback local e offline da Fase 0.
-///
-/// A síntese de voz fica reservada para a fase de áudio, evitando que a
-/// primeira build dependa do NDK/jni nativo e preservando o fallback sonoro.
+/// Feedback tátil e sons do sistema, sem síntese de voz.
+/// Preferências antigas com valor `voice` mantêm o som do sistema.
 class FeedbackService {
   Future<void> onRepCounted(int repNumber, AppSettings settings) async {
     if (settings.vibrate) {
       await HapticFeedback.mediumImpact();
     }
-    if (settings.soundMode == SoundMode.beep ||
-        settings.soundMode == SoundMode.voice) {
+    if (settings.soundMode != SoundMode.mute) {
       await SystemSound.play(SystemSoundType.click);
     }
   }
@@ -20,8 +18,7 @@ class FeedbackService {
     if (settings.vibrate) {
       await HapticFeedback.heavyImpact();
     }
-    if (settings.soundMode == SoundMode.beep ||
-        settings.soundMode == SoundMode.voice) {
+    if (settings.soundMode != SoundMode.mute) {
       await SystemSound.play(SystemSoundType.alert);
     }
   }

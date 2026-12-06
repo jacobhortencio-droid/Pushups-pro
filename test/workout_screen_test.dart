@@ -1,3 +1,4 @@
+import 'package:flexoes_pro/core/workout/push_up_pose_counter.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/screens/workout_screen.dart';
 import 'package:flexoes_pro/services/feedback_service.dart';
@@ -13,7 +14,14 @@ class _Workout {
   final finishes = <_Finish>[];
   DateTime now = DateTime.utc(2026, 12, 5);
 
-  Future<void> show(List<int> sets) async {
+  final poseCallbacks = <ValueChanged<PushUpPoseResult>>[];
+
+  Future<void> show(
+    List<int> sets, {
+    CountingMode countingMode = CountingMode.manual,
+    int routineRestSeconds = 60,
+    int defaultRestSeconds = 60,
+  }) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(420, 1000);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -22,7 +30,7 @@ class _Workout {
       id: 'test',
       name: 'Rotina de teste',
       sets: sets,
-      restSeconds: 60,
+      restSeconds: routineRestSeconds,
       description: '',
     );
     await tester.pumpWidget(
@@ -31,12 +39,30 @@ class _Workout {
           body: WorkoutScreen(
             activeRoutine: routine,
             routines: [routine],
-            settings: AppSettings(vibrate: false, soundMode: SoundMode.mute),
+            settings: AppSettings(
+              countingMode: countingMode,
+              restSeconds: defaultRestSeconds,
+              vibrate: false,
+              soundMode: SoundMode.mute,
+            ),
             feedback: FeedbackService(),
             onSelectRoutine: (_) {},
             onFinishWorkout: (sets, total, duration) =>
                 finishes.add((sets: sets, total: total, duration: duration)),
             clock: () => now,
+            cameraBuilder: (callback) {
+              if (poseCallbacks.isEmpty || poseCallbacks.last != callback) {
+                poseCallbacks.add(callback);
+              }
+              return Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Sair da câmara de teste'),
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ),
@@ -46,6 +72,17 @@ class _Workout {
   Future<void> tap(String label) async {
     await tester.tap(find.text(label));
     await tester.pump();
+  }
+
+  void cameraRep({int route = 0, bool completed = true}) {
+    poseCallbacks[route](
+      PushUpPoseResult(
+        phase: PushUpPhase.top,
+        confidence: .9,
+        repCompleted: completed,
+        message: 'Teste',
+      ),
+    );
   }
 
   Future<void> advance(Duration duration) async {
@@ -118,8 +155,9 @@ void main() {
     await workout.close();
   });
 
-  testWidgets('arrastar pela área manual não conta como flexão',
-      (tester) async {
+  testWidgets('arrastar pela área manual não conta como flexão', (
+    tester,
+  ) async {
     final workout = _Workout(tester);
     await workout.show([1]);
     await tester.drag(find.text('Toque com o Queixo'), const Offset(0, -80));
@@ -144,6 +182,82 @@ void main() {
     await tester.pumpAndSettle();
     await workout.tap('Finalizar');
     expect(workout.finishes.single.sets, [1]);
+    await workout.close();
+  });
+
+  testWidgets('preferência de câmara destaca a entrada sem a abrir sozinha', (
+    tester,
+  ) async {
+    final workout = _Workout(tester);
+    await workout.show([4], countingMode: CountingMode.camera);
+
+    final camera = find.text('Contar com câmara');
+    final manual = find.text('+1 flexão');
+    expect(
+      tester.getTopLeft(camera).dy,
+      lessThan(tester.getTopLeft(manual).dy),
+    );
+    expect(workout.poseCallbacks, isEmpty);
+
+    await workout.tap('+1 flexão');
+    await workout.tap('Finalizar');
+    expect(workout.finishes.single.total, 1);
+    await workout.close();
+  });
+
+  testWidgets('trocar entre câmara e toque não duplica nem perde a série', (
+    tester,
+  ) async {
+    final workout = _Workout(tester);
+    await workout.show([6]);
+    final camera = find.text('Contar com câmara');
+    final manual = find.text('+1 flexão');
+    expect(
+      tester.getTopLeft(manual).dy,
+      lessThan(tester.getTopLeft(camera).dy),
+    );
+
+    await workout.tap('+1 flexão');
+    // Invoke the rendered action twice before the first rebuild to exercise
+    // the same handler that can receive rapid taps on an opening route.
+    final openCamera = tester
+        .widget<OutlinedButton>(
+          find.ancestor(
+            of: camera,
+            matching: find.byWidgetPredicate((w) => w is OutlinedButton),
+          ),
+        )
+        .onPressed!;
+    openCamera();
+    openCamera();
+    await tester.pumpAndSettle();
+    expect(workout.poseCallbacks, hasLength(1));
+    workout.cameraRep(completed: false);
+    await tester.pump();
+    await workout.advance(const Duration(milliseconds: 450));
+    workout.cameraRep();
+    await tester.pump();
+
+    await workout.tap('Sair da câmara de teste');
+    await tester.pumpAndSettle();
+    expect(camera, findsOneWidget);
+    workout.cameraRep(); // An in-flight result from the closed route.
+    await workout.tap('+1 flexão'); // Same movement just counted by camera.
+    await workout.advance(const Duration(milliseconds: 300));
+    await workout.tap('+1 flexão'); // Intentional next movement.
+    await workout.tap('Finalizar');
+    expect(workout.finishes.single.sets, [3]);
+    await workout.close();
+  });
+
+  testWidgets('a pausa herdada é mostrada e usada no mesmo treino', (
+    tester,
+  ) async {
+    final workout = _Workout(tester);
+    await workout.show([1, 1], routineRestSeconds: 0, defaultRestSeconds: 75);
+    expect(find.textContaining('Pausa: 75s'), findsOneWidget);
+    await workout.tap('+1 flexão');
+    expect(find.text('01:15'), findsOneWidget);
     await workout.close();
   });
 }

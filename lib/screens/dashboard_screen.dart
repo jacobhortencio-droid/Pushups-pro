@@ -14,6 +14,7 @@ class DashboardScreen extends StatelessWidget {
   final GamificationState gamification;
   final VoidCallback onStartWorkout;
   final ValueChanged<TrainingPlan> onStartPlan;
+  final DateTime Function()? clock;
 
   const DashboardScreen({
     super.key,
@@ -23,11 +24,13 @@ class DashboardScreen extends StatelessWidget {
     required this.gamification,
     required this.onStartWorkout,
     required this.onStartPlan,
+    this.clock,
   });
 
   @override
   Widget build(BuildContext context) {
-    final now = DateTime.now();
+    final now = (clock?.call() ?? DateTime.now()).toLocal();
+    final todayKey = _dayKey(now);
     final days = List.generate(
       7,
       (i) => DateTime(now.year, now.month, now.day - 6 + i),
@@ -35,13 +38,48 @@ class DashboardScreen extends StatelessWidget {
     final dayIndex = {
       for (var i = 0; i < days.length; i++) _dayKey(days[i]): i,
     };
+    final previousDays = {
+      for (var i = 13; i >= 7; i--)
+        _dayKey(DateTime(now.year, now.month, now.day - i)),
+    };
     final dailyReps = List<int>.filled(7, 0);
     final dailySessions = List<int>.filled(7, 0);
+    var previousReps = 0;
+    String? latestPriorKey;
+    DateTime? latestPrior;
+    var latestPriorReps = 0;
+    var latestPriorSessions = 0;
     for (final record in history) {
-      final index = dayIndex[record.dateISO];
-      if (index == null || record.totalReps <= 0) continue;
-      dailyReps[index] += record.totalReps;
-      dailySessions[index]++;
+      final key = record.dateISO;
+      if (record.totalReps <= 0 ||
+          key.length != 10 ||
+          key.compareTo(todayKey) > 0) {
+        continue;
+      }
+
+      final index = dayIndex[key];
+      if (index != null) {
+        dailyReps[index] += record.totalReps;
+        dailySessions[index]++;
+      } else if (previousDays.contains(key)) {
+        previousReps += record.totalReps;
+      }
+
+      if (key == todayKey) continue;
+      if (latestPriorKey == null || key.compareTo(latestPriorKey) > 0) {
+        // Parse only dates that could become the latest entry. Window totals
+        // already use exact canonical dates, so this stays a single scan.
+        final date = DateTime.tryParse(key);
+        if (date == null || _dayKey(date) != key) continue;
+        latestPriorKey = key;
+        latestPrior = date;
+        latestPriorReps = 0;
+        latestPriorSessions = 0;
+      }
+      if (key == latestPriorKey) {
+        latestPriorReps += record.totalReps;
+        latestPriorSessions++;
+      }
     }
 
     final nextPlan = _firstPending(
@@ -55,7 +93,9 @@ class DashboardScreen extends StatelessWidget {
     final featuredPlan = nextPlan ?? (plans.isEmpty ? null : plans.last);
     final featuredChallenge =
         nextChallenge ?? (challenges.isEmpty ? null : challenges.first);
-    final todayKey = _dayKey(days.last);
+    final completedPlans = plans
+        .where((plan) => gamification.completedPlanIds.contains(plan.id))
+        .length;
     final yesterdayKey = _dayKey(days[5]);
     final lastActivity = gamification.lastActivityDate;
     final activeStreak =
@@ -77,8 +117,12 @@ class DashboardScreen extends StatelessWidget {
           children: [
             _TrainingHero(
               wide: wide,
+              compactArtwork: largeText || constraints.maxWidth < 360,
               repsToday: dailyReps.last,
               sessionsToday: dailySessions.last,
+              latestPrior: latestPrior,
+              latestPriorReps: latestPriorReps,
+              latestPriorSessions: latestPriorSessions,
               onStartWorkout: onStartWorkout,
             ),
             const SizedBox(height: 18),
@@ -87,8 +131,11 @@ class DashboardScreen extends StatelessWidget {
               primary: _WeekPanel(
                 days: days,
                 dailyReps: dailyReps,
-                sessions:
-                    dailySessions.fold<int>(0, (sum, value) => sum + value),
+                previousReps: previousReps,
+                sessions: dailySessions.fold<int>(
+                  0,
+                  (sum, value) => sum + value,
+                ),
               ),
               secondary: _LevelPanel(
                 gamification: gamification,
@@ -98,6 +145,13 @@ class DashboardScreen extends StatelessWidget {
             if (featuredPlan != null || featuredChallenge != null) ...[
               const SizedBox(height: 26),
               _Heading('Próxima etapa', Theme.of(context).textTheme.titleLarge),
+              if (plans.isNotEmpty) ...[
+                const SizedBox(height: 4),
+                Text(
+                  '$completedPlans de ${plans.length} ${plans.length == 1 ? 'plano concluído' : 'planos concluídos'}',
+                  style: const TextStyle(color: AppColors.muted),
+                ),
+              ],
               const SizedBox(height: 10),
               if (featuredPlan != null && featuredChallenge != null)
                 _ResponsivePair(
@@ -169,20 +223,29 @@ class _ResponsivePair extends StatelessWidget {
 
 class _TrainingHero extends StatelessWidget {
   final bool wide;
+  final bool compactArtwork;
   final int repsToday;
   final int sessionsToday;
+  final DateTime? latestPrior;
+  final int latestPriorReps;
+  final int latestPriorSessions;
   final VoidCallback onStartWorkout;
 
   const _TrainingHero({
     required this.wide,
+    required this.compactArtwork,
     required this.repsToday,
     required this.sessionsToday,
+    required this.latestPrior,
+    required this.latestPriorReps,
+    required this.latestPriorSessions,
     required this.onStartWorkout,
   });
 
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final prior = latestPrior;
     final copy = Padding(
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 22),
       child: Column(
@@ -190,16 +253,18 @@ class _TrainingHero extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           const _Eyebrow(
-              'O teu treino de hoje', Icons.bolt_rounded, AppColors.mint),
-          const SizedBox(height: 9),
-          _Heading(
-            'Treina com intenção.',
-            text.displaySmall,
+            'O teu treino de hoje',
+            Icons.bolt_rounded,
+            AppColors.mint,
           ),
+          const SizedBox(height: 9),
+          _Heading('Treina com intenção.', text.displaySmall),
           const SizedBox(height: 9),
           Text(
             sessionsToday == 0
-                ? 'O próximo treino começa com uma flexão.'
+                ? latestPrior == null
+                    ? 'Abre o treino e escolhe a contagem manual ou pela câmara.'
+                    : 'Ainda não registaste nenhum treino hoje.'
                 : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
             style: text.bodyLarge?.copyWith(color: AppColors.muted),
           ),
@@ -212,6 +277,36 @@ class _TrainingHero extends StatelessWidget {
               label: const Text('Treinar'),
             ),
           ),
+          if (prior != null) ...[
+            const SizedBox(height: 12),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: AppColors.surface.withValues(alpha: 0.75),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Último dia de treino antes de hoje',
+                      style: text.labelMedium?.copyWith(color: AppColors.mint),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${prior.day}/${prior.month}/${prior.year}'
+                      ' · ${_reps(latestPriorReps)} · ${_sessions(latestPriorSessions)}',
+                      style: text.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -238,13 +333,18 @@ class _TrainingHero extends StatelessWidget {
                   children: [
                     Expanded(flex: 6, child: copy),
                     const Expanded(
-                        flex: 5, child: SizedBox(height: 258, child: artwork)),
+                      flex: 5,
+                      child: SizedBox(height: 258, child: artwork),
+                    ),
                   ],
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const SizedBox(height: 172, child: artwork),
+                    SizedBox(
+                      height: compactArtwork ? 108 : 172,
+                      child: artwork,
+                    ),
                     copy,
                   ],
                 ),
@@ -256,15 +356,19 @@ class _TrainingHero extends StatelessWidget {
 
 String _sessions(int count) => '$count ${count == 1 ? 'treino' : 'treinos'}';
 
+String _reps(int count) => '$count ${count == 1 ? 'repetição' : 'repetições'}';
+
 class _WeekPanel extends StatelessWidget {
   final List<DateTime> days;
   final List<int> dailyReps;
   final int sessions;
+  final int previousReps;
 
   const _WeekPanel({
     required this.days,
     required this.dailyReps,
     required this.sessions,
+    required this.previousReps,
   });
 
   @override
@@ -278,14 +382,19 @@ class _WeekPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _Eyebrow(
-              'Ritmo de treino', Icons.show_chart_rounded, AppColors.mint),
+            'Ritmo de treino',
+            Icons.show_chart_rounded,
+            AppColors.mint,
+          ),
           const SizedBox(height: 8),
           _Heading('Atividade dos últimos 7 dias', theme.textTheme.titleLarge),
           const SizedBox(height: 8),
           if (total == 0)
-            const Text(
-              'Ainda não há treinos neste período. Regista um treino para veres a tua atividade.',
-              style: TextStyle(color: AppColors.muted),
+            Text(
+              previousReps > 0
+                  ? 'Ainda não há treinos neste período. Nos 7 dias anteriores: ${_reps(previousReps)}.'
+                  : 'Ainda não há treinos neste período. Regista um treino para veres a tua atividade.',
+              style: const TextStyle(color: AppColors.muted),
             )
           else ...[
             Text(
@@ -296,6 +405,13 @@ class _WeekPanel extends StatelessWidget {
               '${_sessions(sessions)} · $activeDays ${activeDays == 1 ? 'dia ativo' : 'dias ativos'}',
               style: const TextStyle(color: AppColors.muted),
             ),
+            if (previousReps > 0) ...[
+              const SizedBox(height: 5),
+              Text(
+                _comparison(total, previousReps),
+                style: const TextStyle(color: AppColors.muted),
+              ),
+            ],
             const SizedBox(height: 12),
             ExcludeSemantics(
               child: SizedBox(
@@ -311,8 +427,10 @@ class _WeekPanel extends StatelessWidget {
                     for (final day in days)
                       Expanded(
                         child: Center(
-                          child: Text('${day.day}',
-                              style: theme.textTheme.bodySmall),
+                          child: Text(
+                            '${day.day}',
+                            style: theme.textTheme.bodySmall,
+                          ),
                         ),
                       ),
                   ],
@@ -346,6 +464,14 @@ class _WeekPanel extends StatelessWidget {
   }
 }
 
+String _comparison(int total, int previous) {
+  final delta = total - previous;
+  final direction = delta > 0 ? 'a mais' : 'a menos';
+  final variation =
+      delta == 0 ? 'mesmo volume' : '${_reps(delta.abs())} $direction';
+  return 'Face aos 7 dias anteriores: $variation.';
+}
+
 class _LevelPanel extends StatelessWidget {
   final GamificationState gamification;
   final int activeStreak;
@@ -359,8 +485,10 @@ class _LevelPanel extends StatelessWidget {
           children: [
             const _Eyebrow('Evolução', Icons.bolt_rounded, AppColors.amber),
             const SizedBox(height: 8),
-            _Heading('Nível ${gamification.level}',
-                Theme.of(context).textTheme.headlineSmall),
+            _Heading(
+              'Nível ${gamification.level}',
+              Theme.of(context).textTheme.headlineSmall,
+            ),
             const SizedBox(height: 6),
             Text(
               activeStreak == 0
@@ -415,7 +543,11 @@ class _PlanPanel extends StatelessWidget {
             FilledButton.tonalIcon(
               onPressed: onStart,
               icon: const Icon(Icons.arrow_forward_rounded),
-              label: const Text('Iniciar treino do plano'),
+              label: Text(
+                completed
+                    ? 'Repetir treino do plano'
+                    : 'Iniciar treino do plano',
+              ),
             ),
           ],
         ),
@@ -442,8 +574,10 @@ class _ChallengePanel extends StatelessWidget {
             const SizedBox(height: 8),
             _Heading(challenge.title, Theme.of(context).textTheme.titleLarge),
             const SizedBox(height: 6),
-            Text(challenge.subtitle,
-                style: const TextStyle(color: AppColors.muted)),
+            Text(
+              challenge.subtitle,
+              style: const TextStyle(color: AppColors.muted),
+            ),
             const SizedBox(height: 10),
             Text('Meta: ${challenge.target}'),
           ],
@@ -503,15 +637,14 @@ class _Panel extends StatelessWidget {
                   end: Alignment.bottomRight,
                   colors: [
                     Color.alphaBlend(
-                        accent!.withValues(alpha: 0.12), AppColors.surface),
+                      accent!.withValues(alpha: 0.12),
+                      AppColors.surface,
+                    ),
                     AppColors.surface,
                   ],
                 ),
         ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: child,
-        ),
+        child: Padding(padding: const EdgeInsets.all(16), child: child),
       );
 }
 

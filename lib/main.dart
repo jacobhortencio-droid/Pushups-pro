@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -74,7 +76,8 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
-    _activeRoutine = _routines.first;
+    _activeRoutine = _routines.firstWhere((routine) => routine.id == 'free',
+        orElse: () => _routines.first);
     _initData();
   }
 
@@ -89,7 +92,8 @@ class _HomeShellState extends State<HomeShell> {
         _settings = settings;
         _routines = routines;
         _training = training;
-        _activeRoutine = _routines.first;
+        _activeRoutine = _routines.firstWhere((routine) => routine.id == 'free',
+            orElse: () => _routines.first);
         _loaded = true;
         _loadFailed = false;
       });
@@ -112,6 +116,31 @@ class _HomeShellState extends State<HomeShell> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(text)),
     );
+  }
+
+  int _settingsRevision = 0;
+  int _routinesRevision = 0;
+
+  void _savePreferences({required bool settings}) {
+    final revision = settings ? ++_settingsRevision : ++_routinesRevision;
+    final future = settings
+        ? _storage.saveSettings(_settings)
+        : _storage.saveRoutines(_routines);
+    unawaited(future.catchError((Object _, StackTrace __) {
+      if (!mounted ||
+          revision != (settings ? _settingsRevision : _routinesRevision)) {
+        return;
+      }
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(settings
+            ? 'Não foi possível guardar as definições.'
+            : 'Não foi possível guardar as rotinas.'),
+        action: SnackBarAction(
+          label: 'Tentar de novo',
+          onPressed: () => _savePreferences(settings: settings),
+        ),
+      ));
+    }));
   }
 
   Future<void> _changeTraining(
@@ -271,7 +300,7 @@ class _HomeShellState extends State<HomeShell> {
         doubleSession: _settings.doubleSessionNatal,
         onToggleDouble: (v) {
           setState(() => _settings.doubleSessionNatal = v);
-          _storage.saveSettings(_settings);
+          _savePreferences(settings: true);
         },
         onToggleDone: (key, v) => _tryChangeTraining((next) {
           next.natalDone[key] = v;
@@ -300,11 +329,11 @@ class _HomeShellState extends State<HomeShell> {
         onStartRoutine: _openRoutine,
         onAddRoutine: (r) {
           setState(() => _routines.add(r));
-          _storage.saveRoutines(_routines);
+          _savePreferences(settings: false);
         },
         onDeleteRoutine: (id) {
           setState(() => _routines.removeWhere((r) => r.id == id));
-          _storage.saveRoutines(_routines);
+          _savePreferences(settings: false);
         },
         gamification: _gamification,
         onCompletePlan: (id) => _tryChangeTraining((next) {
@@ -328,7 +357,7 @@ class _HomeShellState extends State<HomeShell> {
         settings: _settings,
         onChanged: () {
           setState(() {});
-          _storage.saveSettings(_settings);
+          _savePreferences(settings: true);
           _applyWakelock();
         },
         onClearHistory: () => _tryChangeTraining(

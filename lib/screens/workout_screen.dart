@@ -11,8 +11,15 @@ import '../services/workout_draft_store.dart';
 import '../services/feedback_service.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/liquid_glass_card.dart';
+import '../core/workout/push_up_pose_counter.dart';
 import '../core/workout/touch_counter_controller.dart';
 import 'camera_workout_screen.dart';
+
+typedef WorkoutCameraBuilder = Widget Function(
+  ValueChanged<PushUpPoseResult> onPoseResult,
+);
+
+enum _RepSource { manual, camera }
 
 class WorkoutScreen extends StatefulWidget {
   final PushUpRoutine activeRoutine;
@@ -23,6 +30,7 @@ class WorkoutScreen extends StatefulWidget {
   final DateTime Function()? clock;
   final DateTime Function()? wallClock;
   final WorkoutDraftStore? draftStore;
+  final WorkoutCameraBuilder? cameraBuilder;
   final void Function(List<int> setsCompleted, int totalReps, int durationSec)?
       onFinishWorkout;
   final Future<void> Function(
@@ -44,6 +52,7 @@ class WorkoutScreen extends StatefulWidget {
     this.clock,
     this.wallClock,
     this.draftStore,
+    this.cameraBuilder,
   }) : assert(onFinishWorkout != null || onPersistWorkout != null);
 
   @override
@@ -75,6 +84,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool _isResting = false;
   bool _isRunning = false;
   bool _cooldownActive = false;
+  bool _cameraRouteActive = false;
+  _RepSource? _lastRepSource;
+  DateTime? _lastRepAt;
   final TouchCounterController _touchCounter = TouchCounterController();
   DateTime? _sessionStartedAt;
   DateTime? _restDeadline;
@@ -93,6 +105,12 @@ class WorkoutScreenState extends State<WorkoutScreen>
   int _elapsedAt(DateTime now) => _sessionStartedAt == null
       ? 0
       : now.difference(_sessionStartedAt!).inSeconds;
+
+  int get _restDurationSeconds => (widget.activeRoutine.restSeconds > 0
+          ? widget.activeRoutine.restSeconds
+          : widget.settings.restSeconds)
+      .clamp(1, 600)
+      .toInt();
 
   bool get _mustResolveDraft =>
       _loadingDraft ||
@@ -292,11 +310,13 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _currentReps = 0;
       _totalRepsSession = 0;
       _elapsedSeconds = 0;
-      _restRemaining = widget.activeRoutine.restSeconds;
+      _restRemaining = _restDurationSeconds;
       _isResting = false;
       _isRunning = false;
       _cooldownActive = false;
       _touchCounter.reset();
+      _lastRepSource = null;
+      _lastRepAt = null;
       _sessionStartedAt = null;
       _restDeadline = null;
       _completedSetsReps.clear();
@@ -304,18 +324,31 @@ class WorkoutScreenState extends State<WorkoutScreen>
     });
   }
 
-  void _handleTouch() {
-    if (_isResting || _mustResolveDraft) return;
-    _touchCounter.cooldownMs = widget.settings.cooldownMs;
-    if (!_touchCounter.tryRegister(at: _now())) {
+  void _handleTouch() => _registerRep(_RepSource.manual);
+
+  void _registerRep(_RepSource source) {
+    if (_isResting ||
+        _mustResolveDraft ||
+        _cameraRouteActive != (source == _RepSource.camera)) {
       return;
     }
 
-    _registerRep();
-  }
-
-  void _registerRep() {
-    if (_isResting || _mustResolveDraft) return;
+    final now = _now();
+    final previous = _lastRepAt;
+    // A source switch should not add the same movement twice. Do not apply
+    // touch cooldown to consecutive camera reps: the detector handles these
+    // and requires a complete movement of at least 300 ms after opening.
+    if (previous != null &&
+        source != _lastRepSource &&
+        now.difference(previous) < const Duration(milliseconds: 300)) {
+      return;
+    }
+    if (source == _RepSource.manual) {
+      _touchCounter.cooldownMs = widget.settings.cooldownMs;
+      if (!_touchCounter.tryRegister(at: now)) return;
+    }
+    _lastRepSource = source;
+    _lastRepAt = now;
 
     if (!_isRunning) {
       _isRunning = true;
@@ -347,30 +380,38 @@ class WorkoutScreenState extends State<WorkoutScreen>
   }
 
   Future<void> _openCamera() async {
-    if (_isResting || _mustResolveDraft) return;
+    if (_cameraRouteActive || _isResting || _mustResolveDraft) return;
     final navigator = Navigator.of(context);
+    setState(() => _cameraRouteActive = true);
     late final MaterialPageRoute<void> route;
+
+    void onPoseResult(PushUpPoseResult result) {
+      if (!mounted ||
+          !route.isCurrent ||
+          !result.repCompleted ||
+          _isResting ||
+          _mustResolveDraft) {
+        return;
+      }
+      _registerRep(_RepSource.camera);
+      // A completed set must show the rest timer or finish the workout
+      // instead of leaving the camera counting into an invisible session.
+      if ((!_isRunning || _isResting || _commitPending != null) &&
+          route.isCurrent) {
+        navigator.pop();
+      }
+    }
+
     route = MaterialPageRoute<void>(
-      builder: (_) => CameraWorkoutScreen(
-        onPoseResult: (result) {
-          if (!mounted ||
-              !route.isCurrent ||
-              !result.repCompleted ||
-              _isResting ||
-              _mustResolveDraft) {
-            return;
-          }
-          _registerRep();
-          // Auto-finishing the final set must not leave the camera counting
-          // repetitions into a new, invisible workout.
-          if ((!_isRunning || _isResting || _commitPending != null) &&
-              route.isCurrent) {
-            navigator.pop();
-          }
-        },
-      ),
+      builder: (_) =>
+          widget.cameraBuilder?.call(onPoseResult) ??
+          CameraWorkoutScreen(onPoseResult: onPoseResult),
     );
-    await navigator.push(route);
+    try {
+      await navigator.push(route);
+    } finally {
+      if (mounted) setState(() => _cameraRouteActive = false);
+    }
   }
 
   void _completeCurrentSet() {
@@ -391,11 +432,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   void _startRest() {
     if (_isResting || _mustResolveDraft || !_isRunning) return;
-    final duration = (widget.activeRoutine.restSeconds > 0
-            ? widget.activeRoutine.restSeconds
-            : widget.settings.restSeconds)
-        .clamp(1, 600)
-        .toInt();
+    final duration = _restDurationSeconds;
     setState(() {
       _isResting = true;
       _restRemaining = duration;
@@ -678,6 +715,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
     final progress =
         isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
     final type = Theme.of(context).textTheme;
+    final preferCamera = widget.settings.countingMode == CountingMode.camera;
+    final countingLocked = _isResting || _cameraRouteActive;
 
     return Stack(
       fit: StackFit.expand,
@@ -759,14 +798,30 @@ class WorkoutScreenState extends State<WorkoutScreen>
                             ),
                             Text(
                               isRoutine
-                                  ? 'Séries: ${sets.join(' · ')}  |  Pausa: ${widget.activeRoutine.restSeconds}s'
-                                  : 'Sem meta fixa · Pausa: ${widget.activeRoutine.restSeconds}s',
+                                  ? 'Séries: ${sets.join(' · ')}  |  Pausa: ${_restDurationSeconds}s'
+                                  : 'Sem meta fixa · Pausa: ${_restDurationSeconds}s',
                               style: type.bodySmall
                                   ?.copyWith(color: AppColors.muted),
                             ),
                           ],
                         ),
                       ),
+                      if (preferCamera) ...[
+                        const SizedBox(height: 12),
+                        FilledButton.icon(
+                          onPressed: countingLocked ? null : _openCamera,
+                          icon: const Icon(Icons.videocam_outlined),
+                          label: const Text('Contar com câmara'),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Ou conta por toque, na mesma série.',
+                          textAlign: TextAlign.center,
+                          style: type.bodySmall?.copyWith(
+                            color: AppColors.muted,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 10),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -797,7 +852,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                         progress:
                             isRoutine ? progress : (_currentReps % 10) / 10,
                         cooling: _cooldownActive,
-                        onTap: _isResting ? null : _handleTouch,
+                        onTap: countingLocked ? null : _handleTouch,
                       ),
                       const SizedBox(height: 8),
                       Text(
@@ -812,17 +867,25 @@ class WorkoutScreenState extends State<WorkoutScreen>
                         ),
                       ),
                       const SizedBox(height: 12),
-                      FilledButton.icon(
-                        onPressed: _isResting ? null : _handleTouch,
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('+1 flexão'),
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        onPressed: _isResting ? null : _openCamera,
-                        icon: const Icon(Icons.videocam_outlined, size: 20),
-                        label: const Text('Contar com câmara'),
-                      ),
+                      if (preferCamera)
+                        OutlinedButton.icon(
+                          onPressed: countingLocked ? null : _handleTouch,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('+1 flexão'),
+                        )
+                      else ...[
+                        FilledButton.icon(
+                          onPressed: countingLocked ? null : _handleTouch,
+                          icon: const Icon(Icons.add_rounded),
+                          label: const Text('+1 flexão'),
+                        ),
+                        const SizedBox(height: 8),
+                        OutlinedButton.icon(
+                          onPressed: countingLocked ? null : _openCamera,
+                          icon: const Icon(Icons.videocam_outlined, size: 20),
+                          label: const Text('Contar com câmara'),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Wrap(
                         spacing: 7,
