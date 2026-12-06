@@ -167,6 +167,52 @@ void main() {
         active.fingerprint);
   });
 
+  testWidgets('variante manual fica fixa e sobrevive à retoma e ao backup',
+      (tester) async {
+    tallScreen(tester);
+    final storage = StorageService();
+    final drafts = SharedPreferencesWorkoutDraftStore();
+    await storage.saveSettings(AppSettings(countingMode: CountingMode.camera));
+    await _open(tester, storage: storage, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    final picker = find.byType(DropdownButton<PushUpVariant>);
+    await _tap(tester, picker);
+    await _tapText(tester, 'Na parede');
+    expect(find.text('Contar com câmara'), findsNothing);
+    expect(find.text('Contagem manual nesta variante.'), findsOneWidget);
+    expect(await drafts.load(), isNull);
+
+    await _tapText(tester, '+1 flexão');
+    final draft = (await drafts.load())!;
+    expect(draft.attribution!.variantId, 'wall');
+    expect(draft.attribution!.configuredMode, CountingMode.manual);
+    expect(picker, findsNothing);
+
+    await _close(tester);
+    await _open(tester, storage: storage, drafts: drafts);
+    await _nav(tester, Icons.touch_app);
+    await _tapText(tester, 'Retomar treino');
+    expect(find.text('Na parede'), findsOneWidget);
+    expect(find.text('Contar com câmara'), findsNothing);
+    expect(picker, findsNothing);
+    await _tapText(tester, 'Finalizar');
+    final history = (await storage.loadTrainingState()).history;
+    expect(history.single.id, draft.sessionId);
+    final backup = TrainingBackup.decode(TrainingBackup.encode(history));
+    expect(backup.single.attribution!.variantId, 'wall');
+    expect(await drafts.load(), isNull);
+    await _nav(tester, Icons.bar_chart);
+    await _tapText(tester, 'Calendário de treino');
+    final day = find.bySemanticsLabel(RegExp(r', 1 treino$'));
+    await _tap(tester, day);
+    expect(find.textContaining('rep.\nNa parede'), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('Na parede'), 150);
+    expect(find.text('Na parede'), findsOneWidget);
+    await _close(tester);
+  });
+
   testWidgets('desfazer a última flexão liberta a rotina e a data da sessão',
       (tester) async {
     tallScreen(tester);
@@ -179,6 +225,7 @@ void main() {
     final abandoned = (await drafts.load())!;
     expect(abandoned.dateISO, '2026-12-05');
     expect(abandoned.totalReps, 1);
+    expect(abandoned.attribution!.variantId, 'floor');
 
     await _tapText(tester, '-1');
     expect(await drafts.load(), isNull);
@@ -190,6 +237,8 @@ void main() {
     final routinePicker = find.byType(DropdownButton<String>);
     await _tap(tester, routinePicker);
     await _tapText(tester, other.name);
+    await _tap(tester, find.byType(DropdownButton<PushUpVariant>));
+    await _tapText(tester, 'Com apoio nos joelhos');
     expect(find.text('Descartar treino em curso?'), findsNothing);
     expect(
         tester.widget<DropdownButton<String>>(routinePicker).value, other.id);
@@ -199,6 +248,7 @@ void main() {
     expect(current.sessionId, isNot(abandoned.sessionId));
     expect(current.routine.id, other.id);
     expect(current.dateISO, '2026-12-06');
+    expect(current.attribution!.variantId, 'knees');
     await _tapText(tester, 'Finalizar');
 
     final saved = await storage.loadTrainingState();

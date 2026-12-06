@@ -29,6 +29,56 @@ String envelope(
     jsonEncode({'format': format, 'version': version, 'history': history});
 
 void main() {
+  test('antigas cópias não apagam uma variante conhecida nem duplicam a linha',
+      () {
+    final raw = record('same').toJson();
+    final metadata = {
+      'startedAtUtc': '2026-12-06T10:00:00.000Z',
+      'localDay': '2026-12-06',
+      'offsetMinutes': 0,
+      'routineId': 'free',
+      'targetSets': <int>[],
+      'configuredMode': 'manual',
+      'effectiveMode': 'manual',
+      'bodyPart': 'queixo',
+      'routineRestSeconds': 60,
+    };
+    WorkoutRecord decode(Map<String, dynamic>? fields) =>
+        TrainingBackup.decode(envelope([
+          {...raw, if (fields != null) 'attribution': fields}
+        ])).single;
+
+    final current = decode({...metadata, 'variantId': 'wall'});
+    var history = [current];
+    for (final older in [decode(null), decode(metadata), decode(metadata)]) {
+      final result = TrainingBackup.merge(history, [older]);
+      expect(result.added, 0);
+      expect(result.skipped, 1);
+      expect(result.conflicts, 0);
+      history = result.history;
+      expect(history.single.attribution!.variantId, 'wall');
+    }
+
+    final contradictory = TrainingBackup.merge(history, [
+      decode({...metadata, 'variantId': 'floor'}),
+      decode({...metadata, 'routineRestSeconds': 70}),
+    ]);
+    expect(contradictory.skipped, 0);
+    expect(contradictory.conflicts, 2);
+    expect(contradictory.history.single.attribution!.variantId, 'wall');
+
+    final future = decode({...metadata, 'variantId': 'future_variant'});
+    final restored = TrainingBackup.decode(TrainingBackup.encode([future]));
+    expect(restored.single.attribution!.variantId, 'future_variant');
+    expect(PushUpVariant.fromId('future_variant'), isNull);
+    expect(decode(metadata).attribution!.toJson().containsKey('variantId'),
+        isFalse);
+    for (final malformed in [42, 'wall\n', '_foo', 'A', 'a' * 33]) {
+      expect(() => decode({...metadata, 'variantId': malformed}),
+          throwsFormatException);
+    }
+  });
+
   test(
     'round trip preserves history and legacy rows without adding app state',
     () {

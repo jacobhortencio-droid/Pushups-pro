@@ -31,6 +31,27 @@ enum CountingMode {
   final String label;
 }
 
+/// IDs are part of draft/history JSON and must not follow translated labels.
+enum PushUpVariant {
+  wall('wall', 'Na parede'),
+  incline('incline', 'Com apoio elevado'),
+  knees('knees', 'Com apoio nos joelhos'),
+  floor('floor', 'Clássica no chão');
+
+  const PushUpVariant(this.id, this.label);
+  final String id;
+  final String label;
+
+  bool get supportsCamera => this == floor;
+
+  static PushUpVariant? fromId(String? id) =>
+      values.where((variant) => variant.id == id).firstOrNull;
+
+  static String labelFor(String? id) =>
+      fromId(id)?.label ??
+      (id == null ? 'Sem variante registada' : 'Variante não reconhecida');
+}
+
 class AppSettings {
   BodyPartTarget bodyPart;
   CountingMode countingMode;
@@ -216,6 +237,7 @@ class WorkoutAttribution {
     required this.routineRestSeconds,
     List<int?>? setRestSeconds,
     this.natalKey,
+    this.variantId,
   })  : startedAtUtc = startedAtUtc.toUtc(),
         targetSets = List.unmodifiable(targetSets),
         setRestSeconds =
@@ -232,6 +254,7 @@ class WorkoutAttribution {
   final int routineRestSeconds;
   final List<int?>? setRestSeconds;
   final String? natalKey;
+  final String? variantId;
 
   WorkoutAttribution registerSource(CountingMode source) {
     if (effectiveMode == EffectiveCountingMode.mixed ||
@@ -250,6 +273,7 @@ class WorkoutAttribution {
       routineRestSeconds: routineRestSeconds,
       setRestSeconds: setRestSeconds,
       natalKey: natalKey,
+      variantId: variantId,
     );
   }
 
@@ -266,6 +290,8 @@ class WorkoutAttribution {
         : null;
   }
 
+  static final _variantPattern = RegExp(r'^[a-z][a-z0-9_]{0,31}$');
+
   static final _dayPattern = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 
   Map<String, dynamic> toJson() => {
@@ -280,6 +306,7 @@ class WorkoutAttribution {
         'routineRestSeconds': routineRestSeconds,
         if (setRestSeconds != null) 'setRestSeconds': setRestSeconds,
         if (natalKey != null) 'natalKey': natalKey,
+        if (variantId != null) 'variantId': variantId,
       };
 
   static T _readEnum<T extends Enum>(List<T> values, Object? raw) =>
@@ -296,6 +323,7 @@ class WorkoutAttribution {
     final targets = json['targetSets'];
     final rest = json['routineRestSeconds'];
     final natalKey = json['natalKey'];
+    final variant = json['variantId'];
     if (start == null ||
         !start.isUtc ||
         start.toIso8601String() != rawStart ||
@@ -316,6 +344,11 @@ class WorkoutAttribution {
         targets.length > RoutineLimits.maxSets ||
         targets.any(
             (e) => e is! int || e < 1 || e > RoutineLimits.maxRepsPerSet) ||
+        (variant != null &&
+            (variant is! String ||
+                variant.length > 32 ||
+                _variantPattern.matchAsPrefix(variant)?.end !=
+                    variant.length)) ||
         (natalKey != null && (natalKey is! String || natalKey.length > 256))) {
       throw const FormatException('Metadados da sessão inválidos');
     }
@@ -333,6 +366,7 @@ class WorkoutAttribution {
       setRestSeconds:
           PushUpRoutine.decodeSetRest(json['setRestSeconds'], targets.length),
       natalKey: natalKey as String?,
+      variantId: variant as String?,
     );
   }
 }

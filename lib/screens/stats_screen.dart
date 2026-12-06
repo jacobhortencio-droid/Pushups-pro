@@ -457,7 +457,10 @@ class _HistoryCalendarState extends State<_HistoryCalendar> {
                 const Text('Sem treinos neste dia.')
               else
                 for (final record in widget.index.recordsOn(selected).take(10))
-                  Text('${record.routineName} · ${record.totalReps} rep.'),
+                  Text(record.attribution?.variantId == null
+                      ? '${record.routineName} · ${record.totalReps} rep.'
+                      : '${record.routineName} · ${record.totalReps} rep.\n'
+                          '${PushUpVariant.labelFor(record.attribution?.variantId)}'),
               if (widget.index.recordsOn(selected).length > 10)
                 const Text(
                     'Consulta o histórico para ver os restantes treinos.'),
@@ -818,6 +821,9 @@ class _HistoryCard extends StatelessWidget {
                     '$date · ${record.totalReps} reps · $sets ${sets == 1 ? 'série' : 'séries'}',
                     style: theme.textTheme.bodyMedium,
                   ),
+                  if (record.attribution?.variantId != null)
+                    Text(PushUpVariant.labelFor(record.attribution?.variantId),
+                        style: theme.textTheme.bodySmall),
                   if (sets > 0)
                     Text(
                       'Reps por série: ${record.setsCompleted.join(' · ')}',

@@ -97,14 +97,15 @@ abstract final class TrainingBackup {
 
     // Keep every local entry. Some older installations could generate the
     // same millisecond-based ID twice; importing must not delete either row.
-    final known = <String, Map<String, Set<String?>>>{};
+    final known = <String, Map<String, Map<String?, Set<String?>>>>{};
     final combined = <WorkoutRecord>[];
 
     void add(WorkoutRecord item, String signature, String? attribution) {
       known
           .putIfAbsent(item.id, () => {})
           .putIfAbsent(signature, () => {})
-          .add(attribution);
+          .putIfAbsent(attribution, () => {})
+          .add(item.attribution?.variantId);
       combined.add(_freeze(item));
     }
 
@@ -119,11 +120,16 @@ abstract final class TrainingBackup {
       final signature = _signature(item);
       final attribution = _attribution(item);
       if (existing != null) {
-        final variants = existing[signature];
-        if (variants != null &&
+        final metadata = existing[signature];
+        final variants = metadata?[attribution];
+        final variant = item.attribution?.variantId;
+        if (metadata != null &&
             (attribution == null ||
-                variants.contains(null) ||
-                variants.contains(attribution))) {
+                metadata.containsKey(null) ||
+                (variants != null &&
+                    (variant == null ||
+                        variants.contains(null) ||
+                        variants.contains(variant))))) {
           skipped++;
         } else {
           conflicts++;
@@ -240,8 +246,12 @@ abstract final class TrainingBackup {
         item.bodyPart,
       ]);
 
-  // In older copies this optional metadata may have been stripped. Null is
-  // therefore a compatible match, but two different known values are not.
-  static String? _attribution(WorkoutRecord item) =>
-      item.attribution == null ? null : jsonEncode(item.attribution!.toJson());
+  // Match the pre-variant metadata independently. A missing variant is
+  // compatible within otherwise equal metadata; two known IDs can conflict.
+  static String? _attribution(WorkoutRecord item) {
+    final fields = item.attribution?.toJson();
+    if (fields == null) return null;
+    fields.remove('variantId');
+    return jsonEncode(fields);
+  }
 }

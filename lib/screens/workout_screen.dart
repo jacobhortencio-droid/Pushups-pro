@@ -127,6 +127,16 @@ class WorkoutScreenState extends State<WorkoutScreen>
   int get _restDurationSeconds =>
       _routine.restAfterSet(_currentSetIndex, _defaultRestSeconds);
 
+  PushUpVariant _selectedVariant = PushUpVariant.floor;
+
+  String? get _variantId =>
+      _sessionId == null ? _selectedVariant.id : _attribution?.variantId;
+
+  // Preserve the existing camera path for older drafts lacking a variant.
+  bool get _variantAllowsCamera =>
+      _variantId == null ||
+      PushUpVariant.fromId(_variantId)?.supportsCamera == true;
+
   void _recordSource(_RepSource source) {
     final mode =
         source == _RepSource.camera ? CountingMode.camera : CountingMode.manual;
@@ -140,7 +150,10 @@ class WorkoutScreenState extends State<WorkoutScreen>
         offsetMinutes: wall.timeZoneOffset.inMinutes,
         routineId: _routine.id,
         targetSets: _routine.sets,
-        configuredMode: widget.settings.countingMode,
+        configuredMode: _selectedVariant.supportsCamera
+            ? widget.settings.countingMode
+            : CountingMode.manual,
+        variantId: _selectedVariant.id,
         effectiveMode: source == _RepSource.camera
             ? EffectiveCountingMode.camera
             : EffectiveCountingMode.manual,
@@ -299,6 +312,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _sessionId = draft.sessionId;
       _sessionRoutine = draft.routine;
       _attribution = draft.attribution;
+      _selectedVariant = PushUpVariant.fromId(draft.attribution?.variantId) ??
+          _selectedVariant;
       _legacyDay = draft.legacyDay;
       _completedSetsReps.addAll(draft.completedSets);
       _currentSetIndex = draft.completedSets.length;
@@ -475,6 +490,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   Future<void> _openCamera() async {
     if (_cameraRouteActive ||
+        !_variantAllowsCamera ||
         !_cameraForeground ||
         _isResting ||
         _mustResolveDraft) {
@@ -963,7 +979,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     final progress =
         isRoutine && target > 0 ? (_currentReps / target).clamp(0.0, 1.0) : 0.0;
     final type = Theme.of(context).textTheme;
-    final preferCamera =
+    final preferCamera = _variantAllowsCamera &&
         (_attribution?.configuredMode ?? widget.settings.countingMode) ==
             CountingMode.camera;
     final countingLocked = _isResting || _cameraRouteActive;
@@ -1056,6 +1072,42 @@ class WorkoutScreenState extends State<WorkoutScreen>
                           ],
                         ),
                       ),
+                      const SizedBox(height: 8),
+                      LiquidGlassCard(
+                        padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Variante da flexão'),
+                            if (_sessionId == null)
+                              DropdownButton<PushUpVariant>(
+                                isExpanded: true,
+                                value: _selectedVariant,
+                                items: [
+                                  for (final variant in PushUpVariant.values)
+                                    DropdownMenuItem(
+                                      value: variant,
+                                      child: Text(variant.label),
+                                    ),
+                                ],
+                                onChanged: countingLocked
+                                    ? null
+                                    : (variant) {
+                                        if (variant != null &&
+                                            _sessionId == null) {
+                                          setState(
+                                              () => _selectedVariant = variant);
+                                        }
+                                      },
+                              )
+                            else
+                              Text(PushUpVariant.labelFor(_variantId),
+                                  style: type.titleSmall),
+                            if (!_variantAllowsCamera)
+                              const Text('Contagem manual nesta variante.'),
+                          ],
+                        ),
+                      ),
                       if (preferCamera) ...[
                         const SizedBox(height: 12),
                         FilledButton.icon(
@@ -1131,12 +1183,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
                           icon: const Icon(Icons.add_rounded),
                           label: const Text('+1 flexão'),
                         ),
-                        const SizedBox(height: 8),
-                        OutlinedButton.icon(
-                          onPressed: countingLocked ? null : _openCamera,
-                          icon: const Icon(Icons.videocam_outlined, size: 20),
-                          label: const Text('Contar com câmara'),
-                        ),
+                        if (_variantAllowsCamera) ...[
+                          const SizedBox(height: 8),
+                          OutlinedButton.icon(
+                            onPressed: countingLocked ? null : _openCamera,
+                            icon: const Icon(Icons.videocam_outlined, size: 20),
+                            label: const Text('Contar com câmara'),
+                          ),
+                        ],
                       ],
                       const SizedBox(height: 8),
                       Wrap(

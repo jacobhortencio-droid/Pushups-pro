@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
 
+import '../../models/workout_models.dart';
 import '../theme/app_theme.dart';
 import 'liquid_glass_card.dart';
 
 enum _Variant {
   wall(
-    label: 'Na parede',
+    variant: PushUpVariant.wall,
     focus: 'Apoio vertical',
     icon: Icons.wallpaper_outlined,
     start: 'Apoia as mãos numa parede firme, à altura dos ombros. '
@@ -15,7 +16,7 @@ enum _Variant {
     rise: 'Empurra a parede e volta à posição inicial com controlo.',
   ),
   incline(
-    label: 'Com apoio elevado',
+    variant: PushUpVariant.incline,
     focus: 'Mãos acima dos pés',
     icon: Icons.stairs_outlined,
     start: 'Põe as mãos numa superfície firme e estável que não deslize. '
@@ -24,7 +25,7 @@ enum _Variant {
     rise: 'Empurra o apoio. Sobe com o tronco e as pernas em conjunto.',
   ),
   knees(
-    label: 'Com apoio nos joelhos',
+    variant: PushUpVariant.knees,
     focus: 'Joelhos no chão',
     icon: Icons.airline_seat_legroom_reduced_outlined,
     start: 'Apoia os joelhos numa superfície confortável. '
@@ -34,7 +35,7 @@ enum _Variant {
     rise: 'Empurra o chão sem perder a linha entre ombros e joelhos.',
   ),
   floor(
-    label: 'Clássica no chão',
+    variant: PushUpVariant.floor,
     focus: 'Mãos e pés no chão',
     icon: Icons.fitness_center,
     start: 'Apoia mãos e pontas dos pés. Mantém a anca alinhada com '
@@ -45,7 +46,7 @@ enum _Variant {
   );
 
   const _Variant({
-    required this.label,
+    required this.variant,
     required this.focus,
     required this.icon,
     required this.start,
@@ -53,7 +54,7 @@ enum _Variant {
     required this.rise,
   });
 
-  final String label;
+  final PushUpVariant variant;
   final String focus;
   final IconData icon;
   final String start;
@@ -109,7 +110,7 @@ class _VariantCard extends StatelessWidget {
       child: Theme(
         data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
         child: ExpansionTile(
-          key: PageStorageKey('push-up-guide-${variant.name}'),
+          key: PageStorageKey('push-up-guide-${variant.variant.id}'),
           tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           childrenPadding: const EdgeInsets.fromLTRB(14, 2, 14, 14),
           expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
@@ -124,7 +125,7 @@ class _VariantCard extends StatelessWidget {
               child: Icon(variant.icon, size: 20),
             ),
           ),
-          title: Text(variant.label,
+          title: Text(variant.variant.label,
               style: styles.titleSmall?.copyWith(fontWeight: FontWeight.w800)),
           subtitle: Text(variant.focus,
               style: styles.bodySmall?.copyWith(color: AppColors.muted)),
@@ -141,7 +142,7 @@ class _VariantCard extends StatelessWidget {
               const SizedBox(height: 10),
             ],
             Text(
-              variant == _Variant.floor
+              variant.variant.supportsCamera
                   ? 'Contagem manual ou por câmara no Treino.'
                   : 'Regista as repetições manualmente no Treino. '
                       'A câmara não foi calibrada para esta variante.',

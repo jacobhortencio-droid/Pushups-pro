@@ -333,3 +333,22 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   confirma que a lente não abre e que o sinal de prontidão não sai antes
   da reabertura manual e da chegada da posição inicial. Sem APK nem
   medição de som/vibração num telefone.
+
+### B09 — selecionar e guardar a variante por sessão
+
+- O treino permite escolher parede, apoio elevado, joelhos ou clássica.
+  A primeira repetição fixa a escolha. A régua de contagem manual continua
+  funcional para todos os apoios; só a clássica oferece a câmara. Um
+  rascunho antigo sem variante conserva a forma de retoma anterior.
+- A atribuição guarda um identificador opcional, não o nome traduzido.
+  A variante sobrevive ao rascunho, histórico e JSON. O calendário e a
+  lista de histórico mostram o apoio registado. Dados antigos sem variante
+  não são classificados. IDs futuros válidos são mantidos no JSON sem
+  apresentar o código bruto na interface.
+- Cópias antigas com ou sem metadados podem corresponder à mesma sessão
+  sem sobrescrever o valor local. Variantes conhecidas contraditórias ou
+  diferenças nos outros metadados continuam a ser conflitos. Não se
+  mudou a impressão digital das rotinas, CSV ou versão dos formatos.
+- Os testes passam pelo treino, retoma, finalização, histórico,
+  calendário, importação repetida e desfazer até zero. A câmara não foi
+  calibrada para as novas variantes. Não houve APK ou teste físico.
