@@ -254,3 +254,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   integrado usa câmara e detetor simulados, não uma pessoa ou um telemóvel
   real. Os limiares de tamanho e margem são preventivos e carecem de
   validação em diferentes lentes/distâncias. Não foi gerado APK/AAB.
+
+### Explicações de flexões não contadas
+
+- Durante a contagem, uma descida seguida de regresso ao topo sem observar
+  a posição baixa tem uma indicação própria. Se a câmara perdeu o braço ou
+  o tronco nesse movimento, a app indica enquadramento em vez de atribuir
+  o problema à amplitude. Uma sequência curta ou demasiado próxima da
+  anterior também recebe uma indicação específica.
+- O aviso de um movimento fica visível por até dois segundos, ou até
+  começar outro movimento/contar uma flexão. Não grava imagens, não
+  atribui nota de técnica e não altera os limiares de contagem ou séries.
+- Os testes distinguem perda breve (continua a aceitar os movimentos que
+  já eram válidos), perda prolongada, retorno sem descida completa,
+  sequência instantânea e intervalo curto. A interface foi testada com
+  pose e câmara simuladas. Não foi gerado APK nem testado num telemóvel.

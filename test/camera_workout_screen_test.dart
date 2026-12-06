@@ -566,6 +566,68 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('explica amplitude e perda de enquadramento sem somar flexões',
+      (tester) async {
+    var counted = 0;
+    var elbowAngle = 172.0;
+    var visible = true;
+    Map<String, num> landmark(int type, double x, double y) =>
+        {'type': type, 'x': x, 'y': y, 'z': 0.0, 'likelihood': .9};
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
+        (call) async {
+      if (call.method != 'vision#startPoseDetector') return null;
+      if (!visible) return <Object>[];
+      final radians = elbowAngle * math.pi / 180;
+      return [
+        [
+          landmark(11, 90, 70),
+          landmark(13, 90, 100),
+          landmark(
+              15, 90 + math.sin(radians) * 35, 100 - math.cos(radians) * 35),
+          landmark(23, 160, 80),
+        ],
+      ];
+    });
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(
+        onPoseResult: (result) {
+          if (result.repCompleted) counted++;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    Future<void> sample(double angle) async {
+      elbowAngle = angle;
+      camera.emitFrame(1);
+      await tester.pumpAndSettle();
+    }
+
+    await sample(172);
+    await sample(120);
+    expect(find.text('Descida'), findsOneWidget);
+    expect(find.text('Posição mais baixa não detetada'), findsNothing);
+    await sample(172);
+    expect(find.text('Posição mais baixa não detetada'), findsOneWidget);
+    await sample(172); // The next normal frame must not erase the explanation.
+    expect(find.text('Posição mais baixa não detetada'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Posição mais baixa não detetada'), findsNothing);
+
+    await sample(120);
+    visible = false;
+    await sample(90);
+    expect(find.text('Enquadramento incerto'), findsOneWidget);
+    visible = true;
+    await sample(172);
+    expect(find.text('Perdi o enquadramento durante a flexão'), findsOneWidget);
+    expect(find.text('Posição mais baixa não detetada'), findsNothing);
+    expect(find.text('0 flexões nesta câmara'), findsOneWidget);
+    expect(counted, 0);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('pede HD, mostra a resolução efetiva e permite modo fluido',
       (tester) async {
     await open(tester);

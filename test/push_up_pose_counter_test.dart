@@ -38,6 +38,68 @@ void main() {
     expect(counter.phase, PushUpPhase.descending);
   });
 
+  test('distingue parte baixa não observada de perda de seguimento', () {
+    final counter = PushUpPoseCounter(
+      config: const PushUpPosePhaseConfig(smoothing: 1),
+    );
+    counter.add(s(170));
+    expect(counter.add(s(130, ms: 150)).feedback, isNull);
+    final shallow = counter.add(s(170, ms: 350));
+    expect(shallow.repCompleted, isFalse);
+    expect(shallow.feedback, PushUpFeedback.depthNotSeen);
+
+    counter.add(s(130, ms: 470));
+    expect(counter.trackingUnavailable(s(0, ms: 600).at).feedback,
+        PushUpFeedback.trackingUnclear);
+    final interrupted = counter.add(s(170, ms: 700));
+    expect(interrupted.repCompleted, isFalse);
+    expect(interrupted.feedback, PushUpFeedback.trackingInterrupted);
+
+    counter.add(s(95, ms: 830));
+    expect(counter.trackingUnavailable(s(0, ms: 1630).at).feedback,
+        PushUpFeedback.trackingInterrupted);
+    expect(counter.add(s(170, ms: 1700)).repCompleted, isFalse);
+  });
+
+  test('distingue sequência imediata, intervalo curto e posição incerta', () {
+    final counter = PushUpPoseCounter(
+      config: const PushUpPosePhaseConfig(smoothing: 1),
+    );
+    counter.add(s(170));
+    counter.add(s(95, ms: 100));
+    final fast = counter.add(s(170, ms: 240));
+    expect(fast.repCompleted, isFalse);
+    expect(fast.feedback, PushUpFeedback.tooQuick);
+
+    counter.add(s(95, ms: 450));
+    final good = counter.add(s(170, ms: 570));
+    expect(good.repCompleted, isTrue);
+    expect(good.feedback, isNull);
+    counter.add(s(95, ms: 720));
+    final cooldown = counter.add(s(170, ms: 900));
+    expect(cooldown.repCompleted, isFalse);
+    expect(cooldown.feedback, PushUpFeedback.tooCloseTogether);
+
+    counter.add(s(130, ms: 1100));
+    final poorAlignment = counter.add(s(95, ms: 1200, bodyDeviation: 65));
+    expect(poorAlignment.feedback, PushUpFeedback.alignmentUnclear);
+    final uncertain = counter.add(s(170, ms: 1400));
+    expect(uncertain.repCompleted, isFalse);
+    expect(uncertain.feedback, PushUpFeedback.trackingInterrupted);
+  });
+
+  test('perda breve não muda uma repetição que o detetor já podia contar', () {
+    final counter = PushUpPoseCounter(
+      config: const PushUpPosePhaseConfig(smoothing: 1),
+    );
+    counter.add(s(170));
+    counter.add(s(95, ms: 180));
+    counter.trackingUnavailable(s(0, ms: 250).at);
+    final result = counter.add(s(170, ms: 400));
+    expect(result.repCompleted, isTrue);
+    expect(result.feedback, isNull);
+  });
+
   test('histerese e cooldown evitam contagem dupla por ruído', () {
     final counter = PushUpPoseCounter(
       config: const PushUpPosePhaseConfig(smoothing: 1),

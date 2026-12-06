@@ -125,6 +125,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     message: 'A preparar a análise de movimento…',
   );
   PushUpPoseResult _lastResult = _initialResult;
+  PushUpFeedback? _recentMovementFeedback;
+  Timer? _movementFeedbackTimer;
 
   @override
   void initState() {
@@ -446,6 +448,13 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _framingAdvice.reset();
     _light = null;
     _lastLightSample = null;
+    _clearMovementFeedback();
+  }
+
+  void _clearMovementFeedback() {
+    _movementFeedbackTimer?.cancel();
+    _movementFeedbackTimer = null;
+    _recentMovementFeedback = null;
   }
 
   void _toggleFramingLab() {
@@ -466,11 +475,29 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       return;
     }
     final last = _lastResult;
+    final previous = _recentMovementFeedback;
+    final feedback = result.feedback;
+    if (result.repCompleted ||
+        (result.phase != last.phase &&
+            (result.phase == PushUpPhase.descending ||
+                result.phase == PushUpPhase.bottom))) {
+      _clearMovementFeedback();
+    }
+    if (feedback != null && feedback.isMovementOutcome) {
+      _movementFeedbackTimer?.cancel();
+      _recentMovementFeedback = feedback;
+      _movementFeedbackTimer = Timer(const Duration(seconds: 2), () {
+        if (!mounted || _disposed) return;
+        setState(_clearMovementFeedback);
+      });
+    }
     // Confidence jitter alone should not rebuild the camera for every frame.
     final confidence = (result.confidence.clamp(0.0, 1.0) * 10).round();
     if (result.repCompleted ||
         result.phase != last.phase ||
         result.message != last.message ||
+        feedback != last.feedback ||
+        previous != _recentMovementFeedback ||
         confidence != _hudConfidence) {
       setState(() {
         _lastResult = result;
@@ -626,6 +653,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _setScreenAwake(false);
     ++_generation;
     _frameClock.stop();
+    _movementFeedbackTimer?.cancel();
     _openingWatchdog?.cancel();
     _frameWatchdog?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -883,6 +911,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           ),
         if (!_streamHealth.canRestart &&
             _streamHealth != _StreamHealth.waiting) ...[
+          if (_movementNotice case final notice?)
+            _MovementNotice(feedback: notice),
           const SizedBox(height: 3),
           Text(
             _lastResult.confidence <= 0
@@ -898,9 +928,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                 color: AppColors.violet, fontWeight: FontWeight.w900),
           ),
           const SizedBox(height: 5),
-          Text(_lastResult.message,
-              style: const TextStyle(color: AppColors.text)),
-          if (_lastResult.confidence <= 0)
+          if (_movementNotice == null)
+            Text(_lastResult.message,
+                style: const TextStyle(color: AppColors.text)),
+          if (_movementNotice == null && _lastResult.confidence <= 0)
             const Padding(
               padding: EdgeInsets.only(top: 4),
               child: Text(
@@ -915,6 +946,12 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           ),
         ],
       ];
+
+  PushUpFeedback? get _movementNotice {
+    final live = _lastResult.feedback;
+    if (live != null && !live.isMovementOutcome) return live;
+    return _recentMovementFeedback;
+  }
 
   List<Widget> _framingDetails(CameraDescription camera, Size? previewSize) {
     final lens = switch (camera.lensDirection) {
@@ -994,5 +1031,62 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         ),
       ),
     ];
+  }
+}
+
+/// The explanation never changes the accepted count, and the next action
+/// remains readable without relying on colour.
+class _MovementNotice extends StatelessWidget {
+  const _MovementNotice({required this.feedback});
+
+  final PushUpFeedback feedback;
+
+  @override
+  Widget build(BuildContext context) {
+    final (title, hint) = switch (feedback) {
+      PushUpFeedback.trackingUnclear => (
+          'Enquadramento incerto',
+          'Mostra ombro, cotovelo, pulso e anca do mesmo lado.',
+        ),
+      PushUpFeedback.trackingInterrupted => (
+          'Perdi o enquadramento durante a flexão',
+          'Volta à posição inicial com o braço e a anca visíveis.',
+        ),
+      PushUpFeedback.alignmentUnclear => (
+          'Posição lateral pouco clara',
+          'Fica de lado e deixa o tronco próximo da horizontal no ecrã.',
+        ),
+      PushUpFeedback.depthNotSeen => (
+          'Posição mais baixa não detetada',
+          'A câmara não viu a parte baixa da flexão. Tenta outra vez com controlo.',
+        ),
+      PushUpFeedback.tooQuick => (
+          'Sequência detetada demasiado depressa',
+          'Desce e sobe com controlo.',
+        ),
+      PushUpFeedback.tooCloseTogether => (
+          'Intervalo curto entre flexões',
+          'Estabiliza no topo antes de começar a próxima.',
+        ),
+    };
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 6),
+        padding: const EdgeInsets.all(10),
+        decoration: BoxDecoration(
+          color: AppColors.violet.withValues(alpha: .12),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 2),
+            Text(hint),
+          ],
+        ),
+      ),
+    );
   }
 }

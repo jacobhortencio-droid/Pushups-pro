@@ -2,6 +2,19 @@ import 'dart:math' as math;
 
 enum PushUpPhase { unknown, top, descending, bottom, ascending }
 
+/// What the detector observed, not a judgement of the person's form.
+enum PushUpFeedback {
+  trackingUnclear,
+  trackingInterrupted,
+  alignmentUnclear,
+  depthNotSeen,
+  tooQuick,
+  tooCloseTogether;
+
+  bool get isMovementOutcome =>
+      this != trackingUnclear && this != alignmentUnclear;
+}
+
 class PushUpPoseSample {
   final double elbowAngle;
   final double bodyDeviation;
@@ -21,12 +34,14 @@ class PushUpPoseResult {
   final double confidence;
   final bool repCompleted;
   final String message;
+  final PushUpFeedback? feedback;
 
   const PushUpPoseResult({
     required this.phase,
     required this.confidence,
     required this.repCompleted,
     required this.message,
+    this.feedback,
   });
 }
 
@@ -41,6 +56,7 @@ class PushUpPoseCounter {
   double _smoothedElbow = 180;
   double _smoothedBody = 0;
   bool _hasSample = false;
+  bool _movementUncertain = false;
 
   PushUpPoseCounter({PushUpPosePhaseConfig? config})
       : config = config ?? const PushUpPosePhaseConfig();
@@ -52,7 +68,8 @@ class PushUpPoseCounter {
         !sample.bodyDeviation.isFinite) {
       return trackingUnavailable(sample.at, confidence: sample.confidence);
     }
-    _expireTracking(sample.at);
+    PushUpFeedback? feedback =
+        _expireTracking(sample.at) ? PushUpFeedback.trackingInterrupted : null;
 
     if (!_hasSample) {
       _smoothedElbow = sample.elbowAngle;
@@ -70,11 +87,13 @@ class PushUpPoseCounter {
 
     final isAligned = _smoothedBody <= config.maximumBodyDeviation;
     if (!isAligned) {
+      _movementUncertain = true;
       return PushUpPoseResult(
         phase: phase,
         confidence: sample.confidence,
         repCompleted: false,
         message: 'Fica de lado, com o tronco perto da horizontal',
+        feedback: feedback ?? PushUpFeedback.alignmentUnclear,
       );
     }
 
@@ -88,10 +107,7 @@ class PushUpPoseCounter {
 
     switch (phase) {
       case PushUpPhase.unknown:
-        if (top) {
-          phase = PushUpPhase.top;
-          _topAt = sample.at;
-        }
+        if (top) _markTop(sample.at);
         break;
       case PushUpPhase.top:
         if (bottom) {
@@ -99,15 +115,17 @@ class PushUpPoseCounter {
         } else if (!topExit) {
           phase = PushUpPhase.descending;
         } else if (top) {
-          _topAt = sample.at;
+          _markTop(sample.at);
         }
         break;
       case PushUpPhase.descending:
         if (bottom) {
           phase = PushUpPhase.bottom;
         } else if (top) {
-          phase = PushUpPhase.top;
-          _topAt = sample.at;
+          feedback = _movementUncertain
+              ? PushUpFeedback.trackingInterrupted
+              : PushUpFeedback.depthNotSeen;
+          _markTop(sample.at);
         }
         break;
       case PushUpPhase.bottom:
@@ -115,17 +133,21 @@ class PushUpPoseCounter {
         if (top) {
           final last = _lastRepAt;
           final started = _topAt;
-          final allowed = started != null &&
-              sample.at.difference(started).inMilliseconds >= 300 &&
-              (last == null ||
-                  sample.at.difference(last).inMilliseconds >=
-                      config.cooldownMs);
-          if (allowed) {
+          final enoughTime = started != null &&
+              sample.at.difference(started).inMilliseconds >= 300;
+          final afterCooldown = last == null ||
+              sample.at.difference(last).inMilliseconds >= config.cooldownMs;
+          if (enoughTime && afterCooldown) {
             counted = true;
             _lastRepAt = sample.at;
+          } else {
+            feedback = _movementUncertain || started == null
+                ? PushUpFeedback.trackingInterrupted
+                : !enoughTime
+                    ? PushUpFeedback.tooQuick
+                    : PushUpFeedback.tooCloseTogether;
           }
-          phase = PushUpPhase.top;
-          _topAt = sample.at;
+          _markTop(sample.at);
         } else if (phase == PushUpPhase.bottom && !bottomExit) {
           phase = PushUpPhase.ascending;
         } else if (bottom) {
@@ -139,7 +161,14 @@ class PushUpPoseCounter {
       confidence: sample.confidence,
       repCompleted: counted,
       message: counted ? 'Flexão reconhecida' : _phaseMessage,
+      feedback: feedback,
     );
+  }
+
+  void _markTop(DateTime at) {
+    phase = PushUpPhase.top;
+    _topAt = at;
+    _movementUncertain = false;
   }
 
   String get _phaseMessage => switch (phase) {
@@ -154,24 +183,33 @@ class PushUpPoseCounter {
   /// Short tracking losses are tolerated; a long gap discards the partial rep.
   /// Call this even when the detector returns no pose.
   PushUpPoseResult trackingUnavailable(DateTime at, {double confidence = 0}) {
-    _expireTracking(at);
+    final discarded = _expireTracking(at);
+    _movementUncertain = true;
     return PushUpPoseResult(
       phase: phase,
       confidence: confidence.isFinite ? confidence.clamp(0.0, 1.0) : 0,
       repCompleted: false,
       message: 'Fica de lado e deixa ombro, cotovelo, pulso e anca visíveis',
+      feedback: discarded
+          ? PushUpFeedback.trackingInterrupted
+          : PushUpFeedback.trackingUnclear,
     );
   }
 
-  void _expireTracking(DateTime at) {
+  bool _expireTracking(DateTime at) {
     final last = _lastTrackedAt;
-    if (last == null) return;
+    if (last == null) return false;
     final gap = at.difference(last);
+    final inMovement = phase != PushUpPhase.unknown && phase != PushUpPhase.top;
     if (gap.isNegative) {
       reset();
-    } else if (gap >= config.maximumTrackingGap) {
-      _resetMovement();
+      return inMovement;
     }
+    if (gap >= config.maximumTrackingGap) {
+      _resetMovement();
+      return inMovement;
+    }
+    return false;
   }
 
   void _resetMovement() {
@@ -179,6 +217,7 @@ class PushUpPoseCounter {
     _lastTrackedAt = null;
     _topAt = null;
     _hasSample = false;
+    _movementUncertain = false;
     _smoothedElbow = 180;
     _smoothedBody = 0;
   }
