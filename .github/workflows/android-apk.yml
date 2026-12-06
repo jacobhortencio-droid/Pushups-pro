@@ -74,6 +74,33 @@ jobs:
       - name: Run tests
         run: flutter test
 
+      - name: Add Maven Central mirror for Kotlin during CI
+        run: |
+          set -eu
+          dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          mkdir -p "$dir"
+          cat > "$dir/flex-maven-central-mirror.gradle" <<'GRADLE'
+          // Google hosts this HTTPS mirror of Maven Central. Keep scope to
+          // Kotlin artefacts; leave other repositories and versions unchanged.
+          def kotlinMirror = { repositories ->
+              repositories.maven {
+                  name = "GoogleMavenCentralKotlinMirror"
+                  url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+                  content {
+                      includeGroupByRegex("org[.]jetbrains[.]kotlin([.].*)?")
+                      includeGroup("org.jetbrains.kotlinx")
+                  }
+              }
+          }
+          beforeSettings { settings ->
+              kotlinMirror(settings.pluginManagement.repositories)
+              // Retain the implicit portal for included builds that do not
+              // themselves declare plugin repositories.
+              settings.pluginManagement.repositories.gradlePluginPortal()
+              kotlinMirror(settings.dependencyResolutionManagement.repositories)
+          }
+          GRADLE
+
       - name: Build signed-by-debug-keystore release APK
         shell: bash
         run: |
