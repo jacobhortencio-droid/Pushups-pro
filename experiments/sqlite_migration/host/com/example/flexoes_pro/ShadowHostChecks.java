@@ -1,0 +1,116 @@
+package com.example.flexoes_pro;
+
+import android.database.sqlite.SQLiteDatabase;
+
+import java.io.File;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.TreeMap;
+
+public final class ShadowHostChecks {
+    private static final String HISTORY = TrainingShadowPayload.HISTORY;
+    private static final String NATAL = TrainingShadowPayload.NATAL;
+    private static final String TRAINING = TrainingShadowPayload.TRAINING;
+    private static final String KNOWN_SHA =
+            "6ebc1ca4f91ad7f57ca29fca556ef896fbda93509ed4af681eebdd041eff74d2";
+
+    public static void main(String[] args) throws Exception {
+        File directory = new File(args[0]);
+        TreeMap<String, byte[]> originals = new TreeMap<>();
+        originals.put(HISTORY, utf8("[ ]\n"));
+        originals.put(NATAL, utf8("{\"manhã\":false}"));
+
+        check("fingerprint from Dart and Python", () -> {
+            TrainingShadowPayload payload = payload(originals, KNOWN_SHA, 1);
+            require(payload.originals.size() == 2, "lost document");
+            reject("invalid_payload", () -> payload(originals, KNOWN_SHA, 2));
+            reject("invalid_payload", () -> payload(originals, "0".repeat(64), 1));
+            reject("invalid_payload",
+                    () -> payload(Map.of("flexoes_pro_settings_v1", utf8("{}")), KNOWN_SHA, 1));
+        });
+
+        check("commit, read-only reopen and exact idempotent retry", () -> {
+            File file = new File(directory, "retry.sqlite");
+            TrainingShadowPayload initial = payload(originals, KNOWN_SHA, 1);
+            require(TrainingShadowBridge.stage(file, initial), "unexpected retry");
+            require(!TrainingShadowBridge.stage(file, initial), "unexpected creation");
+            TreeMap<String, byte[]> changed = new TreeMap<>(originals);
+            changed.put(HISTORY, utf8("[]"));
+            reject("shadow_conflict", () -> TrainingShadowBridge.stage(file, payload(changed)));
+            require(!TrainingShadowBridge.stage(file, initial), "previous snapshot changed");
+        });
+
+        check("rollback after first write makes a new complete attempt possible", () -> {
+            File file = new File(directory, "rollback.sqlite");
+            TrainingShadowPayload initial = payload(originals, KNOWN_SHA, 1);
+            SQLiteDatabase.interruptAfterNextValue = true;
+            try {
+                TrainingShadowBridge.stage(file, initial);
+                throw new AssertionError("forced interruption not received");
+            } catch (IllegalStateException expected) {
+                require(expected.getMessage().contains("simulated failure"), "unexpected error");
+            }
+            require(TrainingShadowBridge.stage(file, initial), "partial marker survived");
+            require(!TrainingShadowBridge.stage(file, initial), "retry lost written values");
+        });
+
+        check("large BLOB, equal-length corruption after commit, and reopen verification", () -> {
+            File file = new File(directory, "corruption.sqlite");
+            byte[] large = new byte[3 * 1024 * 1024 + 17];
+            for (int i = 0; i < large.length; i++) large[i] = (byte) (i % 251);
+            TrainingShadowPayload initial = payload(Map.of(TRAINING, large));
+            require(TrainingShadowBridge.stage(file, initial), "large snapshot not committed");
+            require(!TrainingShadowBridge.stage(file, initial), "large snapshot failed readback");
+            SQLiteDatabase.corruptBeforeNextReopen = true;
+            reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
+            reject("shadow_corrupt", () -> TrainingShadowBridge.stage(file, initial));
+        });
+    }
+
+    private static byte[] utf8(String text) { return text.getBytes(StandardCharsets.UTF_8); }
+
+    private static TrainingShadowPayload payload(Map<String, byte[]> data) throws Exception {
+        MessageDigest sha = MessageDigest.getInstance("SHA-256");
+        for (Map.Entry<String, byte[]> entry : new TreeMap<>(data).entrySet()) {
+            sha.update(utf8(entry.getKey() + "\0"));
+            sha.update(ByteBuffer.allocate(8).putLong(entry.getValue().length).array());
+            sha.update(entry.getValue());
+        }
+        StringBuilder value = new StringBuilder();
+        for (byte b : sha.digest()) value.append(String.format("%02x", b));
+        return payload(data, value.toString(), data.containsKey(TRAINING) ? 2 : 1);
+    }
+
+    private static TrainingShadowPayload payload(
+            Map<String, byte[]> data, String sha, int version) throws Exception {
+        Map<String, Object> args = new HashMap<>();
+        args.put("fingerprint", sha);
+        args.put("sourceVersion", version);
+        args.put("original", data);
+        return TrainingShadowPayload.parse(args);
+    }
+
+    private interface Action { void run() throws Exception; }
+
+    private static void check(String label, Action action) throws Exception {
+        action.run();
+        System.out.println("PASS " + label);
+    }
+
+    private static void require(boolean value, String message) {
+        if (!value) throw new AssertionError(message);
+    }
+
+    private static void reject(String code, Action action) throws Exception {
+        try {
+            action.run();
+        } catch (TrainingShadowPayload.Rejected expected) {
+            require(code.equals(expected.code), "expected " + code + " got " + expected.code);
+            return;
+        }
+        throw new AssertionError("expected " + code);
+    }
+}

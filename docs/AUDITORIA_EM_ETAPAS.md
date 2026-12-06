@@ -57,3 +57,22 @@ Após corrigir a interação de confirmação de exclusão no teste do ecrã int
 ## Evidência de fase: recuperação de preferências danificadas
 
 Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera dados. Uma ação explícita oferece recuperar definições e rotinas anteriores, ou predefinidas, e guarda primeiro o original localmente. Não promete reconstruir alterações recentes. Não toca em treinos, XP nem rascunhos. Não recupera uma versão futura, uma cópia entretanto alterada ou sobrescreve um original de recuperação distinto. O fluxo não substitui migração SQLite nem testes em aparelhos.
+
+## Evidência de fase: base SQLite em sombra
+
+- A origem continua a ser a base atual. A etapa valida o snapshot original
+  sem o regravar, retém sessões legadas com IDs repetidos e separa os
+  rascunhos ativos dos obsoletos ou já gravados.
+- A cópia de desenvolvimento só pode ser solicitada explicitamente. No
+  Android, o canal só é registado se a app estiver marcada como depurável
+  e o ficheiro fica fora das cópias automáticas do sistema.
+- O marcador e todos os valores entram na mesma transação. Uma nova
+  ligação de leitura confere conteúdo antes do recibo. A repetição com a
+  mesma impressão digital confere a cópia sem reescrever; uma origem
+  diferente nunca substitui uma cópia anterior.
+- Uma mudança na origem invalida o recibo. A releitura não constitui
+  exclusão mútua com a app durante um futuro corte; ainda não existe
+  promoção, leitura de treinos a partir da sombra ou migração automática.
+- Próximo passo: testar com a ligação SQLite real num aparelho, quedas e
+  concorrência; conceber recuperação e exclusão mútua antes de ligar
+  qualquer migração ao arranque. Nenhum APK/AAB foi gerado nesta fase.

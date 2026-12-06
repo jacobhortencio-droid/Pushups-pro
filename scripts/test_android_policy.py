@@ -1,10 +1,12 @@
 """Static regression checks; package/OEM behavior requires Android validation."""
+import re
 from pathlib import Path
 from unittest import TestCase, main
 from xml.etree import ElementTree
 
 
-SOURCE = Path(__file__).resolve().parents[1] / "android/app/src/main"
+ROOT = Path(__file__).resolve().parents[1]
+SOURCE = ROOT / "android/app/src/main"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 TOOLS = "{http://schemas.android.com/tools}"
 DOMAINS = frozenset(
@@ -72,6 +74,25 @@ class AndroidPolicyTest(TestCase):
             [(c.tag, c.get(ANDROID + "name")) for c in self.application if c.get(ANDROID + "exported") == "true"],
             [("activity", ".MainActivity")],
         )
+
+
+    def test_sqlite_shadow_is_private_debug_only_and_never_runs_at_startup(self):
+        activity = (SOURCE / "kotlin/com/example/flexoes_pro/MainActivity.kt").read_text(encoding="utf-8")
+        bridge = (SOURCE / "java/com/example/flexoes_pro/TrainingShadowBridge.java").read_text(encoding="utf-8")
+        self.assertEqual(activity.count("TrainingShadowBridge(this,"), 1)
+        self.assertRegex(
+            activity,
+            r"if\s*\(\(applicationInfo\.flags and ApplicationInfo\.FLAG_DEBUGGABLE\) != 0\)"
+            r"\s*\{\s*trainingShadow = TrainingShadowBridge\(this,",
+        )
+        self.assertIn("getNoBackupFilesDir()", bridge)
+        self.assertIn('if (!"stage".equals(call.method))', bridge)
+        calls = [
+            path.relative_to(ROOT / "lib").as_posix()
+            for path in (ROOT / "lib").rglob("*.dart")
+            if re.search(r"\bstageCurrent\s*\(", path.read_text(encoding="utf-8"))
+        ]
+        self.assertEqual(calls, ["services/sqlite_migration_shadow.dart"])
 
 
 if __name__ == "__main__":

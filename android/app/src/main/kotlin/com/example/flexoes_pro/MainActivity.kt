@@ -1,6 +1,7 @@
 package com.example.flexoes_pro
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -10,10 +11,14 @@ class MainActivity : FlutterActivity() {
     private val awakeScopes = mutableSetOf<String>()
     private var awakeChannel: MethodChannel? = null
     private var trainingBackup: TrainingBackupBridge? = null
+    private var trainingShadow: TrainingShadowBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         trainingBackup = TrainingBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
+            trainingShadow = TrainingShadowBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        }
         awakeChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger, "flexoes_pro/screen_awake"
         ).also { channel ->
@@ -49,6 +54,8 @@ class MainActivity : FlutterActivity() {
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
         trainingBackup?.close()
         trainingBackup = null
+        trainingShadow?.close()
+        trainingShadow = null
         awakeChannel?.setMethodCallHandler(null)
         awakeChannel = null
         awakeScopes.clear()
