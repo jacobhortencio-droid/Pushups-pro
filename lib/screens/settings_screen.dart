@@ -151,7 +151,7 @@ class SettingsScreen extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Podes copiar os treinos concluídos ou, em separado, as definições e rotinas personalizadas. Os ficheiros não são cifrados; escolhe um local em que confies.',
+            'Podes copiar os treinos concluídos ou, em separado, as definições e rotinas personalizadas. A cópia do histórico não inclui as marcações do Desafio de Natal nem a inscrição na Fundação Técnica. Os ficheiros não são cifrados; escolhe um local em que confies.',
           ),
           const SizedBox(height: 12),
           FilledButton.tonalIcon(

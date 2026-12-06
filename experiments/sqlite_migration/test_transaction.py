@@ -1,5 +1,6 @@
 """Exercise the candidate SQL transaction with synthetic data, not app data."""
 import hashlib
+import json
 import sqlite3
 from pathlib import Path
 import tempfile
@@ -61,6 +62,21 @@ class MigrationTransaction(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as db:
             self.assertEqual(first, stage(db, original))
             self.assertEqual(original, dict(db.execute("SELECT * FROM migration_value")))
+
+    def test_preserves_natal_marks_and_workout_rows_after_reopen(self):
+        fixture = Path(__file__).resolve().parents[2] / "test" / "fixtures" / "natal_transfer_training_v2.json"
+        original = {TRAINING: fixture.read_bytes()}
+        with closing(sqlite3.connect(self.path)) as db:
+            expected = stage(db, original)
+        with closing(sqlite3.connect(self.path)) as db:
+            raw = db.execute("SELECT original FROM migration_value WHERE source_key=?", (TRAINING,)).fetchone()[0]
+            self.assertEqual(raw, original[TRAINING])
+            self.assertEqual(stage(db, original), expected)
+        payload = json.loads(raw)
+        self.assertEqual(payload["natalDone"], {"5_manha": True, "5_tarde": True, "6_manha": False})
+        self.assertEqual([row["attribution"]["natalKey"] for row in payload["history"]], ["5_manha", "6_manha", "6_tarde"])
+        self.assertEqual(payload["history"][-1]["setsCompleted"], [2])
+        self.assertNotIn("6_tarde", payload["natalDone"])
 
     def test_interruption_leaves_no_partial_snapshot(self):
         original = {TRAINING: b"{ }", DRAFT: b"{ }"}

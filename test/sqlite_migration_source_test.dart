@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/models/workout_draft.dart';
@@ -143,6 +144,29 @@ void main() {
     expect(utf8.decode(staged.original[training]!), source[training]);
   });
 
+  test('captura Natal mantém marca manual, desmarcação explícita e parcial',
+      () async {
+    final raw = File('test/fixtures/natal_transfer_training_v2.json')
+        .readAsStringSync();
+    SharedPreferences.setMockInitialValues({training: raw});
+    final initial = await SqliteMigrationSource.capture();
+    final reopened = SqliteMigrationSource.validate({
+      training: utf8.decode(initial.original[training]!),
+    });
+    expect(reopened.fingerprint, initial.fingerprint);
+    expect(utf8.decode(reopened.original[training]!), raw);
+    expect(reopened.natalDone,
+        {'5_manha': true, '5_tarde': true, '6_manha': false});
+    final rows = {
+      for (final row in reopened.rows)
+        row.record.attribution?.natalKey: row.record
+    };
+    expect(rows.keys, unorderedEquals(['5_manha', '6_manha', '6_tarde']));
+    expect(rows['6_tarde']?.setsCompleted, [2]);
+    expect(rows['6_tarde']?.attribution?.targetSets, [4, 4]);
+    expect(reopened.natalDone.containsKey('6_tarde'), isFalse);
+  });
+
   test('estado incompleto ou ilegível nunca cai para v1 nem expõe conteúdo',
       () {
     expect(
@@ -172,8 +196,8 @@ void main() {
       _blocked(MigrationSourceFailure.invalidValue, draft),
     );
     expect(
-      () => SqliteMigrationSource.validate(
-          {'flexoes_pro_settings_v1': _secret}),
+      () =>
+          SqliteMigrationSource.validate({'flexoes_pro_settings_v1': _secret}),
       _blocked(MigrationSourceFailure.unexpectedKey),
     );
   });

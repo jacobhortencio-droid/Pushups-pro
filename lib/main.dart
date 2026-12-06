@@ -578,7 +578,8 @@ class _HomeShellState extends State<HomeShell> {
             '${preview.added} a adicionar · ${preview.skipped} já existentes'
             ' · ${preview.conflicts} em conflito.\n\n'
             '$importPolicy '
-            'Definições, rotinas, XP e treinos em curso não são importados.'
+            'As marcações do Desafio de Natal e a inscrição na Fundação Técnica não são importadas. '
+            'A importação também não altera definições, rotinas, XP nem treinos em curso.'
             '${isLegacy ? "\n\nO CSV antigo não tem identificadores. Evita importar os mesmos treinos também por JSON." : ""}',
           ),
           actions: [

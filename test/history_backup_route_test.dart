@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/sqlite_migration_source.dart';
@@ -169,5 +171,62 @@ void main() {
     await tester.scrollUntilVisible(find.text('Treino sintético de 12'), 200);
     expect(find.text('Treino sintético de 8'), findsNothing);
     expect(find.text('Treino sintético de 12'), findsOneWidget);
+  });
+  testWidgets('importação informa que as marcações Natal ficam no destino',
+      (tester) async {
+    final sample = SqliteMigrationSource.validate({
+      SqliteMigrationSource.training:
+          File('test/fixtures/natal_transfer_training_v2.json')
+              .readAsStringSync(),
+    });
+    SharedPreferences.setMockInitialValues({});
+    final storage = StorageService();
+    final existing = TrainingState(
+      history: [],
+      natalDone: {'5_manha': false, '6_tarde': true},
+      gamification: GamificationState(xp: 75),
+    );
+    await storage.saveTrainingState(existing);
+    tester.view.physicalSize = const Size(420, 1450);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final file =
+        TrainingBackup.encode(sample.rows.map((row) => row.record).toList());
+    messenger.setMockMethodCallHandler(
+      TrainingBackupFiles.channel,
+      (call) async => call.method == 'import' ? file : true,
+    );
+    addTearDown(() =>
+        messenger.setMockMethodCallHandler(TrainingBackupFiles.channel, null));
+    await tester.pumpWidget(const MaterialApp(
+      home: HomeShell(decodeBackupInline: true),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Mais opções'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ajustes').last);
+    await tester.pumpAndSettle();
+    final open = find.text('Importar JSON ou CSV antigo');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    final preview = find.byType(AlertDialog);
+    expect(
+        find.descendant(
+            of: preview,
+            matching: find.textContaining(
+              'As marcações do Desafio de Natal',
+            )),
+        findsOneWidget);
+    expect(find.textContaining('3 a adicionar'), findsOneWidget);
+    await tester.tap(find.text('Importar treinos'));
+    await tester.pumpAndSettle();
+    final after = await storage.loadTrainingState();
+    expect(after.history.map((record) => record.attribution?.natalKey),
+        ['5_manha', '6_manha', '6_tarde']);
+    expect(after.natalDone, existing.natalDone);
+    expect(after.gamification.xp, 75);
   });
 }

@@ -121,3 +121,19 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   do segundo plano, reabertura voluntária e conclusão com os totais exatos.
   Isto não mede precisão do detector, resolução real, calor ou estabilidade
   do Android físico. Nenhum APK foi gerado nesta fase.
+
+### Histórico portátil e marcações do Natal
+
+- A cópia JSON de histórico só transfere treinos. Mesmo quando a sessão
+  inclui o identificador do Desafio de Natal, não leva as marcações, a
+  inscrição na Fundação Técnica, nem o XP. A prévia explica o limite
+  e não recalcula estas informações a partir das repetições importadas.
+- Um cenário sintético distingue conclusão com treino, marcação manual,
+  desmarcação explícita de uma sessão com treino e treino parcial.
+  A transferência deixa intocadas as marcações do aparelho de destino.
+  A captura de migração e o protótipo SQLite conservam os dados originais.
+- A futura migração ativa terá de manter exatamente estas diferenças
+  após reabrir e permitir reversão. Qualquer transferência de marcações
+  entre instalações deve ser uma opção explícita, com versão e conflitos
+  próprios. A chave legada tem dia e horário, mas não ano; não a reutilizar
+  entre edições sem um identificador de edição. Não foi gerado APK.

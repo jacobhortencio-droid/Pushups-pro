@@ -1,0 +1,95 @@
+{
+  "version": 2,
+  "history": [
+    {
+      "id": "natal-fixture-5_manha",
+      "dateISO": "2026-12-05",
+      "routineName": "Série completa",
+      "setsCompleted": [
+        4,
+        4
+      ],
+      "totalReps": 8,
+      "durationSec": 26,
+      "bodyPart": "queixo",
+      "attribution": {
+        "startedAtUtc": "2026-12-05T08:00:00.000Z",
+        "localDay": "2026-12-05",
+        "offsetMinutes": 60,
+        "routineId": "natal-5_manha",
+        "targetSets": [
+          4,
+          4
+        ],
+        "configuredMode": "manual",
+        "effectiveMode": "manual",
+        "bodyPart": "queixo",
+        "routineRestSeconds": 60,
+        "natalKey": "5_manha"
+      }
+    },
+    {
+      "id": "natal-fixture-6_manha",
+      "dateISO": "2026-12-06",
+      "routineName": "Série desmarcada",
+      "setsCompleted": [
+        4,
+        4
+      ],
+      "totalReps": 8,
+      "durationSec": 26,
+      "bodyPart": "queixo",
+      "attribution": {
+        "startedAtUtc": "2026-12-06T08:00:00.000Z",
+        "localDay": "2026-12-06",
+        "offsetMinutes": 60,
+        "routineId": "natal-6_manha",
+        "targetSets": [
+          4,
+          4
+        ],
+        "configuredMode": "manual",
+        "effectiveMode": "manual",
+        "bodyPart": "queixo",
+        "routineRestSeconds": 60,
+        "natalKey": "6_manha"
+      }
+    },
+    {
+      "id": "natal-fixture-6_tarde",
+      "dateISO": "2026-12-06",
+      "routineName": "Série parcial",
+      "setsCompleted": [
+        2
+      ],
+      "totalReps": 2,
+      "durationSec": 26,
+      "bodyPart": "queixo",
+      "attribution": {
+        "startedAtUtc": "2026-12-06T08:00:00.000Z",
+        "localDay": "2026-12-06",
+        "offsetMinutes": 60,
+        "routineId": "natal-6_tarde",
+        "targetSets": [
+          4,
+          4
+        ],
+        "configuredMode": "manual",
+        "effectiveMode": "manual",
+        "bodyPart": "queixo",
+        "routineRestSeconds": 60,
+        "natalKey": "6_tarde"
+      }
+    }
+  ],
+  "natalDone": {
+    "5_manha": true,
+    "5_tarde": true,
+    "6_manha": false
+  },
+  "gamification": {
+    "xp": 30
+  },
+  "draftGeneration": 2,
+  "legacyRecoveryNeeded": false
+}

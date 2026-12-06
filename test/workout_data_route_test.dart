@@ -282,7 +282,9 @@ void main() {
     expect((await drafts.load())!.generation, 0);
     await _tap(tester, find.byTooltip('Mais opções'));
     await _tapText(tester, 'Ajustes');
-    await _tapText(tester, 'Limpar Histórico');
+    final clear = find.text('Limpar Histórico');
+    await tester.scrollUntilVisible(clear, 180);
+    await _tap(tester, clear);
     expect(find.textContaining('o treino em curso'), findsOneWidget);
     expect(find.textContaining('conquistas já obtidos'), findsOneWidget);
     await _tapText(tester, 'Apagar');
