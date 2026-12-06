@@ -41,10 +41,28 @@ enum _StreamHealth {
       };
 }
 
+typedef WorkoutCameraProgress = ({
+  int setNumber,
+  int setCount,
+  int accepted,
+  int? target,
+});
+
 class CameraWorkoutScreen extends StatefulWidget {
   final ValueChanged<PushUpPoseResult> onPoseResult;
 
-  const CameraWorkoutScreen({super.key, required this.onPoseResult});
+  final WorkoutCameraProgress? progress;
+
+  /// Non-null while waiting between sets. The route stays open, but the
+  /// camera and inference are stopped. Only an explicit action clears it.
+  final Widget? pausedContent;
+
+  const CameraWorkoutScreen({
+    super.key,
+    required this.onPoseResult,
+    this.progress,
+    this.pausedContent,
+  });
 
   @override
   State<CameraWorkoutScreen> createState() => _CameraWorkoutScreenState();
@@ -125,7 +143,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _resumeCamera() {
-    if (_foreground || _disposed) return;
+    if (_foreground || _disposed || widget.pausedContent != null) return;
     _foreground = true;
     _setScreenAwake(true);
     final generation = ++_generation;
@@ -542,8 +560,24 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       _resumeCamera();
-      return;
+    } else {
+      _pauseCamera();
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant CameraWorkoutScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pausedContent == null && widget.pausedContent != null) {
+      _pauseCamera();
+    } else if (oldWidget.pausedContent != null &&
+        widget.pausedContent == null) {
+      final state = WidgetsBinding.instance.lifecycleState;
+      if (state == null || state == AppLifecycleState.resumed) _resumeCamera();
+    }
+  }
+
+  void _pauseCamera() {
     if (!_foreground) return;
     _foreground = false;
     _setScreenAwake(false);
@@ -583,6 +617,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pausedContent case final content?) return content;
     final controller = _controller;
     return Scaffold(
       appBar: AppBar(
@@ -653,6 +688,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.videocam_off_outlined, size: 56),
                   const SizedBox(height: 16),
+                  if (widget.progress case final progress?) ...[
+                    _workoutProgress(progress),
+                    const SizedBox(height: 8),
+                  ],
                   Text(_status, textAlign: TextAlign.center),
                   const SizedBox(height: 20),
                   FilledButton.icon(
@@ -715,11 +754,29 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         ),
       );
 
+  Widget _workoutProgress(WorkoutCameraProgress progress) {
+    final set = progress.setCount > 0
+        ? 'Série ${progress.setNumber} de ${progress.setCount}'
+        : 'Série ${progress.setNumber}';
+    final target = progress.target;
+    final reps = target == null
+        ? '${progress.accepted} repetições'
+        : '${progress.accepted} / $target repetições';
+    return Semantics(
+      container: true,
+      child:
+          Text('$set · $reps', style: Theme.of(context).textTheme.titleLarge),
+    );
+  }
+
   List<Widget> _countingDetails(Size? previewSize) => [
-        Text(
-          '$_reps ${_reps == 1 ? 'flexão nesta câmara' : 'flexões nesta câmara'}',
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
+        if (widget.progress case final progress?)
+          _workoutProgress(progress)
+        else
+          Text(
+            '$_reps ${_reps == 1 ? 'flexão nesta câmara' : 'flexões nesta câmara'}',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
         if (previewSize != null)
           Text(
             'Pré-visualização: ${previewSize.width.round()} × ${previewSize.height.round()}',

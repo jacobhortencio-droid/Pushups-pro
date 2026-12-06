@@ -50,18 +50,23 @@ class _Workout {
             onFinishWorkout: (sets, total, duration) =>
                 finishes.add((sets: sets, total: total, duration: duration)),
             clock: () => now,
-            cameraBuilder: (callback) {
+            cameraBuilder: (callback, progress, paused) {
               if (poseCallbacks.isEmpty || poseCallbacks.last != callback) {
                 poseCallbacks.add(callback);
               }
-              return Scaffold(
-                body: Builder(
-                  builder: (context) => TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: const Text('Sair da câmara de teste'),
-                  ),
-                ),
-              );
+              return paused ??
+                  Scaffold(
+                    body: Builder(
+                      builder: (context) => Column(children: [
+                        Text(
+                            'Teste: ${progress.setNumber}/${progress.setCount} · ${progress.accepted}/${progress.target}'),
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('Sair da câmara de teste'),
+                        ),
+                      ]),
+                    ),
+                  );
             },
           ),
         ),
@@ -247,6 +252,49 @@ void main() {
     await workout.tap('+1 flexão'); // Intentional next movement.
     await workout.tap('Finalizar');
     expect(workout.finishes.single.sets, [3]);
+    await workout.close();
+  });
+
+  testWidgets(
+      'câmara mostra a série real e espera início explícito depois da pausa',
+      (tester) async {
+    final workout = _Workout(tester);
+    await workout.show([3, 2], routineRestSeconds: 5);
+    await workout.tap('+1 flexão');
+    await workout.tap('Contar com câmara');
+    await tester.pumpAndSettle();
+    expect(find.text('Teste: 1/2 · 1/3'), findsOneWidget);
+    workout.cameraRep(); // a mudança de origem ainda está protegida
+    await tester.pump();
+    expect(find.text('Teste: 1/2 · 1/3'), findsOneWidget);
+    await workout.advance(const Duration(milliseconds: 400));
+    workout.cameraRep();
+    await tester.pump();
+    expect(find.text('Teste: 1/2 · 2/3'), findsOneWidget);
+    workout.cameraRep();
+    await tester.pump();
+    expect(find.text('Próxima série: 2 de 2 · 2 repetições'), findsOneWidget);
+    expect(find.text('00:05'), findsOneWidget);
+    workout.cameraRep(); // o último quadro da primeira série não passa na pausa
+    await workout.advance(const Duration(seconds: 2));
+    expect(find.text('00:03'), findsOneWidget);
+    await workout.advance(const Duration(seconds: 3));
+    expect(find.text('Pausa concluída'), findsOneWidget);
+    expect(workout.poseCallbacks, hasLength(1));
+
+    await workout.tap('Iniciar próxima série com câmara');
+    expect(find.text('Teste: 2/2 · 0/2'), findsOneWidget);
+    workout.cameraRep(); // resposta tardia do segmento anterior
+    await tester.pump();
+    expect(find.text('Teste: 2/2 · 0/2'), findsOneWidget);
+    workout.cameraRep(route: 1);
+    await tester.pump();
+    expect(find.text('Teste: 2/2 · 1/2'), findsOneWidget);
+    workout.cameraRep(route: 1);
+    await tester.pumpAndSettle();
+    expect(workout.finishes.single.sets, [3, 2]);
+    expect(workout.finishes.single.total, 5);
+    expect(find.text('Contar com câmara'), findsOneWidget);
     await workout.close();
   });
 

@@ -19,6 +19,8 @@ import 'camera_workout_screen.dart';
 
 typedef WorkoutCameraBuilder = Widget Function(
   ValueChanged<PushUpPoseResult> onPoseResult,
+  WorkoutCameraProgress progress,
+  Widget? pausedContent,
 );
 
 enum _RepSource { manual, camera }
@@ -88,6 +90,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool _isRunning = false;
   bool _cooldownActive = false;
   bool _cameraRouteActive = false;
+  VoidCallback? _refreshCameraRoute;
   _RepSource? _lastRepSource;
   DateTime? _lastRepAt;
   final TouchCounterController _touchCounter = TouchCounterController();
@@ -445,38 +448,108 @@ class WorkoutScreenState extends State<WorkoutScreen>
     }
   }
 
+  WorkoutCameraProgress _cameraProgress() {
+    final sets = _routine.sets;
+    return (
+      setNumber: _currentSetIndex + 1,
+      setCount: sets.length,
+      accepted: _currentReps,
+      target: _currentSetIndex < sets.length ? sets[_currentSetIndex] : null,
+    );
+  }
+
   Future<void> _openCamera() async {
     if (_cameraRouteActive || _isResting || _mustResolveDraft) return;
     final navigator = Navigator.of(context);
     setState(() => _cameraRouteActive = true);
     late final MaterialPageRoute<void> route;
+    var betweenSets = false;
+    var segment = 0;
+    final generation = widget.draftGeneration;
+    final ui = ValueNotifier((
+      progress: _cameraProgress(),
+      betweenSets: false,
+      restSeconds: null as int?,
+    ));
 
-    void onPoseResult(PushUpPoseResult result) {
-      if (!mounted ||
-          !route.isCurrent ||
-          !result.repCompleted ||
-          _isResting ||
-          _mustResolveDraft) {
-        return;
-      }
-      _registerRep(_RepSource.camera);
-      // A completed set must show the rest timer or finish the workout
-      // instead of leaving the camera counting into an invisible session.
-      if ((!_isRunning || _isResting || _commitPending != null) &&
-          route.isCurrent) {
-        navigator.pop();
-      }
+    void refresh() {
+      ui.value = (
+        progress: _cameraProgress(),
+        betweenSets: betweenSets,
+        restSeconds: _isResting ? _restRemaining : null,
+      );
     }
 
+    ValueChanged<PushUpPoseResult> forSegment(int cameraSegment) => (result) {
+          if (!mounted ||
+              !route.isCurrent ||
+              widget.draftGeneration != generation ||
+              cameraSegment != segment ||
+              betweenSets ||
+              !result.repCompleted ||
+              _isResting ||
+              _mustResolveDraft) {
+            return;
+          }
+          _registerRep(_RepSource.camera);
+          if ((!_isRunning || _commitPending != null) && route.isCurrent) {
+            navigator.pop();
+            return;
+          }
+          if (_isResting) {
+            betweenSets = true;
+            // Discard any final in-flight result from this camera segment.
+            segment++;
+          }
+          refresh();
+        };
+
+    var onPoseResult = forSegment(segment);
+    _refreshCameraRoute = refresh;
     route = MaterialPageRoute<void>(
-      builder: (_) =>
-          widget.cameraBuilder?.call(onPoseResult) ??
-          CameraWorkoutScreen(onPoseResult: onPoseResult),
+      builder: (_) => ValueListenableBuilder(
+        valueListenable: ui,
+        builder: (context, state, _) {
+          final pausedContent = state.betweenSets
+              ? _CameraRestView(
+                  progress: state.progress,
+                  time: state.restSeconds == null
+                      ? null
+                      : _fmt(state.restSeconds!),
+                  onSkip: _endRest,
+                  onStart: () {
+                    if (!mounted ||
+                        !route.isCurrent ||
+                        !betweenSets ||
+                        _isResting ||
+                        _mustResolveDraft ||
+                        widget.draftGeneration != generation) {
+                      return;
+                    }
+                    betweenSets = false;
+                    onPoseResult = forSegment(segment);
+                    refresh();
+                  },
+                )
+              : null;
+          return widget.cameraBuilder
+                  ?.call(onPoseResult, state.progress, pausedContent) ??
+              CameraWorkoutScreen(
+                onPoseResult: onPoseResult,
+                progress: state.progress,
+                pausedContent: pausedContent,
+              );
+        },
+      ),
     );
     try {
       await navigator.push(route);
     } finally {
+      _refreshCameraRoute = null;
       if (mounted) setState(() => _cameraRouteActive = false);
+      // The route can still be visible during its exit transition.
+      await route.completed;
+      ui.dispose();
     }
   }
 
@@ -522,6 +595,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
         _endRest();
       } else {
         setState(() => _restRemaining = remaining);
+        _refreshCameraRoute?.call();
       }
     });
   }
@@ -553,6 +627,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _isResting = false;
       _restDeadline = null;
     });
+    _refreshCameraRoute?.call();
     widget.feedback.onRestFinished(widget.settings);
     _checkpoint();
   }
@@ -1271,6 +1346,68 @@ class _RestSurface extends StatelessWidget {
           ),
         ),
       );
+}
+
+class _CameraRestView extends StatelessWidget {
+  const _CameraRestView({
+    required this.progress,
+    required this.time,
+    required this.onSkip,
+    required this.onStart,
+  });
+
+  final WorkoutCameraProgress progress;
+  final String? time;
+  final VoidCallback onSkip;
+  final VoidCallback onStart;
+
+  @override
+  Widget build(BuildContext context) {
+    final resting = time != null;
+    final theme = Theme.of(context).textTheme;
+    return Scaffold(
+      appBar: AppBar(title: const Text('Treino com câmara')),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(resting ? 'Tempo de pausa' : 'Pausa concluída',
+                    style: theme.headlineSmall, textAlign: TextAlign.center),
+                if (time case final remaining?)
+                  Text(remaining, style: theme.displayMedium),
+                const SizedBox(height: 12),
+                Text(
+                  'Próxima série: ${progress.setNumber} de ${progress.setCount}'
+                  ' · ${progress.target} repetições',
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                const Text('A câmara está em pausa.',
+                    textAlign: TextAlign.center),
+                const SizedBox(height: 20),
+                if (resting)
+                  OutlinedButton(
+                      onPressed: onSkip, child: const Text('Saltar pausa'))
+                else
+                  FilledButton.icon(
+                    onPressed: onStart,
+                    icon: const Icon(Icons.videocam_outlined),
+                    label: const Text('Iniciar próxima série com câmara'),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.maybePop(context),
+                  child: const Text('Voltar ao treino manual'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _MiniStat extends StatelessWidget {

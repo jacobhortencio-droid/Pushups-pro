@@ -107,3 +107,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   restauro, repetição, eliminação individual e reabertura da interface.
   Não usa dados de clientes. Ainda não é migração para SQLite nem validação
   do seletor em aparelho físico. Não foi gerado APK.
+
+### Contagem por câmara com várias séries
+
+- A contagem principal mostra as repetições aceites pelo treino, a série
+  atual e a meta, incluindo quando se começa por toque ou se retoma um
+  rascunho. Laboratório de enquadramento e confiança não contam como treino.
+- Entre séries, a mesma rota mostra o descanso. O fluxo para a análise,
+  liberta a câmara e não a reabre ao terminar o descanso ou ao regressar
+  à app. O utilizador inicia a série seguinte explicitamente ou volta
+  ao treino manual. Respostas atrasadas do segmento anterior são ignoradas.
+- Os testes simulam uma repetição manual, mudança para câmara, pausa, volta
+  do segundo plano, reabertura voluntária e conclusão com os totais exatos.
+  Isto não mede precisão do detector, resolução real, calor ou estabilidade
+  do Android físico. Nenhum APK foi gerado nesta fase.

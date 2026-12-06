@@ -173,6 +173,43 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets(
+      'mostra contagem aceite; liberta a lente na pausa e não reabre ao voltar do fundo',
+      (tester) async {
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    Future<void> show(bool paused, int accepted) async {
+      await tester.pumpWidget(MaterialApp(
+          home: CameraWorkoutScreen(
+        onPoseResult: (_) {},
+        progress: (setNumber: 1, setCount: 2, accepted: accepted, target: 10),
+        pausedContent:
+            paused ? const Scaffold(body: Text('Pausa de teste')) : null,
+      )));
+      await tester.pumpAndSettle();
+    }
+
+    await show(false, 4);
+    expect(find.text('Série 1 de 2 · 4 / 10 repetições'), findsOneWidget);
+    expect(find.textContaining('flexões nesta câmara'), findsNothing);
+
+    await show(true, 0);
+    expect(find.text('Pausa de teste'), findsOneWidget);
+    expect(camera.stoppedIds, [1]);
+    expect(camera.disposedIds, [1]);
+    expect(wakeCalls, [true, false]);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(camera.openedIds, [1]);
+
+    await show(false, 0);
+    expect(camera.openedIds, [1, 2]);
+    expect(camera.streamingIds, [1, 2]);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    expect(wakeCalls, [true, false, true, false]);
+  });
+
   testWidgets('reinicia a pré-visualização ao regressar de segundo plano', (
     tester,
   ) async {
