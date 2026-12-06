@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/models/workout_draft.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/services/history_index.dart';
 import 'package:flexoes_pro/services/sqlite_migration_source.dart';
 import 'package:flexoes_pro/services/storage_service.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -148,10 +149,13 @@ void main() {
       () async {
     final raw = File('test/fixtures/natal_transfer_training_v2.json')
         .readAsStringSync();
-    SharedPreferences.setMockInitialValues({training: raw});
+    final retired = File('test/fixtures/natal_migration_retired_draft_v2.json')
+        .readAsStringSync();
+    SharedPreferences.setMockInitialValues({training: raw, draft: retired});
     final initial = await SqliteMigrationSource.capture();
     final reopened = SqliteMigrationSource.validate({
       training: utf8.decode(initial.original[training]!),
+      draft: utf8.decode(initial.original[draft]!),
     });
     expect(reopened.fingerprint, initial.fingerprint);
     expect(utf8.decode(reopened.original[training]!), raw);
@@ -165,6 +169,19 @@ void main() {
     expect(rows['6_tarde']?.setsCompleted, [2]);
     expect(rows['6_tarde']?.attribution?.targetSets, [4, 4]);
     expect(reopened.natalDone.containsKey('6_tarde'), isFalse);
+    expect(reopened.draftDisposition, MigrationDraftDisposition.retired);
+    expect(reopened.eligibleDraft, isNull);
+    expect(utf8.decode(reopened.original[draft]!), retired);
+    expect(
+      HistoryIndex(reopened.rows.map((row) => row.record))
+          .page(0)
+          .map((record) => record.id),
+      [
+        'natal-fixture-6_manha',
+        'natal-fixture-6_tarde',
+        'natal-fixture-5_manha'
+      ],
+    );
   });
 
   test('estado incompleto ou ilegível nunca cai para v1 nem expõe conteúdo',

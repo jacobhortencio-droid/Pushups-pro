@@ -10,3 +10,25 @@
 - `flutter test test/sqlite_migration_source_test.dart test/sqlite_migration_shadow_test.dart` verifica o parser e transporte real da fronteira do Dart, com resposta nativa simulada.
 - `python3 -m unittest discover -s experiments/sqlite_migration -v` testa o protótipo separado.
 - `bash experiments/sqlite_migration/host/run_host_checks.sh` compila o Java da ponte contra a API Android 35 e o embedding Flutter fixado e executa o mesmo código de transação com JDBC e SQLite real em ficheiros temporários, usando substitutos mínimos das APIs Android de base de dados. Dois cenários encerram um processo Java sem executar a limpeza (antes do commit e depois do commit, antes do recibo). O processo seguinte verifica que a escrita parcial não sobreviveu ou que a cópia completa é reutilizada sem alteração. Não é execução num dispositivo Android. As variáveis de entrada e versões das ferramentas estão no script; os JARs são exclusivamente ferramentas locais de teste, não dependências do app.
+
+## Índice experimental do histórico
+
+O ensaio Python/SQLite materializa apenas o resumo paginável do histórico a
+partir de uma sombra já validada pelo Dart. Não abre a base ativa, não regista
+um canal Android e não faz parte do caminho de execução da app. v2 prevalece
+sobre as cópias v1; a posição na origem distingue IDs legados repetidos.
+O ecrã Flutter atual continua a usar o seu índice em memória.
+
+- Os resumos e o marcador de projeção entram numa transação separada dos
+  originais, que não são regravados. Antes de usar, verificar os bytes e
+  todas as linhas numa nova ligação de só leitura. Uma projeção divergente
+  é recusada, nunca reparada automaticamente. A verificação é por reabertura,
+  não por página; o ensaio pressupõe um ficheiro independente e imutável.
+- Cada página usa um cursor da mesma impressão digital da sombra e ordena por
+  dia local descendente, preservando a ordem original dentro do dia. A
+  consulta usa índice e intervalo, sem carregar os detalhes de cada treino.
+- A suíte testa 10 000 linhas fictícias, repetição de IDs, alteração de bytes,
+  interrupção de processo antes/depois do commit e nova abertura. O cenário
+  partilhado com Flutter mantém marcações explícitas, XP e um rascunho
+  aposentado sem os converter em eventos. Estes números demonstram correção
+  do ensaio, não tempos de arranque ou desempenho num telemóvel.

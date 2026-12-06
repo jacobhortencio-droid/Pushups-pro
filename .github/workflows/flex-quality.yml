@@ -31,3 +31,4 @@ jobs:
       - run: flutter analyze --no-fatal-infos lib test
       - run: flutter test --no-pub
       - run: python3 scripts/test_android_policy.py -v
+      - run: python3 -m unittest discover -s experiments/sqlite_migration -v

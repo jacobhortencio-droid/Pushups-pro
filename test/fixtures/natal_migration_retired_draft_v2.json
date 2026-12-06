@@ -1,0 +1,22 @@
+{
+  "version": 2,
+  "sessionId": "wk_0123456789abcdef0123456789abcdef",
+  "generation": 1,
+  "legacyDay": "2026-12-05",
+  "routine": {
+    "id": "free",
+    "name": "Treino livre",
+    "sets": [],
+    "restSeconds": 0,
+    "description": "",
+    "isCustom": false,
+    "natalKey": null
+  },
+  "fingerprint": "[\"free\",[],null]",
+  "completedSets": [2],
+  "currentReps": 3,
+  "elapsedSeconds": 15,
+  "savedAt": "2026-12-05T22:00:00.000Z",
+  "restMs": 0,
+  "finishing": true
+}

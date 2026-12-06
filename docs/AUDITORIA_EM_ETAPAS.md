@@ -151,3 +151,20 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   incluindo libertar a câmara e remover o pedido de ecrã ativo.
 - Falta validar TalkBack, orientação, recortes e a imagem em aparelhos
   físicos. Não mudou o detector nem foi gerado APK/AAB.
+
+### Paginação do histórico em SQLite, apenas em laboratório
+
+- O protótipo cria um índice de resumos sobre uma cópia já validada; o dia
+  local e a posição original preservam a ordem da app e todos os treinos
+  com IDs antigos repetidos. A prévia não usa a cópia v1 por baixo de uma
+  v2 presente, nem recalcula XP, marcações ou rascunhos.
+- A suíte SQLite em ficheiro percorre 10 000 linhas fictícias sem perdas ou
+  duplicações de paginação e verifica que a consulta usa o índice. Interrompe
+  um processo antes e depois de confirmar a transação e verifica a nova
+  ligação. Alterações nos bytes ou linhas não recebem um recibo de sucesso.
+- A fixture de Natal e rascunho aposentado usada em Flutter e SQLite conserva
+  as marcações verdadeiras, falsas e ausentes, tal como os bytes do rascunho.
+  Nenhum treino é criado a partir dele.
+- Próximo passo: ligar a comparação de leitura paginada ao caminho Android
+  de desenvolvimento e confirmar armazenamento, concorrência e recuperação
+  em aparelho. O armazenamento ativo e o arranque não mudaram; sem APK/AAB.
