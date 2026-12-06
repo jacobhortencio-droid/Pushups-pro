@@ -14,7 +14,11 @@ class FeedbackService {
     }
   }
 
-  Future<void> onRestFinished(AppSettings settings) async {
+  Future<void> onRestFinished(AppSettings settings) => _startSignal(settings);
+
+  Future<void> onCameraReady(AppSettings settings) => _startSignal(settings);
+
+  Future<void> _startSignal(AppSettings settings) async {
     if (settings.vibrate) {
       await HapticFeedback.heavyImpact();
     }

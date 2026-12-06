@@ -28,6 +28,18 @@ void main() {
     expect(result.repCompleted, isTrue);
   });
 
+  test('a posição inicial tem de ser observada, não apenas recordada', () {
+    final counter = PushUpPoseCounter(
+      config: const PushUpPosePhaseConfig(smoothing: 1),
+    );
+    expect(counter.add(s(95)).readyAtTop, isFalse);
+    expect(counter.add(s(172, ms: 100)).readyAtTop, isTrue);
+    final hysteresis = counter.add(s(145, ms: 200));
+    expect(hysteresis.phase, PushUpPhase.top);
+    expect(hysteresis.readyAtTop, isFalse);
+    expect(counter.trackingUnavailable(s(0, ms: 220).at).readyAtTop, isFalse);
+  });
+
   test('movimento incompleto não conta', () {
     final counter = PushUpPoseCounter(
       config: const PushUpPosePhaseConfig(smoothing: 1),

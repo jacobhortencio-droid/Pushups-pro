@@ -35,6 +35,7 @@ class PushUpPoseResult {
   final bool repCompleted;
   final String message;
   final PushUpFeedback? feedback;
+  final bool readyAtTop;
 
   const PushUpPoseResult({
     required this.phase,
@@ -42,6 +43,7 @@ class PushUpPoseResult {
     required this.repCompleted,
     required this.message,
     this.feedback,
+    this.readyAtTop = false,
   });
 }
 
@@ -162,6 +164,7 @@ class PushUpPoseCounter {
       repCompleted: counted,
       message: counted ? 'Flexão reconhecida' : _phaseMessage,
       feedback: feedback,
+      readyAtTop: top && phase == PushUpPhase.top && feedback == null,
     );
   }
 

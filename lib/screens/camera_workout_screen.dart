@@ -32,6 +32,19 @@ enum _CameraAnalysis {
   final ImageFormatGroup format;
 }
 
+enum _CadenceOption { toggle }
+
+enum _CadenceBeat {
+  descend('Desce · 2 s', Duration(seconds: 2)),
+  ascend('Sobe · 1 s', Duration(seconds: 1));
+
+  const _CadenceBeat(this.label, this.duration);
+  final String label;
+  final Duration duration;
+
+  _CadenceBeat get next => this == descend ? ascend : descend;
+}
+
 enum _StreamHealth {
   waiting,
   receiving,
@@ -127,6 +140,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   PushUpPoseResult _lastResult = _initialResult;
   PushUpFeedback? _recentMovementFeedback;
   Timer? _movementFeedbackTimer;
+  bool _cadenceEnabled = false;
+  Timer? _cadenceTimer;
+  _CadenceBeat? _cadenceBeat;
 
   @override
   void initState() {
@@ -396,6 +412,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void _frameError(DateTime at, int generation) {
     if (!_isCurrent(generation)) return;
     _counter.trackingUnavailable(at);
+    if (_cadenceBeat != null) setState(_stopCadence);
     if (_frameFailures < 3) _frameFailures++;
     if (_frameFailures == 3) _setStreamHealth(_StreamHealth.rejectedFrames);
   }
@@ -424,6 +441,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       final received = _arrivals;
       final analysed = _analysed;
       _arrivals = _analysed = 0;
+      if (_cadenceBeat != null && analysed == 0) setState(_stopCadence);
       _idleTicks = received == 0 ? _idleTicks + 1 : 0;
       if (_inference != null) _inferenceTicks++;
       if (_idleTicks >= 4) {
@@ -449,6 +467,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _light = null;
     _lastLightSample = null;
     _clearMovementFeedback();
+    _stopCadence();
   }
 
   void _clearMovementFeedback() {
@@ -474,6 +493,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     if (!_isCurrent(generation) || ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
+    _updateCadence(result);
     final last = _lastResult;
     final previous = _recentMovementFeedback;
     final feedback = result.feedback;
@@ -527,7 +547,12 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _changeCameraOption(Object option) {
-    if (option is _CameraQuality) {
+    if (option == _CadenceOption.toggle) {
+      setState(() {
+        _cadenceEnabled = !_cadenceEnabled;
+        _stopCadence();
+      });
+    } else if (option is _CameraQuality) {
       _changeQuality(option);
     } else if (option is _CameraAnalysis &&
         _foreground &&
@@ -536,6 +561,43 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       _analysis = option;
       _restartCamera('A ajustar a análise…');
     }
+  }
+
+  void _updateCadence(PushUpPoseResult result) {
+    if (!_cadenceEnabled) return;
+    switch (result.feedback) {
+      case PushUpFeedback.trackingUnclear:
+      case PushUpFeedback.trackingInterrupted:
+      case PushUpFeedback.alignmentUnclear:
+        if (_cadenceBeat != null) setState(_stopCadence);
+        return;
+      default:
+        if (_cadenceBeat == null && result.readyAtTop) {
+          _showCadenceBeat(_CadenceBeat.descend);
+        }
+    }
+  }
+
+  void _showCadenceBeat(_CadenceBeat beat) {
+    setState(() => _cadenceBeat = beat);
+    _cadenceTimer = Timer(beat.duration, () {
+      if (!mounted || _disposed) return;
+      if (!_foreground ||
+          !_cadenceEnabled ||
+          _framingLab ||
+          widget.pausedContent != null ||
+          ModalRoute.of(context)?.isCurrent == false) {
+        setState(_stopCadence);
+        return;
+      }
+      _showCadenceBeat(beat.next);
+    });
+  }
+
+  void _stopCadence() {
+    _cadenceTimer?.cancel();
+    _cadenceTimer = null;
+    _cadenceBeat = null;
   }
 
   void _clearFrameState() {
@@ -654,6 +716,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     ++_generation;
     _frameClock.stop();
     _movementFeedbackTimer?.cancel();
+    _stopCadence();
     _openingWatchdog?.cancel();
     _frameWatchdog?.cancel();
     WidgetsBinding.instance.removeObserver(this);
@@ -705,6 +768,12 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                       checked: analysis == _analysis,
                       child: Text(analysis.label),
                     ),
+                  const PopupMenuDivider(),
+                  CheckedPopupMenuItem(
+                    value: _CadenceOption.toggle,
+                    checked: _cadenceEnabled,
+                    child: const Text('Guia visual de ritmo'),
+                  ),
                 ],
               ],
             ),
@@ -908,6 +977,13 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           Text(
             'Pré-visualização: ${previewSize.width.round()} × ${previewSize.height.round()}',
             style: Theme.of(context).textTheme.bodySmall,
+          ),
+        if (_cadenceEnabled)
+          Text(
+            _cadenceBeat == null
+                ? 'Ritmo: à espera da posição inicial'
+                : 'Ritmo sugerido: ${_cadenceBeat!.label}',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
         if (!_streamHealth.canRestart &&
             _streamHealth != _StreamHealth.waiting) ...[

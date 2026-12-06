@@ -269,3 +269,21 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   já eram válidos), perda prolongada, retorno sem descida completa,
   sequência instantânea e intervalo curto. A interface foi testada com
   pose e câmara simuladas. Não foi gerado APK nem testado num telemóvel.
+
+### Sinal de arranque após a pausa e guia visual de ritmo
+
+- O relógio continua a iniciar a reabertura aos 60 segundos, quando
+  configurado. No treino com câmara, o aviso sonoro/tátil de início já não
+  dispara enquanto a lente está a abrir. Só é emitido, uma vez, quando a
+  nova série tem uma posição superior observada com confiança. Respeita
+  as opções de áudio e vibração; a pausa em treino manual mantém o aviso.
+- “Guia visual de ritmo”, disponível no menu da câmara, é opcional. Aguarda
+  a posição inicial, sugere 2 s a descer e 1 s a subir, e para com perda de
+  seguimento, ausência de análises, pausa ou mudança de câmara. O guia
+  não adiciona repetições nem determina se um movimento conta.
+- O teste integrado deixa a segunda câmara pendente depois dos 60 s,
+  confirma que não há sinal adiantado, simula posição baixa antes da
+  inicial, e injeta pontos de pose para uma primeira repetição completa.
+  Depois confirma um único sinal e duas séries de 10. Isto não mede o
+  tempo de abertura, a orientação sonora/tátil ou a precisão num telefone
+  real. Nenhum APK/AAB gerado.

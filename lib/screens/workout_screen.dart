@@ -486,6 +486,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     var betweenSets = false;
     var autoResume = true; // Applies only to this deliberately opened route.
     var segment = 0;
+    var waitingForStartPose = false;
     final generation = widget.draftGeneration;
     final ui = ValueNotifier((
       progress: _cameraProgress(),
@@ -514,11 +515,18 @@ class WorkoutScreenState extends State<WorkoutScreen>
               widget.draftGeneration != generation ||
               cameraSegment != segment ||
               betweenSets ||
-              !result.repCompleted ||
               _isResting ||
               _mustResolveDraft) {
             return;
           }
+          if (waitingForStartPose && result.readyAtTop) {
+            waitingForStartPose = false;
+            // If the movement was already accepted, don't overlap its signal.
+            if (!result.repCompleted) {
+              unawaited(widget.feedback.onCameraReady(widget.settings));
+            }
+          }
+          if (!result.repCompleted) return;
           _registerRep(_RepSource.camera);
           if ((!_isRunning || _commitPending != null) && route.isCurrent) {
             navigator.pop();
@@ -546,6 +554,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
         return false;
       }
       betweenSets = false;
+      waitingForStartPose = true;
       onPoseResult = forSegment(segment);
       refresh();
       return true;
@@ -673,8 +682,13 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _isResting = false;
       _restDeadline = null;
     });
-    _onCameraRestFinished?.call();
-    widget.feedback.onRestFinished(widget.settings);
+    final finishCameraRest = _onCameraRestFinished;
+    if (finishCameraRest != null) {
+      // The camera route signals readiness only after detecting a valid top.
+      finishCameraRest();
+    } else {
+      unawaited(widget.feedback.onRestFinished(widget.settings));
+    }
     _checkpoint();
   }
 
@@ -1448,7 +1462,7 @@ class _CameraRestView extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   resting && autoResume && !restInterrupted
-                      ? 'A câmara está desligada e volta no fim da pausa.'
+                      ? 'A câmara volta no fim da pausa. Espera pela posição inicial detetada.'
                       : 'A câmara está desligada. Podes retomá-la manualmente.',
                   textAlign: TextAlign.center,
                 ),

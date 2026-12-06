@@ -28,6 +28,7 @@ class _FakeCamera extends CameraPlatform {
   int previewHeight = 480;
   final _frames = <int, StreamController<CameraImageData>>{};
   Completer<void>? firstInitialization;
+  Completer<void>? secondInitialization;
   final orientations =
       StreamController<DeviceOrientationChangedEvent>.broadcast();
 
@@ -69,6 +70,7 @@ class _FakeCamera extends CameraPlatform {
       throw CameraException('AnalysisFormatUnsupported', 'NV21 unavailable');
     }
     if (cameraId == 1) await firstInitialization?.future;
+    if (cameraId == 2) await secondInitialization?.future;
   }
 
   @override
@@ -141,6 +143,29 @@ class _FakeCamera extends CameraPlatform {
   Future<void> dispose(int cameraId) async {
     disposedIds.add(cameraId);
   }
+}
+
+class _ReadyFeedback extends FeedbackService {
+  int restAlerts = 0;
+  int readyAlerts = 0;
+
+  @override
+  Future<void> onRestFinished(AppSettings settings) async => restAlerts++;
+
+  @override
+  Future<void> onCameraReady(AppSettings settings) async => readyAlerts++;
+}
+
+List<Map<String, num>> _sidePose(double elbowAngle) {
+  Map<String, num> landmark(int type, double x, double y) =>
+      {'type': type, 'x': x, 'y': y, 'z': 0.0, 'likelihood': .9};
+  final radians = elbowAngle * math.pi / 180;
+  return [
+    landmark(11, 90, 70),
+    landmark(13, 90, 100),
+    landmark(15, 90 + math.sin(radians) * 35, 100 - math.cos(radians) * 35),
+    landmark(23, 160, 80),
+  ];
 }
 
 void main() {
@@ -244,6 +269,14 @@ void main() {
       repCompleted: true,
       message: 'Teste',
     );
+    camera.secondInitialization = Completer<void>();
+    final feedback = _ReadyFeedback();
+    var angle = 90.0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        detectorChannel,
+        (call) async => call.method == 'vision#startPoseDetector'
+            ? [_sidePose(angle)]
+            : null);
     var time = DateTime.utc(2026, 12, 6);
     final finishes = <List<int>>[];
     late ValueChanged<PushUpPoseResult> reportPose;
@@ -257,7 +290,7 @@ void main() {
             soundMode: SoundMode.mute,
             vibrate: false,
           ),
-          feedback: FeedbackService(),
+          feedback: feedback,
           clock: () => time,
           onSelectRoutine: (_) {},
           onFinishWorkout: (sets, total, _) {
@@ -292,11 +325,36 @@ void main() {
     time = time.add(const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
+    expect(camera.openedIds, [1, 2]);
+    expect(camera.streamingIds, [1]); // second camera is still opening
+    expect(feedback.restAlerts, 0);
+    expect(feedback.readyAlerts, 0);
+    camera.secondInitialization!.complete();
+    await tester.pumpAndSettle();
     expect(camera.streamingIds, [1, 2]);
     first(completedRep); // resultado atrasado da primeira série
     await tester.pump();
     expect(find.text('Série 2 de 2 · 0 / 10 repetições'), findsOneWidget);
-    for (var rep = 0; rep < 10; rep++) {
+
+    Future<void> sample(double value) async {
+      angle = value;
+      camera.emitFrame(2);
+      await tester.pumpAndSettle();
+    }
+
+    await sample(90);
+    expect(feedback.readyAlerts, 0); // streaming isn't the same as readiness
+    await sample(172);
+    expect(feedback.readyAlerts, 1);
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 170)));
+    await sample(90);
+    await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 170)));
+    await sample(172);
+    expect(feedback.readyAlerts, 1);
+    expect(find.text('Série 2 de 2 · 1 / 10 repetições'), findsOneWidget);
+    for (var rep = 0; rep < 9; rep++) {
       reportPose(completedRep);
     }
     await tester.pumpAndSettle();
@@ -306,6 +364,62 @@ void main() {
     expect(camera.openedIds, [1, 2]); // não abre uma terceira vez
     expect(camera.disposedIds, [1, 2]);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('guia visual espera pelo topo e não soma repetições',
+      (tester) async {
+    var angle = 90.0;
+    var visible = true;
+    var counted = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        detectorChannel,
+        (call) async => call.method == 'vision#startPoseDetector'
+            ? visible
+                ? [_sidePose(angle)]
+                : <Object>[]
+            : null);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(onPoseResult: (result) {
+        if (result.repCompleted) counted++;
+      }),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Ritmo:'), findsNothing);
+    await tester.tap(find.byTooltip('Qualidade da câmara'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.ancestor(
+      of: find.text('Guia visual de ritmo'),
+      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+    ));
+    await tester.pumpAndSettle();
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+    angle = 172;
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo sugerido: Desce · 2 s'), findsOneWidget);
+    for (var frame = 0; frame < 8; frame++) {
+      camera.emitFrame(1);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+    }
+    expect(find.text('Ritmo sugerido: Sobe · 1 s'), findsOneWidget);
+    // The guide also stops when frames cease, even before the camera reports
+    // a broken stream. It can restart if a valid starting pose returns.
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo sugerido: Desce · 2 s'), findsOneWidget);
+    visible = false;
+    camera.emitFrame(1);
+    await tester.pumpAndSettle();
+    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+    expect(counted, 0);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('reinicia a pré-visualização ao regressar de segundo plano', (
