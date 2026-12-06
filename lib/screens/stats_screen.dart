@@ -47,6 +47,33 @@ enum _RecordingFilter {
   }
 }
 
+enum _VariantFilter {
+  all,
+  wall(PushUpVariant.wall),
+  incline(PushUpVariant.incline),
+  knees(PushUpVariant.knees),
+  floor(PushUpVariant.floor),
+  unidentified;
+
+  const _VariantFilter([this.variant]);
+  final PushUpVariant? variant;
+
+  String get label => switch (this) {
+        all => 'Todas as variantes',
+        unidentified => 'Sem variante identificada',
+        _ => variant!.label,
+      };
+
+  bool matches(WorkoutRecord record) {
+    final id = record.attribution?.variantId;
+    return switch (this) {
+      all => true,
+      unidentified => PushUpVariant.fromId(id) == null,
+      _ => id == variant!.id,
+    };
+  }
+}
+
 class _StatsScreenState extends State<StatsScreen> {
   static const _periods = [7, 30, 90];
 
@@ -56,8 +83,12 @@ class _StatsScreenState extends State<StatsScreen> {
   int _visibleRecords = HistoryIndex.pageSize;
   _RecordingFilter _mode = _RecordingFilter.all;
   bool _onlyFoundation = false;
+  _VariantFilter _variant = _VariantFilter.all;
 
-  bool get _hasFilter => _mode != _RecordingFilter.all || _onlyFoundation;
+  bool get _hasFilter =>
+      _mode != _RecordingFilter.all ||
+      _onlyFoundation ||
+      _variant != _VariantFilter.all;
 
   @override
   void initState() {
@@ -81,6 +112,7 @@ class _StatsScreenState extends State<StatsScreen> {
     _index = HistoryIndex(_indexedSource.where(
       (record) =>
           _mode.matches(record) &&
+          _variant.matches(record) &&
           (!_onlyFoundation ||
               FoundationEnrollment.isSessionId(record.attribution?.routineId)),
     ));
@@ -89,7 +121,9 @@ class _StatsScreenState extends State<StatsScreen> {
   Future<void> _filterHistory() async {
     var mode = _mode;
     var onlyFoundation = _onlyFoundation;
-    final selection = await showDialog<(_RecordingFilter, bool)>(
+    var variant = _variant;
+    final selection = await showDialog<
+        ({_RecordingFilter mode, bool onlyFoundation, _VariantFilter variant})>(
       context: context,
       builder: (context) => StatefulBuilder(
         builder: (context, choose) => AlertDialog(
@@ -121,6 +155,21 @@ class _StatsScreenState extends State<StatsScreen> {
                 onChanged: (checked) =>
                     choose(() => onlyFoundation = checked ?? false),
               ),
+              const Text('Variante da flexão'),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  for (final item in _VariantFilter.values)
+                    ChoiceChip(
+                      label: Text(item.label),
+                      selected: item == variant,
+                      onSelected: (selected) {
+                        if (selected) choose(() => variant = item);
+                      },
+                    ),
+                ],
+              ),
             ],
           ),
           actions: [
@@ -129,7 +178,10 @@ class _StatsScreenState extends State<StatsScreen> {
               child: const Text('Cancelar'),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, (mode, onlyFoundation)),
+              onPressed: () => Navigator.pop(
+                context,
+                (mode: mode, onlyFoundation: onlyFoundation, variant: variant),
+              ),
               child: const Text('Aplicar'),
             ),
           ],
@@ -138,8 +190,9 @@ class _StatsScreenState extends State<StatsScreen> {
     );
     if (!mounted || selection == null) return;
     setState(() {
-      _mode = selection.$1;
-      _onlyFoundation = selection.$2;
+      _mode = selection.mode;
+      _onlyFoundation = selection.onlyFoundation;
+      _variant = selection.variant;
       _visibleRecords = HistoryIndex.pageSize;
       _rebuildFilteredIndex();
     });
@@ -149,7 +202,8 @@ class _StatsScreenState extends State<StatsScreen> {
     final today = DateTime.now();
     await showDialog<void>(
       context: context,
-      builder: (context) => _HistoryCalendar(index: _index, today: today),
+      builder: (context) =>
+          _HistoryCalendar(index: _index, today: today, filtered: _hasFilter),
     );
   }
 
@@ -280,6 +334,9 @@ class _StatsScreenState extends State<StatsScreen> {
                     ),
                   ],
                 ),
+                if (_variant != _VariantFilter.all)
+                  Text('Variante: ${_variant.label}',
+                      style: theme.textTheme.bodySmall),
                 _MetricGrid(
                   repetitions: reps,
                   sessions: sessions,
@@ -386,7 +443,13 @@ class _HistoryCalendar extends StatefulWidget {
   final HistoryIndex index;
   final DateTime today;
 
-  const _HistoryCalendar({required this.index, required this.today});
+  final bool filtered;
+
+  const _HistoryCalendar({
+    required this.index,
+    required this.today,
+    required this.filtered,
+  });
 
   @override
   State<_HistoryCalendar> createState() => _HistoryCalendarState();
@@ -454,7 +517,9 @@ class _HistoryCalendarState extends State<_HistoryCalendar> {
             else ...[
               Text(_fullDayLabel(selected)),
               if (widget.index.recordsOn(selected).isEmpty)
-                const Text('Sem treinos neste dia.')
+                Text(widget.filtered
+                    ? 'Sem treinos com estes filtros neste dia.'
+                    : 'Sem treinos neste dia.')
               else
                 for (final record in widget.index.recordsOn(selected).take(10))
                   Text(record.attribution?.variantId == null

@@ -233,6 +233,75 @@ void main() {
     );
   });
 
+  testWidgets('filtro de variante separa apoios no gráfico e calendário',
+      (tester) async {
+    final now = DateTime.now();
+    final day = dateWithOffset(0);
+    WorkoutRecord withVariant(String id, String variant, int reps) {
+      return WorkoutRecord(
+        id: id,
+        dateISO: day,
+        routineName: id,
+        setsCompleted: [reps],
+        totalReps: reps,
+        durationSec: 30,
+        bodyPart: 'queixo',
+        attribution: WorkoutAttribution(
+          startedAtUtc: now.toUtc(),
+          localDay: day,
+          offsetMinutes: now.timeZoneOffset.inMinutes,
+          routineId: 'free',
+          targetSets: const [],
+          configuredMode: CountingMode.manual,
+          effectiveMode: EffectiveCountingMode.manual,
+          bodyPart: BodyPartTarget.queixo,
+          routineRestSeconds: 60,
+          variantId: variant,
+        ),
+      );
+    }
+
+    await openStats(tester, [
+      withVariant('Treino parede', 'wall', 4),
+      withVariant('Treino chão', 'floor', 8),
+      withVariant('Treino futuro', 'future_support', 16),
+      session('legado', 0, 32),
+    ]);
+
+    Future<void> tap(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> filter(String variant) async {
+      await tap(find.widgetWithText(TextButton, 'Filtrar').evaluate().isEmpty
+          ? find.widgetWithText(TextButton, 'Filtros ativos')
+          : find.widgetWithText(TextButton, 'Filtrar'));
+      await tap(find.widgetWithText(ChoiceChip, variant));
+      await tap(find.text('Aplicar'));
+    }
+
+    await filter('Na parede');
+    expect(find.text('Variante: Na parede'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 4 repetições')),
+        findsOneWidget);
+    await tap(find.widgetWithText(TextButton, 'Calendário de treino'));
+    await tap(find.bySemanticsLabel(RegExp(r', 1 treino$')));
+    expect(find.text('Treino parede · 4 rep.\nNa parede'), findsOneWidget);
+    expect(find.textContaining('Treino chão ·'), findsNothing);
+    await tap(find.text('Fechar'));
+
+    await filter('Sem variante identificada');
+    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 48 repetições')),
+        findsOneWidget);
+    await filter('Todas as variantes');
+    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 60 repetições')),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('ecrã a 320 dp e texto a 200% sem overflow', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
@@ -249,6 +318,20 @@ void main() {
     await tester.tap(calendar);
     await tester.pumpAndSettle();
     expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.tap(find.text('Fechar'));
+    await tester.pumpAndSettle();
+    final filter = find.widgetWithText(TextButton, 'Filtrar');
+    await tester.ensureVisible(filter);
+    await tester.pumpAndSettle();
+    await tester.tap(filter);
+    await tester.pumpAndSettle();
+    final unidentified =
+        find.widgetWithText(ChoiceChip, 'Sem variante identificada');
+    await tester.ensureVisible(unidentified);
+    await tester.pumpAndSettle();
+    await tester.tap(unidentified);
+    await tester.pumpAndSettle();
+    expect(tester.widget<ChoiceChip>(unidentified).selected, isTrue);
     expect(tester.takeException(), isNull);
   });
 }

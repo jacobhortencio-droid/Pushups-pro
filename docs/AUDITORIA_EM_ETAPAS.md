@@ -352,3 +352,13 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Os testes passam pelo treino, retoma, finalização, histórico,
   calendário, importação repetida e desfazer até zero. A câmara não foi
   calibrada para as novas variantes. Não houve APK ou teste físico.
+
+### B09/D05 — filtrar a evolução por variante
+
+- O filtro de evolução separa os quatro apoios nos indicadores, gráficos,
+  histórico e calendário, combinando com origem e Fundação Técnica.
+  Treinos antigos e apoios futuros não reconhecidos podem ser vistos
+  juntos sem atribuir uma variante falsa. O CSV continua completo.
+- O teste usa sessões sintéticas na mesma data, verifica totais separados,
+  entrada no calendário e reposição do filtro. A contagem da câmara e os
+  formatos de armazenamento não foram alterados nesta etapa.
