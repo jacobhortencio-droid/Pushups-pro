@@ -236,3 +236,21 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   tenta detalhe antes de baixar a resolução do ecrã. Não mudou o formato
   padrão nem se promete deteção de uma pessoa distante.
 - Não houve teste num Android físico, nem APK/AAB intercalar.
+
+### Enquadramento e distância aparente no laboratório
+
+- O laboratório distingue ausência de pose, pontos pouco claros, braço
+  ou anca junto à margem, tronco pequeno no fotograma e pose inclinada.
+  Sugere uma correção específica ou indica enquadramento lateral adequado.
+  A análise usa os limites orientados da imagem do detetor, não a
+  resolução da pré-visualização. Não calcula distância física.
+- A indicação requer três fotogramas analisados consecutivos com a mesma
+  avaliação. Trocar de lente, orientação ou tamanho do fotograma, sair do
+  laboratório ou perder o fluxo limpa a indicação anterior. O histórico
+  não recebe imagens, pontos ou repetições do laboratório, e as regras
+  que contam as flexões não foram alteradas.
+- Testes sintéticos exercitam uma só lateral visível, rotação, imagem
+  espelhada, confiança insuficiente e alternância de indicações. O teste
+  integrado usa câmara e detetor simulados, não uma pessoa ou um telemóvel
+  real. Os limiares de tamanho e margem são preventivos e carecem de
+  validação em diferentes lentes/distâncias. Não foi gerado APK/AAB.

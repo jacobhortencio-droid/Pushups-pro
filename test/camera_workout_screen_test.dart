@@ -733,6 +733,8 @@ void main() {
   testWidgets('laboratório mostra a câmara real sem alimentar a contagem',
       (tester) async {
     var publications = 0;
+    var wristX = 142.0;
+    var hipX = 175.0; // initially too small in the oriented frame
     binding.defaultBinaryMessenger.setMockMethodCallHandler(detectorChannel,
         (call) async {
       if (call.method != 'vision#startPoseDetector') return null;
@@ -740,10 +742,10 @@ void main() {
           {'type': type, 'x': x, 'y': y, 'z': 0.0, 'likelihood': .9};
       return [
         [
-          point(11, 20, 20),
-          point(13, 20, 40),
-          point(15, 20, 60),
-          point(23, 55, 23)
+          point(11, 140, 150),
+          point(13, 140, 170),
+          point(15, wristX, 195),
+          point(23, hipX, 160)
         ]
       ];
     });
@@ -754,13 +756,28 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Testar enquadramento'));
     await tester.pumpAndSettle();
-    camera.emitFrame(1, size: 8, light: 15);
-    await tester.pumpAndSettle();
+    Future<void> frames(int session, int count, int light) async {
+      for (var frame = 0; frame < count; frame++) {
+        camera.emitFrame(session, size: 640, height: 480, light: light);
+        await tester.pumpAndSettle();
+      }
+    }
+
+    await frames(1, 2, 15);
+    expect(find.textContaining('Pareces longe'), findsNothing);
+    await frames(1, 1, 15);
     expect(find.text('Laboratório de câmara'), findsOneWidget);
     expect(find.textContaining('Imagem escura'), findsOneWidget);
     expect(find.textContaining('Lente frontal'), findsOneWidget);
     expect(find.text('Pré-visualização: 640 × 480'), findsOneWidget);
-    expect(find.text('Imagem para análise: 8 × 8'), findsOneWidget);
+    expect(find.text('Imagem para análise: 640 × 480'), findsOneWidget);
+    expect(find.textContaining('Pareces longe'), findsOneWidget);
+    hipX = 285;
+    wristX = 4;
+    await frames(1, 3, 15);
+    expect(find.textContaining('junto à margem'), findsOneWidget);
+    wristX = 142;
+    await frames(1, 3, 15);
     expect(find.textContaining('Tronco próximo da horizontal'), findsOneWidget);
     expect(publications, 0);
 
@@ -769,16 +786,15 @@ void main() {
     camera.orientations.add(
         const DeviceOrientationChangedEvent(DeviceOrientation.landscapeRight));
     await tester.pump();
-    camera.emitFrame(2, size: 8, light: 100);
-    await tester.pumpAndSettle();
+    await frames(2, 1, 100);
+    expect(find.textContaining('Tronco próximo da horizontal'), findsNothing);
     expect(find.textContaining('Lente traseira'), findsOneWidget);
     expect(find.textContaining('horizontal à direita'), findsOneWidget);
     expect(find.textContaining('não parece escura'), findsOneWidget);
     expect(publications, 0);
     await tester.tap(find.byTooltip('Voltar à contagem'));
     await tester.pumpAndSettle();
-    camera.emitFrame(2, size: 8, light: 100);
-    await tester.pumpAndSettle();
+    await frames(2, 1, 100);
     expect(publications, 1);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();

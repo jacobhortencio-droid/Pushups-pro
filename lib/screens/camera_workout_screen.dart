@@ -9,6 +9,7 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 import '../core/theme/app_theme.dart';
 import '../core/workout/camera_framing_light.dart';
 import '../core/workout/pose_camera_image.dart';
+import '../core/workout/pose_framing_advice.dart';
 import '../core/workout/push_up_pose_counter.dart';
 import '../core/workout/push_up_pose_geometry.dart';
 import '../services/screen_awake.dart';
@@ -63,7 +64,7 @@ class CameraWorkoutScreen extends StatefulWidget {
   final WorkoutCameraProgress? progress;
 
   /// Non-null while waiting between sets. The route stays open, but the
-  /// camera and inference are stopped. Only an explicit action clears it.
+  /// camera and inference are stopped until the workout route resumes it.
   final Widget? pausedContent;
 
   const CameraWorkoutScreen({
@@ -101,8 +102,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   int _inferenceTicks = 0;
   int _viewRevision = 0;
   bool _framingLab = false;
-  bool? _bodyVisible;
-  bool? _bodyLateral;
+  final _framingAdvice = StableFramingAdvice();
   CameraImageLight? _light;
   Duration? _lastLightSample;
   _CameraQuality _quality = _CameraQuality.sharp;
@@ -366,23 +366,17 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       _analysed++;
       _frameFailures = 0;
       _setStreamHealth(_StreamHealth.receiving);
-      final sample = poses.isEmpty ? null : _geometry.sample(poses.first, at);
+      final pose = poses.isEmpty ? null : poses.first;
       if (_framingLab) {
-        final visible = sample != null &&
-            sample.confidence >= _counter.config.minimumConfidence;
-        final lateral = visible &&
-            sample.bodyDeviation <= _counter.config.maximumBodyDeviation;
-        if (light != _light ||
-            visible != _bodyVisible ||
-            lateral != _bodyLateral) {
-          setState(() {
-            _light = light;
-            _bodyVisible = visible;
-            _bodyLateral = lateral;
-          });
-        }
+        final changed = _framingAdvice.update(PoseFramingAdvice.estimate(
+          pose,
+          input.metadata,
+          maximumTorsoTilt: _counter.config.maximumBodyDeviation,
+        ));
+        if (changed || light != _light) setState(() => _light = light);
         return; // Framing never advances the counter or publishes repetitions.
       }
+      final sample = pose == null ? null : _geometry.sample(pose, at);
       final result = sample == null
           ? _counter.trackingUnavailable(at)
           : _counter.add(sample);
@@ -449,7 +443,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _resetFraming() {
-    _bodyVisible = _bodyLateral = null;
+    _framingAdvice.reset();
     _light = null;
     _lastLightSample = null;
   }
@@ -713,7 +707,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                                           borderRadius:
                                               BorderRadius.circular(14),
                                           border: Border.all(
-                                              color: AppColors.violet,
+                                              color: _framingAdvice.current ==
+                                                      PoseFramingAdvice.ready
+                                                  ? AppColors.mint
+                                                  : AppColors.violet,
                                               width: 2),
                                         ),
                                       ),
@@ -940,22 +937,48 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       CameraImageLight.sufficient => 'A imagem não parece escura.',
       null => 'Luz: a aguardar imagem utilizável.',
     };
-    final position = switch ((_bodyVisible, _bodyLateral)) {
-      (true, true) =>
+    final advice = _framingAdvice.current;
+    final position = switch (advice) {
+      PoseFramingAdvice.ready =>
         'Ombro, cotovelo, pulso e anca visíveis. Tronco próximo da horizontal.',
-      (true, _) =>
-        'Corpo visível. Fica de lado, com o tronco perto da horizontal.',
-      (false, _) =>
-        'Ajusta a distância até veres ombro, cotovelo, pulso e anca.',
-      _ => 'Posiciona-te de lado dentro da margem.',
+      PoseFramingAdvice.adjustSide =>
+        'Fica de lado e coloca o tronco próximo da horizontal.',
+      PoseFramingAdvice.nearEdge =>
+        'Braço ou anca junto à margem. Recentra-te ou afasta um pouco o telemóvel.',
+      PoseFramingAdvice.small when _analysis == _CameraAnalysis.light =>
+        'Pareces longe. Aproxima o telemóvel ou experimenta Análise em detalhe.',
+      PoseFramingAdvice.small =>
+        'Pareces longe. Aproxima o telemóvel sem cortar o braço nem a anca.',
+      PoseFramingAdvice.incomplete =>
+        'Ainda não vejo bem o ombro, cotovelo, pulso e anca do mesmo lado.',
+      PoseFramingAdvice.noBody =>
+        'Ainda não vejo o teu corpo. Entra no enquadramento e fica de lado.',
+      null => 'Fica de lado por um instante enquanto verifico o enquadramento.',
     };
     return [
       Text('Teste sem contar nem gravar imagem',
           style: Theme.of(context).textTheme.titleMedium),
       const SizedBox(height: 4),
       Text(brightness),
-      Text(position),
-      const SizedBox(height: 6),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              advice == PoseFramingAdvice.ready
+                  ? Icons.check_circle_outline
+                  : Icons.center_focus_weak,
+              color: advice == PoseFramingAdvice.ready
+                  ? AppColors.mint
+                  : AppColors.violet,
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Expanded(child: Semantics(liveRegion: true, child: Text(position))),
+          ],
+        ),
+      ),
       Text('Lente $lens · orientação $orientation'),
       Text('Pré-visualização: ${dimensions(previewSize)}'),
       Text('Imagem para análise: ${dimensions(_streamSize)}'),
