@@ -91,3 +91,19 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   Falta repetir no ciclo Android real, com Flutter e o plugin instalado.
 - A fila não é uma barreira entre processos ou ao longo de uma futura
   promoção. Não foi ativado o SQLite nem gerado um APK/AAB.
+
+### Históricos antigos com IDs repetidos
+
+- Ao confirmar uma cópia JSON para um histórico vazio, a app preserva
+  todas as linhas validadas, incluindo sessões cujo identificador coincide.
+  Reabrir a mesma cópia reconhece todos os treinos sem os adicionar de novo.
+- Num histórico com dados, a importação continua a preservar o destinatário:
+  uma sessão sem equivalente com um ID já presente é sinalizada como conflito.
+  CSV antigo mantém a sua política de deduplicação.
+- Progresso confirma o treino selecionado e remove apenas essa linha, mesmo
+  havendo outra com o mesmo ID. Se o histórico mudar desde a seleção e a linha
+  já não puder ser identificada, pede nova seleção em vez de apagar por ID.
+- O cenário sintético de 8 e 12 repetições cobre prévia, cancelamento,
+  restauro, repetição, eliminação individual e reabertura da interface.
+  Não usa dados de clientes. Ainda não é migração para SQLite nem validação
+  do seletor em aparelho físico. Não foi gerado APK.

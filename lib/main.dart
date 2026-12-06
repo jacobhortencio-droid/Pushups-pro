@@ -335,18 +335,28 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
-  Future<void> _deleteHistoryRecord(String id) async {
+  Future<void> _deleteHistoryRecord(WorkoutRecord selected) async {
     int? retiredGeneration;
+    var staleSelection = false;
     try {
       await _changeTraining((next) async {
-        if (!next.history.any((record) => record.id == id)) return null;
+        // The queued snapshot keeps the same row objects. If an import or
+        // another deletion replaced the selected row, never guess by ID.
+        final index =
+            next.history.indexWhere((record) => identical(record, selected));
+        if (index < 0) {
+          staleSelection = true;
+          return null;
+        }
+        next.history.removeAt(index);
+        final id = selected.id;
+        if (next.history.any((record) => record.id == id)) return next;
         WorkoutDraft? draft;
         try {
           draft = await _draftStore.load();
         } on FormatException {
           // An invalid draft can't replay as this record.
         }
-        next.history.removeWhere((record) => record.id == id);
         if (draft?.sessionId == id &&
             draft?.generation == next.draftGeneration) {
           // Idempotence depends on history until a matching entry is deleted.
@@ -358,6 +368,10 @@ class _HomeShellState extends State<HomeShell> {
       });
     } on Object {
       _notice('Não foi possível eliminar o treino. Tenta novamente.');
+      return;
+    }
+    if (staleSelection) {
+      _notice('O histórico mudou. Seleciona novamente o treino a eliminar.');
       return;
     }
     if (retiredGeneration != null) {
@@ -546,7 +560,15 @@ class _HomeShellState extends State<HomeShell> {
       await _trainingWrites;
       if (!mounted) return;
       final inspectedState = _training;
-      final preview = TrainingBackup.merge(inspectedState.history, imported);
+      final restoreEmpty = !isLegacy && inspectedState.history.isEmpty;
+      final preview = TrainingBackup.merge(
+        inspectedState.history,
+        imported,
+        restoreEmptyHistory: restoreEmpty,
+      );
+      final importPolicy = restoreEmpty
+          ? 'O histórico está vazio: serão mantidos todos os treinos do ficheiro.'
+          : 'Os treinos deste aparelho são preservados, incluindo nos conflitos.';
       final proceed = await showDialog<bool>(
         context: context,
         builder: (dialogContext) => AlertDialog(
@@ -555,7 +577,7 @@ class _HomeShellState extends State<HomeShell> {
           content: Text(
             '${preview.added} a adicionar · ${preview.skipped} já existentes'
             ' · ${preview.conflicts} em conflito.\n\n'
-            'Os treinos deste aparelho são preservados, incluindo nos conflitos. '
+            '$importPolicy '
             'Definições, rotinas, XP e treinos em curso não são importados.'
             '${isLegacy ? "\n\nO CSV antigo não tem identificadores. Evita importar os mesmos treinos também por JSON." : ""}',
           ),

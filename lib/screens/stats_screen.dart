@@ -12,7 +12,7 @@ import '../services/history_index.dart';
 class StatsScreen extends StatefulWidget {
   final List<WorkoutRecord> history;
   final String Function() buildCsv;
-  final ValueChanged<String> onDeleteRecord;
+  final ValueChanged<WorkoutRecord> onDeleteRecord;
 
   const StatsScreen({
     super.key,
@@ -186,7 +186,7 @@ class _StatsScreenState extends State<StatsScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Eliminar este treino?'),
         content: Text(
-          '${record.routineName}\n\nO XP, a sequência e o progresso já atribuídos são mantidos.',
+          '${record.routineName} · ${record.totalReps} repetições\n\nO XP, a sequência e o progresso já atribuídos são mantidos.',
         ),
         actions: [
           TextButton(
@@ -200,7 +200,7 @@ class _StatsScreenState extends State<StatsScreen> {
         ],
       ),
     );
-    if (confirmed == true && mounted) widget.onDeleteRecord(record.id);
+    if (confirmed == true && mounted) widget.onDeleteRecord(record);
   }
 
   @override
@@ -338,7 +338,7 @@ class _StatsScreenState extends State<StatsScreen> {
                 (context, i) {
                   final record = history[i];
                   return _HistoryCard(
-                    key: ValueKey(record.id),
+                    key: ObjectKey(record),
                     record: record,
                     onDelete: () => _confirmDelete(record),
                   );

@@ -24,7 +24,7 @@ WorkoutRecord session(String id, int offset, int reps) => WorkoutRecord(
 Future<void> openStats(
   WidgetTester tester,
   List<WorkoutRecord> history, {
-  ValueChanged<String>? onDelete,
+  ValueChanged<WorkoutRecord>? onDelete,
   String Function()? buildCsv,
 }) async {
   await tester.pumpWidget(MaterialApp(
@@ -96,7 +96,7 @@ void main() {
     await openStats(
       tester,
       List.generate(800, (index) => session('$index', 0, 5)),
-      onDelete: removed.add,
+      onDelete: (record) => removed.add(record.id),
     );
     expect(find.text('Treino 799'), findsNothing);
     await tester.scrollUntilVisible(find.text('Treino 0'), 200);

@@ -10,21 +10,23 @@ WorkoutRecord record(
   int reps = 8,
   List<int> sets = const [4, 4],
   String name = 'Flexões: João',
-}) => WorkoutRecord(
-  id: id,
-  dateISO: day,
-  routineName: name,
-  setsCompleted: sets,
-  totalReps: reps,
-  durationSec: 17,
-  bodyPart: 'queixo',
-);
+}) =>
+    WorkoutRecord(
+      id: id,
+      dateISO: day,
+      routineName: name,
+      setsCompleted: sets,
+      totalReps: reps,
+      durationSec: 17,
+      bodyPart: 'queixo',
+    );
 
 String envelope(
   List<Object?> history, {
   Object version = TrainingBackup.version,
   String format = TrainingBackup.format,
-}) => jsonEncode({'format': format, 'version': version, 'history': history});
+}) =>
+    jsonEncode({'format': format, 'version': version, 'history': history});
 
 void main() {
   test(
@@ -179,6 +181,41 @@ void main() {
     expect(local, hasLength(2));
     localSets.add(3);
     expect(result.history.first.setsCompleted, [7, 8]);
+  });
+
+  test(
+      'restoring empty JSON preserves occurrence count and matches all rows on retry',
+      () {
+    final first = record('legacy', reps: 8);
+    final second = record('legacy', reps: 12, sets: [6, 6]);
+    final incoming =
+        TrainingBackup.decode(TrainingBackup.encode([first, second, first]));
+    final restore =
+        TrainingBackup.merge([], incoming, restoreEmptyHistory: true);
+    expect(restore.added, 3);
+    expect(restore.history.map((r) => r.totalReps), [8, 12, 8]);
+    final retry = TrainingBackup.merge(restore.history, incoming,
+        restoreEmptyHistory: true);
+    expect(retry.added, 0);
+    expect(retry.skipped, 3);
+    expect(retry.conflicts, 0);
+    expect(retry.history.map((r) => r.totalReps), [8, 12, 8]);
+  });
+
+  test('a nonempty destination keeps its rows on an unmatched legacy conflict',
+      () {
+    final matchingSecond = record('legacy', reps: 12, sets: [6, 6]);
+    final result = TrainingBackup.merge([
+      record('legacy'),
+      matchingSecond,
+    ], [
+      matchingSecond,
+      record('legacy', reps: 14, sets: [7, 7]),
+    ], restoreEmptyHistory: true);
+    expect(result.added, 0);
+    expect(result.skipped, 1);
+    expect(result.conflicts, 1);
+    expect(result.history.map((r) => r.totalReps), [8, 12]);
   });
 
   test('ten thousand ordinary sessions fit and round trip', () {

@@ -1,7 +1,5 @@
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart' show listEquals;
-
 import '../models/routine_limits.dart';
 import '../models/workout_models.dart';
 
@@ -83,33 +81,56 @@ abstract final class TrainingBackup {
 
   static TrainingBackupMerge merge(
     List<WorkoutRecord> current,
-    List<WorkoutRecord> imported,
-  ) {
+    List<WorkoutRecord> imported, {
+    bool restoreEmptyHistory = false,
+  }) {
+    if (restoreEmptyHistory && current.isEmpty) {
+      // A portable JSON restore onto empty history preserves its exact rows;
+      // a legacy ID was never guaranteed to identify a single row.
+      return TrainingBackupMerge._(
+        history: List<WorkoutRecord>.unmodifiable(imported.map(_freeze)),
+        added: imported.length,
+        skipped: 0,
+        conflicts: 0,
+      );
+    }
+
     // Keep every local entry. Some older installations could generate the
     // same millisecond-based ID twice; importing must not delete either row.
-    final unique = <String, WorkoutRecord>{};
+    final known = <String, Map<String, Set<String?>>>{};
     final combined = <WorkoutRecord>[];
+
+    void add(WorkoutRecord item, String signature, String? attribution) {
+      known
+          .putIfAbsent(item.id, () => {})
+          .putIfAbsent(signature, () => {})
+          .add(attribution);
+      combined.add(_freeze(item));
+    }
+
     for (final item in current) {
-      final frozen = _freeze(item);
-      combined.add(frozen);
-      unique.putIfAbsent(frozen.id, () => frozen);
+      add(item, _signature(item), _attribution(item));
     }
     var added = 0;
     var skipped = 0;
     var conflicts = 0;
     for (final item in imported) {
-      final existing = unique[item.id];
+      final existing = known[item.id];
+      final signature = _signature(item);
+      final attribution = _attribution(item);
       if (existing != null) {
-        if (_same(existing, item)) {
+        final variants = existing[signature];
+        if (variants != null &&
+            (attribution == null ||
+                variants.contains(null) ||
+                variants.contains(attribution))) {
           skipped++;
         } else {
           conflicts++;
         }
         continue;
       }
-      final frozen = _freeze(item);
-      combined.add(frozen);
-      unique[frozen.id] = frozen;
+      add(item, signature, attribution);
       added++;
     }
     // For same-day entries preserve their original order (dateISO has no
@@ -210,17 +231,17 @@ abstract final class TrainingBackup {
         attribution: item.attribution,
       );
 
-  static bool _same(WorkoutRecord a, WorkoutRecord b) =>
-      a.dateISO == b.dateISO &&
-      a.routineName == b.routineName &&
-      listEquals(a.setsCompleted, b.setsCompleted) &&
-      a.totalReps == b.totalReps &&
-      a.durationSec == b.durationSec &&
-      a.bodyPart == b.bodyPart &&
-      // A v1 backup from an older app may have stripped optional metadata.
-      // If both have it, different attribution is a real conflict.
-      (a.attribution == null ||
-          b.attribution == null ||
-          jsonEncode(a.attribution!.toJson()) ==
-              jsonEncode(b.attribution!.toJson()));
+  static String _signature(WorkoutRecord item) => jsonEncode([
+        item.dateISO,
+        item.routineName,
+        item.setsCompleted,
+        item.totalReps,
+        item.durationSec,
+        item.bodyPart,
+      ]);
+
+  // In older copies this optional metadata may have been stripped. Null is
+  // therefore a compatible match, but two different known values are not.
+  static String? _attribution(WorkoutRecord item) =>
+      item.attribution == null ? null : jsonEncode(item.attribution!.toJson());
 }
