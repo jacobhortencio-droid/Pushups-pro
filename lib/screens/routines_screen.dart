@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../core/theme/app_theme.dart';
 import '../core/widgets/liquid_glass_card.dart';
 import '../models/foundation_plan.dart';
+import '../models/personal_season.dart';
 import '../models/workout_models.dart';
 import '../models/routine_limits.dart';
 import 'foundation_plan_card.dart';
@@ -21,6 +22,7 @@ class RoutinesScreen extends StatelessWidget {
   final Future<void> Function(DateTime startDate, bool lighter)
       onEnrollFoundation;
   final ValueChanged<String> onCompleteChallenge;
+  final DateTime Function()? clock;
 
   const RoutinesScreen({
     super.key,
@@ -34,6 +36,7 @@ class RoutinesScreen extends StatelessWidget {
     required this.onChangeRoutines,
     required this.onEnrollFoundation,
     required this.onCompleteChallenge,
+    this.clock,
   });
 
   Future<void> _openEditor(
@@ -87,7 +90,7 @@ class RoutinesScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final available = routines.where((r) => !r.archived).toList();
-    final today = DateTime.now();
+    final today = clock?.call() ?? DateTime.now();
     final archived = routines.where((r) => r.archived).toList();
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -183,6 +186,10 @@ class RoutinesScreen extends StatelessWidget {
             ExpansionTile(
               title: const Text('Desafios pessoais'),
               children: [
+                _PersonalSeasonCard(
+                  season:
+                      PersonalSeason.current(today: today, history: history),
+                ),
                 for (final challenge in challenges)
                   _ChallengeCard(
                     key: ValueKey(challenge.id),
@@ -199,6 +206,79 @@ class RoutinesScreen extends StatelessWidget {
               ],
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _PersonalSeasonCard extends StatelessWidget {
+  const _PersonalSeasonCard({required this.season});
+  final PersonalSeason season;
+
+  @override
+  Widget build(BuildContext context) {
+    const months = [
+      'janeiro',
+      'fevereiro',
+      'março',
+      'abril',
+      'maio',
+      'junho',
+      'julho',
+      'agosto',
+      'setembro',
+      'outubro',
+      'novembro',
+      'dezembro',
+    ];
+    const goal = PersonalSeason.activeDaysGoal;
+    final month = months[season.startsOn.month - 1];
+    final count = season.daysWithWorkout;
+    final progress = min(count, goal);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: LiquidGlassCard(
+        tint: AppColors.violet.withAlpha(19),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Icon(Icons.calendar_month_outlined, color: AppColors.violet),
+            const SizedBox(height: 8),
+            Semantics(
+              header: true,
+              child: Text('Temporada de $month',
+                  style: Theme.of(context).textTheme.titleMedium),
+            ),
+            const SizedBox(height: 6),
+            Text(season.goalReached
+                ? 'Meta do mês atingida'
+                : '$progress de $goal dias de treino'),
+            const SizedBox(height: 8),
+            ExcludeSemantics(
+              child: Row(
+                children: [
+                  for (var index = 0; index < goal; index++)
+                    Expanded(
+                      child: Container(
+                        height: 5,
+                        margin:
+                            EdgeInsets.only(right: index + 1 == goal ? 0 : 4),
+                        decoration: BoxDecoration(
+                          color: index < progress
+                              ? AppColors.mint
+                              : AppColors.line,
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
+            const Text('Cada dia com flexões guardadas conta uma vez. '
+                'A meta renova no primeiro dia do mês, sem alterar o histórico, o XP ou o Desafio de Natal.'),
+          ],
+        ),
       ),
     );
   }

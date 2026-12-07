@@ -533,3 +533,16 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   com as quatro escolhas a 320 dp/200% de fonte. O render Blender
   destina-se à revisão visual; falta verificar a WebView Android
   instalada, TalkBack e fluidez num aparelho real. Sem APK intercalar.
+
+### B06 — temporada pessoal mensal
+
+- Em Planos → Desafios pessoais, o primeiro objetivo renovável conta
+  seis dias civis com flexões guardadas no mês atual. Treinos manuais,
+  por câmara ou parciais contam se tiverem flexões guardadas; vários
+  treinos no mesmo dia continuam a valer um único dia.
+- A leitura exclui datas futuras, inválidas e registos sem repetições.
+  O primeiro dia do mês muda o período mostrado sem apagar histórico,
+  alterar XP, marcar o Natal ou introduzir rede/esquema de dados.
+- Testes cobrem duplicados por dia, transição de ano e a apresentação a
+  320 dp com texto a 200%. A leitura assistida em TalkBack continua
+  pendente em aparelho. Sem APK intercalar.

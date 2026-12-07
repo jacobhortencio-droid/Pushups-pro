@@ -6,7 +6,7 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - B09: Guia dos quatro apoios, seleção antes da primeira flexão e variante em histórico, calendário e JSON, com filtro na evolução. Faltam revisão de planos e calibração em dispositivo; o detetor permanece reservado à clássica.
 - B09 3D: clássica, apoio elevado, parede e joelhos. Falta verificar a WebView instalada em modo avião, incluindo trocas rápidas e retoma.
 - D04: melhores séries e sessões por apoio identificado em Evolução; comparação das duas últimas semanas completas sem misturar variantes.
-- B06: desafios pessoais ligados a sessões guardadas; Tempo sob tensão tem uma rotina dedicada, sem alegar medição de cadência. Temporadas renováveis continuam pendentes.
+- B06: desafios pessoais ligados a sessões guardadas; Tempo sob tensão tem uma rotina dedicada, sem alegar medição de cadência. Temporada mensal pessoal com progresso local, sem XP adicional. Desafios de comunidade e temporadas com regras configuráveis continuam fora deste piloto.
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
 - Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
 - Não criar APK/AAB intermédio. A produção exige ID e assinatura estáveis, ciclo de preservação dos dados, hardware e aprovação de publicação.

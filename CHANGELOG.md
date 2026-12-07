@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Nova temporada pessoal mensal: o objetivo renova no calendário e conta dias com flexões guardadas, sem mexer no XP ou no Desafio de Natal.
+
 - Guia 3D de flexões nos joelhos, com os apoios visíveis e o mesmo atleta estilizado. As quatro variantes do guia têm agora demonstrações 3D.
 
 - A flexão na parede ganha guia 3D com o atleta estilizado. O visualizador deixa de abrir um servidor HTTP local e conserva a alternativa em 2D.
