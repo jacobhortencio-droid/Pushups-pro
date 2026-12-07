@@ -39,6 +39,7 @@ if [[ "${1:-}" == smoke ]]; then
     adb -s "$serial" install "$emu/A.apk"
     observe baseline
     launch
+    python3 scripts/flex_test_update_ui.py "$serial" "$pkg" seed-training "$emu"
     python3 scripts/flex_test_update_ui.py "$serial" "$pkg" prepare "$emu"
     python3 scripts/flex_test_update_ui.py "$serial" "$pkg" cancel "$emu"
     observe cancelled
@@ -60,6 +61,7 @@ if [[ "${1:-}" == smoke ]]; then
             done
             launch
             echo "Android installer cancellation preserved A; in-app installer confirmation installed B."
+            python3 scripts/flex_test_update_ui.py "$serial" "$pkg" verify-training "$emu"
             exit 0
         fi
         sleep 2

@@ -17,14 +17,17 @@ def run(serial, *tokens):
 
 
 def match_button(root, labels, packages):
-    labels = {label.casefold() for label in labels}
+    exact = {label.casefold() for label in labels if isinstance(label, str)}
+    patterns = [label for label in labels if isinstance(label, re.Pattern)]
+    def accepts(line):
+        text = line.strip()
+        return text.casefold() in exact or any(pattern.fullmatch(text) for pattern in patterns)
     matches = set()
     for node in root.iter("node"):
         if node.get("package") not in packages or node.get("enabled") != "true":
             continue
         texts = [node.get("text", ""), node.get("content-desc", "")]
-        if not any(value.strip().casefold() in labels
-                   for field in texts for value in field.splitlines()):
+        if not any(accepts(value) for field in texts for value in field.splitlines()):
             continue
         match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
         if match:
@@ -76,12 +79,67 @@ class Emulator:
         self.adb("shell", "input", "tap", str(x), str(y))
 
 
+    def cold_start(self):
+        # Only the isolated lab process is stopped. Never clear app data.
+        self.adb("shell", "am", "force-stop", self.package)
+        self.adb("shell", "am", "start", "-W", "-n",
+                 f"{self.package}/com.example.flexoes_pro.MainActivity")
+        self.find(("Hoje",))
+
+    def history_entry(self, reps):
+        self.find((re.compile(r".*· " + str(reps) + r" reps · 1 série"),),
+                  scroll=True, attempts=20)
+
+    def draft(self, reps):
+        self.press(("Treino",))
+        self.find(("Treino por terminar",))
+        self.find((re.compile(r".*· " + str(reps) + r" flexões"),))
+
+    def seed_training(self):
+        self.press(("Treino",))
+        self.press(("+1 flexão",), scroll=True)
+        self.press(("Finalizar",), scroll=True)
+        # Wait for the asynchronous workout save to land before the next workout.
+        self.press(("Progresso",))
+        self.history_entry(1)
+        self.press(("Treino",))
+        self.press(("+1 flexão",), scroll=True)
+        self.press(("+1 flexão",), scroll=True)
+        time.sleep(1)
+        self.cold_start()
+        self.draft(2)
+        self.press(("Hoje",))
+        print("Synthetic history and two-repetition draft confirmed before Android replacement.")
+
+    def verify_retention(self):
+        self.press(("Progresso",))
+        self.history_entry(1)
+        self.draft(2)
+        print("Android replacement preserved the previous history and the two-repetition draft.")
+        self.press(("Retomar treino",))
+        self.press(("Finalizar",), scroll=True)
+        self.press(("Progresso",))
+        self.history_entry(2)
+        self.cold_start()
+        # In the same day there must be no extra XP, even after finishing
+        # a second workout and reopening the updated app.
+        self.find(("10 / 250 XP para o próximo nível",), scroll=True, attempts=12)
+        self.press(("Progresso",))
+        self.history_entry(2)
+        self.history_entry(1)
+        print("The retained draft was recorded; both workouts and the expected XP survive a cold start.")
+
+
 def main():
     serial, package, stage, fixture_directory = sys.argv[1:]
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("This test drives only the disposable CI emulator")
     device = Emulator(serial, package)
-    if stage == "prepare":
+    if stage == "seed-training":
+        device.seed_training()
+    elif stage == "verify-training":
+        device.verify_retention()
+    elif stage == "prepare":
         device.press(("Mais opções",))
         device.press(("Ajustes",))
         # First open creates the app-specific directory without touching data.
