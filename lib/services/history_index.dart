@@ -51,6 +51,42 @@ final class HistoryIndex {
       _recordsOnDay[calendarKey(day)]?.map((record) => record) ??
       const <WorkoutRecord>[];
 
+  /// The source is already in stable civil-day order. Filtering only
+  /// removes rows; it must not invent a new order for same-day legacy entries.
+  HistoryIndex filtered(bool Function(WorkoutRecord) include) =>
+      HistoryIndex._(List.unmodifiable(records.where(include)));
+
+  /// Inclusive civil dates. Binary search skips all rows outside the window,
+  /// even if an import contains future records.
+  Iterable<WorkoutRecord> recordsInRange({
+    required DateTime from,
+    required DateTime through,
+  }) sync* {
+    final earliest = calendarKey(from);
+    final latest = calendarKey(through);
+    if (earliest.compareTo(latest) > 0) return;
+    final start = _firstBefore(latest, allowEqual: true);
+    final end = _firstBefore(earliest, allowEqual: false);
+    for (var i = start; i < end; i++) {
+      yield records[i];
+    }
+  }
+
+  int _firstBefore(String key, {required bool allowEqual}) {
+    var lower = 0;
+    var upper = records.length;
+    while (lower < upper) {
+      final middle = lower + (upper - lower) ~/ 2;
+      final order = records[middle].dateISO.compareTo(key);
+      if (order > 0 || (order == 0 && !allowEqual)) {
+        lower = middle + 1;
+      } else {
+        upper = middle;
+      }
+    }
+    return lower;
+  }
+
   List<DateTime> monthDays(DateTime month) => List.generate(
         DateTime(month.year, month.month + 1, 0).day,
         (index) => DateTime(month.year, month.month, index + 1),

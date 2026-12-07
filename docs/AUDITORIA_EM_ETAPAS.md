@@ -570,3 +570,20 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   Testes sintéticos verificam rejeição e preservação da contagem;
   faltam comparação com referência em Android físico, amplitude e
   desenho do diário/exportação privada. Sem APK intercalar.
+
+### F04 — Evolução com históricos extensos
+
+- A ordenação civil estável acontece quando se carrega ou altera o
+  histórico, não a cada filtro. A seleção ativa tem totais por dia
+  próprios. Guardam-se apenas o índice completo e o da seleção atual;
+  não acumula índices de combinações anteriores.
+- Os recordes consultam as datas inclusivas por pesquisa binária e
+  reutilizam o cálculo até mudar o dia, o período ou o índice.
+  Reaplicar um filtro idêntico não reduz a paginação já aberta.
+- Testes com 10 mil registos sintéticos verificam ordem, janelas,
+  paginação e totais. Na interface, uma sessão acrescentada atualiza
+  os recordes sem perder o filtro. O ensaio comparativo
+  `dart experiments/history/benchmark_filters.dart` mede somente
+  a escolha de filtros no ambiente de execução, não os frames ou a
+  memória num telemóvel. Sem alterações a armazenamento, exportação
+  ou migração SQLite.

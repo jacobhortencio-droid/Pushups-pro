@@ -80,7 +80,10 @@ class _StatsScreenState extends State<StatsScreen> {
 
   int _days = 7;
   late List<WorkoutRecord> _indexedSource;
+  late HistoryIndex _allHistory;
   late HistoryIndex _index;
+  ({HistoryIndex index, String day, int days})? _variantProgressKey;
+  VariantProgress? _variantProgress;
   int _visibleRecords = HistoryIndex.pageSize;
   _RecordingFilter _mode = _RecordingFilter.all;
   bool _onlyFoundation = false;
@@ -106,17 +109,34 @@ class _StatsScreenState extends State<StatsScreen> {
 
   void _reindexHistory() {
     _indexedSource = List.of(widget.history, growable: false);
+    _allHistory = HistoryIndex(_indexedSource);
     _rebuildFilteredIndex();
   }
 
   void _rebuildFilteredIndex() {
-    _index = HistoryIndex(_indexedSource.where(
-      (record) =>
-          _mode.matches(record) &&
-          _variant.matches(record) &&
-          (!_onlyFoundation ||
-              FoundationEnrollment.isSessionId(record.attribution?.routineId)),
-    ));
+    _index = !_hasFilter
+        ? _allHistory
+        : _allHistory.filtered(
+            (record) =>
+                _mode.matches(record) &&
+                _variant.matches(record) &&
+                (!_onlyFoundation ||
+                    FoundationEnrollment.isSessionId(
+                        record.attribution?.routineId)),
+          );
+    _variantProgressKey = null;
+    _variantProgress = null;
+  }
+
+  VariantProgress _progressFor(DateTime today) {
+    final key =
+        (index: _index, day: HistoryIndex.calendarKey(today), days: _days);
+    if (_variantProgressKey == key && _variantProgress != null) {
+      return _variantProgress!;
+    }
+    _variantProgressKey = key;
+    return _variantProgress =
+        VariantProgress.fromIndex(_index, today: today, days: _days);
   }
 
   Future<void> _filterHistory() async {
@@ -189,7 +209,13 @@ class _StatsScreenState extends State<StatsScreen> {
         ),
       ),
     );
-    if (!mounted || selection == null) return;
+    if (!mounted ||
+        selection == null ||
+        (selection.mode == _mode &&
+            selection.onlyFoundation == _onlyFoundation &&
+            selection.variant == _variant)) {
+      return;
+    }
     setState(() {
       _mode = selection.mode;
       _onlyFoundation = selection.onlyFoundation;
@@ -265,8 +291,7 @@ class _StatsScreenState extends State<StatsScreen> {
     final reps = days.fold(0, (sum, day) => sum + day.reps);
     final sessions = days.fold(0, (sum, day) => sum + day.sessions);
     final activeDays = days.where((day) => day.sessions > 0).length;
-    final progress =
-        VariantProgress.fromIndex(_index, today: today, days: _days);
+    final progress = _progressFor(today);
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
     final history = _index.records;
 

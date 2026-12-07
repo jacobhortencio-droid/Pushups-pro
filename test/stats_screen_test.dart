@@ -261,12 +261,13 @@ void main() {
       );
     }
 
-    await openStats(tester, [
+    final variantHistory = [
       withVariant('Treino parede', 'wall', 4),
       withVariant('Treino chão', 'floor', 8),
       withVariant('Treino futuro', 'future_support', 16),
       session('legado', 0, 32),
-    ]);
+    ];
+    await openStats(tester, variantHistory);
 
     Future<void> tap(Finder target) async {
       await tester.ensureVisible(target);
@@ -307,13 +308,22 @@ void main() {
     expect(find.textContaining('Treino chão ·'), findsNothing);
     await tap(find.text('Fechar'));
 
+    // A history change must refresh cached marks without losing the filter,
+    // even if the owner hands us the same list instance.
+    variantHistory.add(withVariant('Novo treino parede', 'wall', 11));
+    await openStats(tester, variantHistory);
+    expect(find.text('Variante: Na parede'), findsOneWidget);
+    expect(find.text('Melhor sessão: 11 rep.'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 15 repetições')),
+        findsOneWidget);
+
     await filter('Sem variante identificada');
     expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 48 repetições')),
         findsOneWidget);
     expect(find.text('Sem treinos com variante identificada nesta seleção.'),
         findsOneWidget);
     await filter('Todas as variantes');
-    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 60 repetições')),
+    expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 71 repetições')),
         findsOneWidget);
     expect(tester.takeException(), isNull);
   });

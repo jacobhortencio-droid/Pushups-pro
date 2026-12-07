@@ -10,5 +10,6 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - D07: estimativa opt-in do tempo de uma repetição clássica acompanhada, em memória. Amplitude, diário/exportação e comparação física com referência estão pendentes.
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
 - Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
+- F04: filtros reutilizam a ordenação do histórico; recordes consultam só a janela relevante e evitam recálculos repetidos. Verificação com 10 mil linhas sintéticas; métricas em Android físico ainda pendentes.
 - A matriz de aceitação no aparelho está em [Validação Android](docs/VALIDACAO_ANDROID.md).
 - Não criar APK/AAB intermédio. A produção exige ID e assinatura estáveis, ciclo de preservação dos dados, hardware e aprovação de publicação.

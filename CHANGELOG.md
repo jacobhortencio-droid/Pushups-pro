@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- A Evolução reutiliza a ordenação do histórico ao mudar os filtros e calcula recordes apenas para as datas necessárias.
+
 - Na câmara, pode-se ativar a estimativa do tempo da última flexão acompanhada, com indicação do número de fotogramas. Quando faltam dados o contador continua independente.
 
 - Nova temporada pessoal mensal: o objetivo renova no calendário e conta dias com flexões guardadas, sem mexer no XP ou no Desafio de Natal.

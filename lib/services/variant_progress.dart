@@ -38,17 +38,10 @@ final class VariantProgress {
     final previousMonday = currentMonday.subtract(const Duration(days: 14));
     final earliest =
         periodStart.isBefore(previousMonday) ? periodStart : previousMonday;
-    final earliestKey = HistoryIndex.calendarKey(earliest);
-    final latestKey = HistoryIndex.calendarKey(date);
     final totals = <PushUpVariant, VariantMark>{};
 
-    // Records are already in descending civil-day order. Do not walk the
-    // full history for a chosen window or change the persistence index.
-    for (final workout in index.records) {
-      if (workout.dateISO.compareTo(earliestKey) < 0) break;
-      if (workout.dateISO.compareTo(latestKey) > 0 || workout.totalReps <= 0) {
-        continue;
-      }
+    for (final workout in index.recordsInRange(from: earliest, through: date)) {
+      if (workout.totalReps <= 0) continue;
       final variant = PushUpVariant.fromId(workout.attribution?.variantId);
       if (variant == null) continue;
       final day = WorkoutAttribution.parseDay(workout.dateISO);
