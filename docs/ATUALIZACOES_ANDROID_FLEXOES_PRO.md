@@ -109,6 +109,50 @@ perda de foco e presença/ausência do manifesto nas variantes. Não publicar, a
 ativa como efeito da consulta. O APK da próxima versão é gerado apenas
 para uma entrega validada, não para cada commit.
 
+## Roteiro para testar sem perder treinos
+
+**Beta instalada:** ainda não testa a atualização interna. Se quiseres
+testar a retoma, faz um treino curto, volta a **Hoje** sem terminar, fecha
+e reabre a app. A contagem da série e o rascunho devem continuar
+disponíveis se essa beta tiver retoma. Nenhum destes passos exige
+desinstalar ou limpar dados. Faz a cópia dos treinos concluídos antes
+de passar à instalação estável lado a lado.
+
+**Ensaio de distribuição (dois APKs aprovados):**
+
+1. Num emulador descartável, instalar A com sufixo `.upgradelab`, sem
+   importar informação real. Criar um treino concluído e outro por
+   concluir; anotar séries, repetições e XP quando disponível. Na
+   preparação local da fixture técnica, usar o [guia de recuperação](ENSAIO_RECUPERACAO_SQLITE_ANDROID.md)
+   como referência para os resultados esperados, não reutilizar o pacote
+   `.recoverylab` nem injetar pelo runner debug num APK de distribuição.
+2. Com B disponível para A num canal de ensaio, ir a **Ajustes → Atualizações**,
+   verificar a versão, descarregar B e tocar em **Instalar**. Se o Android
+   pedir permissão, autorizar apenas o Flexões Pro da instalação de teste
+   e voltar à app. Cancelar na primeira caixa do instalador. Reabrir e
+   confirmar que A, os treinos e o rascunho continuam presentes.
+3. Repetir, confirmar no instalador e reabrir. Confirmar que B está
+   instalado sem remover A, o histórico não mudou e o rascunho abre
+   com a mesma contagem. Terminá-lo, fechar e reabrir. O histórico deve
+   ganhar exatamente uma entrada; não deve sobrar um rascunho duplicado.
+4. Para confirmar **qual APK está instalado**, executar em cada fase:
+
+   ```sh
+   python3 scripts/verify_android_update_rehearsal.py \
+     --serial emulator-5554 --phase baseline \
+     --package <id-isolado.upgradelab> --signer-sha256 <sha256-publico> \
+     --current A.apk --candidate B.apk
+   ```
+
+   Substituir os valores entre `< >` pelos valores reais, sem os sinais,
+   e usar `cancelled` após cancelar e `confirmed` após confirmar.
+   O script só aceita emulador e pacote isolado; lê a versão, assinatura
+   e SHA-256 do APK base. Não instala, não lê treinos e não certifica os
+   resultados da interface. Um teste que instale B diretamente, sem
+   abrir o instalador pela app, serve para testar retenção de dados,
+   não confirma o botão nem o canal de atualização.
+
+
 Referências: [regras Android de compatibilidade](https://developer.android.com/google/play/app-updates),
 [certificados Android](https://developer.android.com/studio/publish/app-signing),
 [ficheiros GitHub Releases](https://docs.github.com/en/rest/releases/assets).

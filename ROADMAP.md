@@ -20,5 +20,5 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - F06: diagnóstico da câmara com prévia e cópia voluntária, sem imagem, histórico ou identificação do aparelho. Validar fluxo no Android instalado.
 - E07: cinco forks Android inventariados e verificados no CI; falta completar o SBOM das dependências empacotadas.
 - A matriz de aceitação no aparelho está em [Validação Android](docs/VALIDACAO_ANDROID.md).
-- E01/E02: consulta, transferência verificada e instalador opt-in ligados. Falta ensaiar A → B com ID e assinatura estáveis, cancelamento, permissão e preservação de histórico e rascunho. Ver [canal Android](docs/ATUALIZACOES_ANDROID_FLEXOES_PRO.md).
+- E01/E02: consulta, transferência verificada e instalador opt-in ligados. Verificador de APK instalado preparado; falta executar o ensaio A → B com ID e assinatura estáveis, cancelamento, permissão e preservação de histórico e rascunho. Ver [canal Android](docs/ATUALIZACOES_ANDROID_FLEXOES_PRO.md).
 - Não criar APK/AAB intermédio. A produção exige ID e assinatura estáveis, ciclo de preservação dos dados, hardware e aprovação de publicação.
