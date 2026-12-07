@@ -605,3 +605,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Testes Flutter exercitam uma câmara simulada, recusa de permissão,
   cancelamento, cópia explícita e erro, incluindo ecrã estreito e
   texto a 200%. Falta verificar comportamento Android e TalkBack.
+
+### E07 — procedência e controlo dos pacotes Android vendorizados
+
+- Comparados os cinco pacotes do repositório com os arquivos exatos do
+  Pub, cujo SHA-256 foi conferido com o metadado oficial. 436 ficheiros
+  rastreados ao todo; sem omissões de origem, licenças intactas e nove
+  alterações locais entre atualizações a ficheiros e um ficheiro novo.
+- O inventário registra a diferença por pacote. A análise local e o CI
+  de qualidade, sem APK, rejeitam mudança de conteúdo, caminho ou versão
+  sem revisão. A comparação opcional com arquivos rejeita conteúdo ou
+  licença diferentes do declarado.
+- Não alterou bibliotecas nem compilação de produção. Permanecem
+  pendentes a auditoria das dependências transitivas Gradle, o inventário
+  do artefacto instalado e a validação Android.

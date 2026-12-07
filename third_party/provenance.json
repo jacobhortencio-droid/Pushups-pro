@@ -1,0 +1,75 @@
+{
+  "schema": 1,
+  "packages": {
+    "camera_android": {
+      "version": "0.10.13",
+      "license": "BSD-3-Clause",
+      "archive_url": "https://pub.dev/api/archives/camera_android-0.10.13.tar.gz",
+      "archive_sha256": "77b6b64165bc118745875a34786d531aa1a84bfa9cf0f389f0b5206e3c0cec29",
+      "tree_sha256": "a0d78252b4d50fb4ca1b045b2a78ad4d9b5c939ca07ca90692fe13c8995806d9",
+      "tracked_file_count": 133,
+      "added": [
+        "android/src/main/java/io/flutter/plugins/camera/media/AnalysisNv21.java"
+      ],
+      "modified": [
+        "android/build.gradle.kts",
+        "android/src/main/java/io/flutter/plugins/camera/media/ImageStreamReader.java",
+        "android/src/test/java/io/flutter/plugins/camera/media/ImageStreamReaderTest.java"
+      ],
+      "omitted": []
+    },
+    "flutter_inappwebview_android": {
+      "version": "1.1.3",
+      "license": "Apache-2.0",
+      "archive_url": "https://pub.dev/api/archives/flutter_inappwebview_android-1.1.3.tar.gz",
+      "archive_sha256": "62557c15a5c2db5d195cb3892aab74fcaec266d7b86d59a6f0027abd672cddba",
+      "tree_sha256": "994319a75c05d60bfb664559e7b1e6fddfa564a857d63f0183e77340f4869052",
+      "tracked_file_count": 231,
+      "added": [],
+      "modified": [
+        "android/build.gradle"
+      ],
+      "omitted": []
+    },
+    "flutter_plugin_android_lifecycle": {
+      "version": "2.0.35",
+      "license": "BSD-3-Clause",
+      "archive_url": "https://pub.dev/api/archives/flutter_plugin_android_lifecycle-2.0.35.tar.gz",
+      "archive_sha256": "3854fe5e3bff0b113c658f260b90c95dea17c92db0f2addeac2e343dd9969785",
+      "tree_sha256": "e9c567658809327f8a0121f498b11747099c00332a0973a2701837af32e00592",
+      "tracked_file_count": 33,
+      "added": [],
+      "modified": [
+        "android/build.gradle.kts"
+      ],
+      "omitted": []
+    },
+    "google_mlkit_commons": {
+      "version": "0.13.0",
+      "license": "MIT",
+      "archive_url": "https://pub.dev/api/archives/google_mlkit_commons-0.13.0.tar.gz",
+      "archive_sha256": "621e94de22fd0f1e902e593b892746d80ab7542b39c2552aa091d904eb82fc6f",
+      "tree_sha256": "de58928f0c4da355a66b410c968723ab2ce1145792df62d722bc68c2f364f3ba",
+      "tracked_file_count": 23,
+      "added": [],
+      "modified": [
+        "android/build.gradle",
+        "android/src/main/kotlin/com/google_mlkit_commons/InputImageConverter.kt"
+      ],
+      "omitted": []
+    },
+    "google_mlkit_pose_detection": {
+      "version": "0.16.1",
+      "license": "MIT",
+      "archive_url": "https://pub.dev/api/archives/google_mlkit_pose_detection-0.16.1.tar.gz",
+      "archive_sha256": "8396397b6801714e53b3433053df4db5ec4f2bd5b7f75db6b9abd47e6eeebd07",
+      "tree_sha256": "9a8a292bdd8ccf428e77ebc0d23f5304db804f9055ad558df3cfd3395bfe3b0a",
+      "tracked_file_count": 16,
+      "added": [],
+      "modified": [
+        "android/build.gradle"
+      ],
+      "omitted": []
+    }
+  }
+}

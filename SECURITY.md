@@ -15,3 +15,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - A estimativa opt-in de cadência é transitória na câmara: não inclui fotogramas brutos, imagens ou posições no histórico ou nos ficheiros exportados, e não acrescenta tráfego.
 
 - O diagnóstico da câmara tem uma prévia local com uma lista fixa de dados técnicos. Só coloca o texto na área de transferência quando a pessoa toca em «Copiar relatório». Não recolhe identificadores nem conteúdo do treino e não envia o relatório.
+
+- Os pacotes Android vendorizados têm versão, origem, licença e diferenças em [Dependências Android](docs/DEPENDENCIAS_ANDROID.md). O CI de qualidade valida a integridade sem executar o código dos arquivos de origem.
