@@ -769,3 +769,20 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   os valores originais.
 - Os testes validam o limite exato, acentos, emoji, Unicode malformado e
   uma origem acima do teto real, que não chama a ponte nem muda a origem.
+
+
+## Evidência de fase: atualização Android fora da loja
+
+- A consulta opt-in só corre por toque e exige o ID e o certificado da
+  instalação esperada. O contrato fixa o repositório, a tag e o nome do
+  ficheiro; códigos iguais ou antigos não são propostos.
+- A verificação de dois APKs com as ferramentas do Android recusou as
+  duas betas existentes (IDs separados e assinatura de teste). Não se
+  inferiu qual delas está instalada no aparelho.
+- A transferência em código recusa destinos externos e ficheiros
+  truncados, maiores ou com SHA-256 diferente. Testes de streaming usam
+  ficheiros sintéticos; verificam limpeza do parcial e preservação de
+  ficheiros alheios. Isto verifica integridade, não assinatura do APK.
+- Não há canal publicado. Falta a ligação ao instalador, verificação da
+  assinatura no aparelho e ensaio com dois APKs consecutivos. Não foi
+  gerado APK intercalar.

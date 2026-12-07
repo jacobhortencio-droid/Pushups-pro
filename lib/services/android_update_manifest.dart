@@ -33,6 +33,14 @@ final class AndroidUpdateManifest {
                 _releaseTag.stringMatch(path[4]) == path[4]));
   }
 
+  bool allowsDownloadRequest(Uri uri) =>
+      uri == downloadUri ||
+      (uri.scheme == 'https' &&
+          uri.port == 443 &&
+          uri.host == 'release-assets.githubusercontent.com' &&
+          uri.userInfo.isEmpty &&
+          !uri.hasFragment);
+
   static final _releaseTag = RegExp(r'^android-v[1-9][0-9]{0,9}$');
   static final _package =
       RegExp(r'^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$');

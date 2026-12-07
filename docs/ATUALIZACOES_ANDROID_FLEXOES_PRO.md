@@ -1,7 +1,8 @@
 # Atualizações dentro do Flexões Pro
 
-**Estado:** consulta preparada e desativada nas compilações atuais; ainda
-sem descarregamento ou instalador ligado à interface. A app não consulta
+**Estado:** consulta preparada e desativada nas compilações atuais. A
+transferência com verificação de tamanho e SHA-256 existe em código, mas
+ainda não está ligada a um botão nem ao instalador Android. A app não consulta
 nem instala nada ao arrancar.
 
 ## Primeira transição, sem desinstalar a beta
@@ -54,8 +55,9 @@ Usar `scripts/verify_android_update_pair.py --help` para a verificação
 com `aapt` e `apksigner`. Com os APKs já fechados e imutáveis, conferir
 a versão anterior e a candidata contra o ID e o certificado aprovados
 e gerar metadados só se ambas passarem. O teste não instala nem publica.
-Uma futura implementação de descarregamento deve conferir tamanho e
-SHA-256 e, **antes de chamar o instalador Android**, conferir novamente
+A transferência preparada grava num diretório privado e só devolve o
+ficheiro quando tamanho e SHA-256 coincidem. Um erro não devolve um APK
+parcial. **Antes de chamar o instalador Android**, falta conferir novamente
 ID, código de versão e certificado do APK descarregado. O manifesto
 não substitui a assinatura do APK.
 
