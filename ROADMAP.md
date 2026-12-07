@@ -15,6 +15,7 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
 - B08: voz instalada PT, ativação local e som de reserva. Falta ensaiar disponibilidade e áudio no Android instalado.
 - Integrações: lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
+- F03: janela de troca de origem e bloqueio manual extraídos do ecrã e testados isoladamente. Continuam no ecrã a orquestração de séries, pausas e recuperação.
 - F04: filtros reutilizam a ordenação do histórico; recordes consultam só a janela relevante e evitam recálculos repetidos. Verificação com 10 mil linhas sintéticas; métricas em Android físico ainda pendentes.
 - F06: diagnóstico da câmara com prévia e cópia voluntária, sem imagem, histórico ou identificação do aparelho. Validar fluxo no Android instalado.
 - E07: cinco forks Android inventariados e verificados no CI; falta completar o SBOM das dependências empacotadas.

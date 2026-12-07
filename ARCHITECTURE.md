@@ -8,3 +8,5 @@ Os fotogramas são usadas para contagem, não incluídas no ficheiro. O APK beta
 O guia 3D Android usa uma única WebView opcional com documentos e modelos empacotados, pedidos intercetados por uma lista fixa e ciclo de vida ligado à variante selecionada. A contagem e a alternativa 2D não dependem da WebView. O motor JS existente continua fixado via assets de `flutter_3d_controller`, sem usar o widget nem o servidor desse pacote.
 
 A estimativa opt-in de cadência observa amostras da câmara e transições já decididas pelo contador; não condiciona o treino. A janela transitória guarda apenas tempos e contadores e invalida-se em descontinuidades. O guia visual, a estimativa e o registo do treino não partilham lógica de aceitação.
+
+A política de admissão de repetições no Dart está separada em `RepInputController`. Ela recebe um instante da sessão e mantém a janela de troca de origem e o bloqueio de toque. O ecrã decide se o treino está em pausa ou se a origem ativa é a câmara; o detetor decide se o movimento foi completo. A política não escreve dados, não fala com a câmara e não altera etapas nem séries.

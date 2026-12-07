@@ -14,7 +14,7 @@ import '../core/widgets/liquid_glass_card.dart';
 import '../core/widgets/rep_signal.dart';
 import '../core/widgets/session_review.dart';
 import '../core/workout/push_up_pose_counter.dart';
-import '../core/workout/touch_counter_controller.dart';
+import '../core/workout/rep_input_controller.dart';
 import 'camera_workout_screen.dart';
 
 typedef WorkoutCameraBuilder = Widget Function(
@@ -22,8 +22,6 @@ typedef WorkoutCameraBuilder = Widget Function(
   WorkoutCameraProgress progress,
   Widget? pausedContent,
 );
-
-enum _RepSource { manual, camera }
 
 enum WorkoutEntryStatus { ready, loading, recoverable, active, checkDraft }
 
@@ -106,10 +104,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
     return lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
 
-  _RepSource? _lastRepSource;
-  DateTime? _lastRepAt;
   final GlobalKey _repSurfaceKey = GlobalKey();
-  final TouchCounterController _touchCounter = TouchCounterController();
+  final _repInput = RepInputController();
   DateTime? _sessionStartedAt;
   DateTime? _restDeadline;
   final List<int> _completedSetsReps = [];
@@ -145,9 +141,10 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _variantId == null ||
       PushUpVariant.fromId(_variantId)?.supportsCamera == true;
 
-  void _recordSource(_RepSource source) {
-    final mode =
-        source == _RepSource.camera ? CountingMode.camera : CountingMode.manual;
+  void _recordSource(RepInputSource source) {
+    final mode = source == RepInputSource.camera
+        ? CountingMode.camera
+        : CountingMode.manual;
     if (_sessionId == null) {
       final wall = _wallNow();
       _sessionId = _newSessionId();
@@ -162,7 +159,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
             ? widget.settings.countingMode
             : CountingMode.manual,
         variantId: _selectedVariant.id,
-        effectiveMode: source == _RepSource.camera
+        effectiveMode: source == RepInputSource.camera
             ? EffectiveCountingMode.camera
             : EffectiveCountingMode.manual,
         bodyPart: widget.settings.bodyPart,
@@ -419,9 +416,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _restCompletedSeries = null;
       _isRunning = false;
       _cooldownActive = false;
-      _touchCounter.reset();
-      _lastRepSource = null;
-      _lastRepAt = null;
+      _repInput.reset();
       _sessionStartedAt = null;
       _restDeadline = null;
       _completedSetsReps.clear();
@@ -432,31 +427,20 @@ class WorkoutScreenState extends State<WorkoutScreen>
     });
   }
 
-  void _handleTouch() => _registerRep(_RepSource.manual);
+  void _handleTouch() => _registerRep(RepInputSource.manual);
 
-  void _registerRep(_RepSource source) {
+  void _registerRep(RepInputSource source) {
     if (_isResting ||
         _mustResolveDraft ||
-        _cameraRouteActive != (source == _RepSource.camera)) {
+        _cameraRouteActive != (source == RepInputSource.camera)) {
       return;
     }
 
     final now = _now();
-    final previous = _lastRepAt;
-    // A source switch should not add the same movement twice. Do not apply
-    // touch cooldown to consecutive camera reps: the detector handles these
-    // and requires a complete movement of at least 300 ms after opening.
-    if (previous != null &&
-        source != _lastRepSource &&
-        now.difference(previous) < const Duration(milliseconds: 300)) {
+    if (!_repInput.tryAccept(source, now,
+        cooldownMs: widget.settings.cooldownMs)) {
       return;
     }
-    if (source == _RepSource.manual) {
-      _touchCounter.cooldownMs = widget.settings.cooldownMs;
-      if (!_touchCounter.tryRegister(at: now)) return;
-    }
-    _lastRepSource = source;
-    _lastRepAt = now;
     _recordSource(source);
 
     if (!_isRunning) {
@@ -572,7 +556,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
             }
           }
           if (!result.repCompleted) return;
-          _registerRep(_RepSource.camera);
+          _registerRep(RepInputSource.camera);
           if ((!_isRunning || _commitPending != null) && route.isCurrent) {
             navigator.pop();
             return;

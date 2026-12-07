@@ -705,3 +705,14 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   só é ativado ao receber imagem, sem exigir que o modelo aceite a pose.
   O laboratório de um treino já aberto mantém a sua saída normal.
 - As verificações de semântica Flutter não substituem TalkBack real.
+
+
+## Evidência de fase: aceitação de repetições isolada (F03)
+
+- O controlador de entrada define só se a repetição chega ao treino.
+  Preserva os 300 ms na troca de origem, o intervalo de toque configurado
+  e a decisão do detetor quando a origem continua a ser a câmara.
+- Testes cobrem a fronteira 299/300 ms nos dois sentidos, a independência
+  do intervalo manual, rejeições que não avançam o relógio de admissão e
+  a reposição do controlador após limpar a sessão.
+- Não é uma alteração do detetor nem uma medição de precisão em Android.
