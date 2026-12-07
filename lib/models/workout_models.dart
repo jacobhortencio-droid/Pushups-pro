@@ -472,6 +472,8 @@ class PushUpChallenge {
   static const sevenDayStreakId = 'seven_day_streak';
   static const hundredWeekId = 'hundred_week';
   static const hundredWeekGoal = 100;
+  static const pyramidPeakId = 'pyramid_peak';
+  static const pyramidSets = [10, 15, 20, 15, 10];
 
   static int countPracticedVariants(Iterable<WorkoutRecord> history) {
     final variants = <PushUpVariant>{};
@@ -534,6 +536,31 @@ class PushUpChallenge {
     return best;
   }
 
+  /// Best matching start of one saved session. Never stitch sets together
+  /// from different sessions or accept contradictory legacy totals.
+  static int bestRecordedPyramid(Iterable<WorkoutRecord> history,
+      {required DateTime today}) {
+    final cutoff = DateTime.utc(today.year, today.month, today.day);
+    var best = 0;
+    for (final workout in history) {
+      final sets = workout.setsCompleted;
+      if (sets.length <= best || sets.length > pyramidSets.length) continue;
+      final day = WorkoutAttribution.parseDay(workout.dateISO);
+      if (day == null || day.isAfter(cutoff)) continue;
+      if (sets.any((reps) => reps <= 0) ||
+          sets.fold(0, (total, reps) => total + reps) != workout.totalReps) {
+        continue;
+      }
+      var matched = 0;
+      while (matched < sets.length && sets[matched] == pyramidSets[matched]) {
+        matched++;
+      }
+      if (matched == pyramidSets.length) return matched;
+      if (matched > best) best = matched;
+    }
+    return best;
+  }
+
   ({int achieved, int goal})? progress(
     Iterable<WorkoutRecord> history, {
     required DateTime today,
@@ -550,6 +577,10 @@ class PushUpChallenge {
         hundredWeekId => (
             achieved: bestRecordedWeek(history, today: today),
             goal: hundredWeekGoal,
+          ),
+        pyramidPeakId => (
+            achieved: bestRecordedPyramid(history, today: today),
+            goal: pyramidSets.length,
           ),
         _ => null,
       };
@@ -786,9 +817,9 @@ const List<PushUpChallenge> kPushUpChallenges = [
       nutritionTip:
           'Começa pelas variantes mais fáceis e progride apenas quando a técnica for estável.'),
   PushUpChallenge(
-      id: 'pyramid_peak',
+      id: PushUpChallenge.pyramidPeakId,
       title: 'Pico da pirâmide',
-      subtitle: 'Sobe e desce numa pirâmide sem falhar a forma.',
+      subtitle: 'Completa as cinco séries exatas, por ordem, num único treino.',
       target: '10–15–20–15–10',
       days: 14,
       hydrationTip:
@@ -949,7 +980,7 @@ const List<PushUpRoutine> kDefaultRoutines = [
   PushUpRoutine(
     id: 'pyramid',
     name: 'Pirâmide de Resistência (70)',
-    sets: [10, 15, 20, 15, 10],
+    sets: PushUpChallenge.pyramidSets,
     restSeconds: 60,
     description: 'Subida e descida progressiva de repetições',
   ),

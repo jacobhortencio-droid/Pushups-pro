@@ -33,6 +33,75 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('pirâmide exige as cinco séries no mesmo treino por ordem',
+      (tester) async {
+    setViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final today = DateTime.now();
+    final day = WorkoutAttribution.dayOf(today);
+    WorkoutRecord workout(String id, List<int> sets,
+            {int? total, String? date}) =>
+        WorkoutRecord(
+          id: id,
+          dateISO: date ?? day,
+          routineName: 'Treino $id',
+          setsCompleted: sets,
+          totalReps: total ?? sets.fold(0, (sum, reps) => sum + reps),
+          durationSec: 60,
+          bodyPart: 'queixo',
+        );
+    final history = [
+      workout('primeira metade', [10, 15, 20]),
+      workout('segunda metade', [15, 10]),
+      workout('fora de ordem', [10, 15, 10, 15, 20]),
+      workout('total inconsistente', PushUpChallenge.pyramidSets, total: 71),
+      workout('sexta série', [...PushUpChallenge.pyramidSets, 5]),
+      workout('data futura', PushUpChallenge.pyramidSets,
+          date: WorkoutAttribution.dayOf(
+              DateTime(today.year, today.month, today.day + 2))),
+    ];
+    expect(PushUpChallenge.bestRecordedPyramid(history, today: today), 3);
+    expect(kDefaultRoutines.firstWhere((r) => r.id == 'pyramid').sets,
+        PushUpChallenge.pyramidSets);
+
+    final storage = StorageService();
+    final state = TrainingState(
+      history: history,
+      natalDone: {'5_manha': true},
+      gamification: GamificationState(xp: 40),
+    );
+    final card = find.byKey(const ValueKey(PushUpChallenge.pyramidPeakId));
+    final claim = find.descendant(
+        of: card,
+        matching: find.widgetWithText(OutlinedButton, 'Concluir desafio'));
+    Future<void> showChallenge() async {
+      await showHome(tester);
+      await tester.scrollUntilVisible(find.text('Desafios pessoais'), 220);
+      await tap(tester, find.text('Desafios pessoais'));
+      await tester.scrollUntilVisible(card, 220);
+    }
+
+    await storage.saveTrainingState(state);
+    await showChallenge();
+    expect(find.text('Melhor treino: 3 de 5 séries por ordem'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(claim).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    history.add(workout('pirâmide completa', PushUpChallenge.pyramidSets));
+    await storage.saveTrainingState(state);
+    await showChallenge();
+    expect(find.text('Melhor treino: 5 de 5 séries por ordem'), findsOneWidget);
+    final claimOnce = tester.widget<OutlinedButton>(claim).onPressed!;
+    claimOnce();
+    claimOnce();
+    await tester.pumpAndSettle();
+    final saved = await storage.loadTrainingState();
+    expect(saved.gamification.completedChallengeIds,
+        {PushUpChallenge.pyramidPeakId});
+    expect(saved.gamification.xp, 140);
+    expect(saved.natalDone, {'5_manha': true});
+  });
+
   testWidgets('meta semanal usa segunda a domingo e recompensa uma vez', (
     tester,
   ) async {

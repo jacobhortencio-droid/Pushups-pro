@@ -397,3 +397,14 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   mesmo cálculo. Não se somam semanas diferentes, não há expiração
   do direito de reclamar uma meta passada, e as conquistas anteriores
   não são revogadas. Não altera o Desafio de Natal nem a Fundação.
+
+### B06 — Pico da Pirâmide
+
+- A meta exige um único treino guardado com 10, 15, 20, 15 e 10
+  repetições por série, na ordem indicada. As metas são partilhadas com
+  a rotina Pirâmide de Resistência. O total tem de coincidir com as
+  séries; treinos diferentes ou séries a mais não são combinados.
+- O cartão indica quantas séries iniciais coincidem no melhor treino.
+  Datas inválidas/futuras não são elegíveis. É uma validação do registo
+  de treino, não da qualidade do movimento. Só atribui XP numa ação
+  explícita e única; conquistas antigas são preservadas.

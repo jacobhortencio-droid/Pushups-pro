@@ -519,6 +519,8 @@ class _ChallengeCard extends StatelessWidget {
                   '${status.achieved} de ${status.goal} variantes praticadas',
                 PushUpChallenge.hundredWeekId =>
                   'Melhor semana: ${status.achieved} flexões · Meta: ${status.goal}',
+                PushUpChallenge.pyramidPeakId =>
+                  'Melhor treino: ${status.achieved} de ${status.goal} séries por ordem',
                 _ =>
                   'Melhor sequência: ${status.achieved} de ${status.goal} dias',
               }),
@@ -533,6 +535,12 @@ class _ChallengeCard extends StatelessWidget {
                 const Text(
                   'Várias sessões no mesmo dia contam como um só dia.',
                 ),
+              ],
+              if (!canComplete &&
+                  challenge.id == PushUpChallenge.pyramidPeakId) ...[
+                const SizedBox(height: 4),
+                const Text(
+                    'Usa a rotina Pirâmide de Resistência para seguir as cinco séries.'),
               ],
             ],
             const SizedBox(height: 6),
