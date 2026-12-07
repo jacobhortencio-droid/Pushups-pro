@@ -39,11 +39,20 @@ if [[ "${1:-}" == smoke ]]; then
     adb -s "$serial" install "$emu/A.apk"
     observe baseline
     launch
-    adb -s "$serial" install -r "$emu/B.apk"
-    observe confirmed
-    launch
-    echo "Signed x86_64 pair launched before and after ADB replacement. Not the in-app installer test."
-    exit
+    python3 scripts/flex_test_update_ui.py "$serial" "$pkg" prepare "$emu"
+    python3 scripts/flex_test_update_ui.py "$serial" "$pkg" cancel "$emu"
+    observe cancelled
+    python3 scripts/flex_test_update_ui.py "$serial" "$pkg" confirm "$emu"
+    for i in {1..10}; do
+        if observe confirmed; then
+            launch
+            echo "Android installer cancellation preserved A; in-app installer confirmation installed B."
+            exit 0
+        fi
+        sleep 2
+    done
+    echo "Installer did not install the verified candidate." >&2
+    exit 1
 fi
 
 keydir=$(mktemp -d "$RUNNER_TEMP/flex-signing.XXXXXX")

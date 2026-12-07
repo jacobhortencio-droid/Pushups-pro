@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/flex-test-apk.yml'
       - 'scripts/build_flex_test_pair.sh'
+      - 'scripts/flex_test_update_ui.py'
   workflow_dispatch:
 
 permissions:
@@ -47,7 +48,7 @@ jobs:
         run: |
           test -e /dev/kvm
           sudo chmod a+rw /dev/kvm
-      - name: Verify install and in-place upgrade on Android 15
+      - name: Verify the in-app Android installer on Android 15
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: 35

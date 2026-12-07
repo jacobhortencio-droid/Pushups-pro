@@ -1,0 +1,115 @@
+"""Drive the real Android installer on the isolated GitHub emulator only."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import time
+from xml.etree import ElementTree
+
+INSTALLERS = {"com.google.android.packageinstaller", "com.android.packageinstaller"}
+
+
+def run(serial, *tokens):
+    return subprocess.check_output(
+        ["adb", "-s", serial, *tokens], text=True, timeout=45,
+    ).strip()
+
+
+def match_button(root, labels, packages):
+    labels = {label.casefold() for label in labels}
+    matches = set()
+    for node in root.iter("node"):
+        if node.get("package") not in packages or node.get("enabled") != "true":
+            continue
+        texts = [node.get("text", ""), node.get("content-desc", "")]
+        if not any(value.strip().casefold() in labels
+                   for field in texts for value in field.splitlines()):
+            continue
+        match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+        if match:
+            x1, y1, x2, y2 = map(int, match.groups())
+            if x2 > x1 and y2 > y1:
+                matches.add(((x1 + x2) // 2, (y1 + y2) // 2))
+    if len(matches) > 1:
+        raise RuntimeError("Ambiguous UI match")
+    return next(iter(matches), None)
+
+
+class Emulator:
+    def __init__(self, serial, package):
+        if not re.fullmatch(r"emulator-[0-9]{4,5}", serial):
+            raise ValueError("Disposable emulator required")
+        if not re.fullmatch(r"ao\.flexoes\.preview\.r\d+a\d+\.upgradelab", package):
+            raise ValueError("Laboratory package required")
+        if run(serial, "shell", "getprop", "ro.kernel.qemu") != "1":
+            raise ValueError("Refusing a non-emulator")
+        self.serial, self.package = serial, package
+        self.remote = "/data/local/tmp/flex-updater-test.xml"
+        self.root = None
+
+    def adb(self, *tokens):
+        return run(self.serial, *tokens)
+
+    def find(self, labels, packages=None, *, scroll=False, attempts=9):
+        for i in range(attempts):
+            try:
+                self.adb("shell", "rm", "-f", self.remote)
+                self.adb("shell", "uiautomator", "dump", self.remote)
+                self.root = ElementTree.fromstring(self.adb("exec-out", "cat", self.remote))
+                point = match_button(self.root, labels, packages or {self.package})
+                if point:
+                    return point
+            except (ElementTree.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                pass
+            if scroll and i < attempts - 1:
+                size = re.findall(r"(\d+)x(\d+)", self.adb("shell", "wm", "size"))
+                w, h = map(int, size[-1])
+                self.adb("shell", "input", "swipe", str(w // 2), str(4 * h // 5),
+                         str(w // 2), str(h // 3), "420")
+            time.sleep(1)
+        seen = sorted({node.get("package") for node in self.root.iter("node") if node.get("package")}) if self.root is not None else []
+        raise RuntimeError(f"Expected UI missing: {labels!r}; visible packages: {seen!r}")
+
+    def press(self, labels, packages=None, **options):
+        x, y = self.find(labels, packages, **options)
+        self.adb("shell", "input", "tap", str(x), str(y))
+
+
+def main():
+    serial, package, stage, fixture_directory = sys.argv[1:]
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("This test drives only the disposable CI emulator")
+    device = Emulator(serial, package)
+    if stage == "prepare":
+        device.press(("Mais opções",))
+        device.press(("Ajustes",))
+        # First open creates the app-specific directory without touching data.
+        device.press(("Verificar atualização",), scroll=True)
+        device.find(("Ainda não há versão publicada no canal.",))
+        folder = f"/sdcard/Android/data/{package}/files/update-fixture"
+        device.adb("shell", "mkdir", "-p", folder)
+        device.adb("push", str(Path(fixture_directory) / "B.apk"), folder + "/Flexoes-Pro-Android.apk")
+        device.adb("push", str(Path(fixture_directory) / "flexoes-update.json"), folder + "/flexoes-update.json")
+        device.press(("Verificar atualização",))
+        device.press(("Descarregar atualização",))
+        device.press(("Instalar",), scroll=True)
+        device.find(("Abrir definições do Android",))
+        print("Origin-denied UI verified; granting the source to the lab app only.")
+        device.adb("shell", "appops", "set", package, "REQUEST_INSTALL_PACKAGES", "allow")
+    elif stage in ("cancel", "confirm"):
+        device.press(("Instalar",), scroll=True)
+        # A button from the app, a settings screen or a security warning must
+        # not be mistaken for the actual Android package installer.
+        device.find(("Cancel", "Cancelar"), INSTALLERS)
+        if stage == "cancel":
+            device.press(("Cancel", "Cancelar"), INSTALLERS)
+            device.find(("Instalar",))
+        else:
+            device.press(("Update", "Install", "Atualizar", "Instalar"), INSTALLERS)
+    else:
+        raise ValueError("Unknown UI test stage")
+
+
+if __name__ == "__main__":
+    main()
