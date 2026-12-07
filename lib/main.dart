@@ -84,6 +84,7 @@ class HomeShell extends StatefulWidget {
     this.storage,
     this.draftStore,
     this.workoutWallClock,
+    this.workoutClock,
   });
 
   @visibleForTesting
@@ -96,6 +97,8 @@ class HomeShell extends StatefulWidget {
   final SharedPreferencesWorkoutDraftStore? draftStore;
   @visibleForTesting
   final DateTime Function()? workoutWallClock;
+  @visibleForTesting
+  final DateTime Function()? workoutClock;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -297,7 +300,7 @@ class _HomeShellState extends State<HomeShell> {
         }
         final progress =
             challenge.progress(next.history, today: DateTime.now());
-        if (progress != null && progress.achieved < progress.goal) return null;
+        if (progress == null || progress.achieved < progress.goal) return null;
         next.gamification.completeChallenge(id);
         return next;
       });
@@ -739,6 +742,7 @@ class _HomeShellState extends State<HomeShell> {
         draftStore: _draftStore,
         draftGeneration: _training.draftGeneration,
         wallClock: widget.workoutWallClock,
+        clock: widget.workoutClock,
       ),
       NatalScreen(
         natalDone: _natalDone,

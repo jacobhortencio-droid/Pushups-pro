@@ -408,3 +408,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   Datas inválidas/futuras não são elegíveis. É uma validação do registo
   de treino, não da qualidade do movimento. Só atribui XP numa ação
   explícita e única; conquistas antigas são preservadas.
+
+### B06/D07 — Tempo sob tensão
+
+- “Treinar ritmo” abre uma sessão de 3 × 5. Conta até cinco sessões
+  completas e guardadas, cada ID apenas uma vez. Verifica a rotina e
+  metas originais, as séries efetivas, o total e a data do treino.
+  Treinos livres com as mesmas séries, parciais e futuros não contam.
+- O modo manual apresenta a sugestão de descida em 3 s. Na câmara,
+  o guia visual opcional usa 3 s nesta rotina e mantém 2 s nas outras.
+  O relógio do guia não mede o movimento nem altera o detetor.
+- Não há alterações a formatos, permissões ou fotografias. Uma cópia JSON
+  pode repor sessões elegíveis, mas não o XP. A conquista existente não
+  é revogada; para novas conquistas o mesmo cálculo valida a ação na fila
+  de escrita e só concede XP uma vez. Ainda falta medir cadência real e
+  validar o comportamento em Android físico.

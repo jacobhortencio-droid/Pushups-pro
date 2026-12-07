@@ -616,6 +616,10 @@ class WorkoutScreenState extends State<WorkoutScreen>
                 onPoseResult: onPoseResult,
                 progress: state.progress,
                 pausedContent: pausedContent,
+                suggestedDescentSeconds:
+                    _routine.id == PushUpChallenge.tempoRoutine.id
+                        ? PushUpChallenge.tempoDescentSeconds
+                        : 2,
               );
         },
       ),
@@ -1108,6 +1112,11 @@ class WorkoutScreenState extends State<WorkoutScreen>
                           ],
                         ),
                       ),
+                      if (_routine.id == PushUpChallenge.tempoRoutine.id)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(PushUpChallenge.tempoRoutine.description),
+                        ),
                       if (preferCamera) ...[
                         const SizedBox(height: 12),
                         FilledButton.icon(

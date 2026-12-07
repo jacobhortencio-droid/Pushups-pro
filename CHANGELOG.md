@@ -1,5 +1,9 @@
 # Flexões Pro — registo de evolução
 
+## Em desenvolvimento
+
+- Tempo sob tensão passa a contar cinco sessões completas da rotina dedicada, com guia de descida de 3 s e sem medir a cadência real.
+
 ## 1.11.0 beta
 
 - Exportação JSON de treinos concluídos e importação de JSON ou dos CSV anteriores, pelo seletor do Android, com prévia e conflitos preservados.

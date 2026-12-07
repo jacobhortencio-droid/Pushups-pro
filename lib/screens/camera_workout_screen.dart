@@ -35,12 +35,12 @@ enum _CameraAnalysis {
 enum _CadenceOption { toggle }
 
 enum _CadenceBeat {
-  descend('Desce · 2 s', Duration(seconds: 2)),
-  ascend('Sobe · 1 s', Duration(seconds: 1));
+  descend,
+  ascend;
 
-  const _CadenceBeat(this.label, this.duration);
-  final String label;
-  final Duration duration;
+  int seconds(int descentSeconds) => this == descend ? descentSeconds : 1;
+  String label(int descentSeconds) =>
+      '${this == descend ? 'Desce' : 'Sobe'} · ${seconds(descentSeconds)} s';
 
   _CadenceBeat get next => this == descend ? ascend : descend;
 }
@@ -79,13 +79,15 @@ class CameraWorkoutScreen extends StatefulWidget {
   /// Non-null while waiting between sets. The route stays open, but the
   /// camera and inference are stopped until the workout route resumes it.
   final Widget? pausedContent;
+  final int suggestedDescentSeconds;
 
   const CameraWorkoutScreen({
     super.key,
     required this.onPoseResult,
     this.progress,
     this.pausedContent,
-  });
+    this.suggestedDescentSeconds = 2,
+  }) : assert(suggestedDescentSeconds > 0);
 
   @override
   State<CameraWorkoutScreen> createState() => _CameraWorkoutScreenState();
@@ -580,7 +582,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
 
   void _showCadenceBeat(_CadenceBeat beat) {
     setState(() => _cadenceBeat = beat);
-    _cadenceTimer = Timer(beat.duration, () {
+    final duration =
+        Duration(seconds: beat.seconds(widget.suggestedDescentSeconds));
+    _cadenceTimer = Timer(duration, () {
       if (!mounted || _disposed) return;
       if (!_foreground ||
           !_cadenceEnabled ||
@@ -982,7 +986,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           Text(
             _cadenceBeat == null
                 ? 'Ritmo: à espera da posição inicial'
-                : 'Ritmo sugerido: ${_cadenceBeat!.label}',
+                : 'Ritmo sugerido: ${_cadenceBeat!.label(widget.suggestedDescentSeconds)}',
             style: Theme.of(context).textTheme.titleSmall,
           ),
         if (!_streamHealth.canRestart &&

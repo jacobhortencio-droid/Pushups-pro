@@ -457,61 +457,66 @@ void main() {
     });
   }
 
-  testWidgets('guia visual espera pelo topo e não soma repetições',
-      (tester) async {
-    var angle = 90.0;
-    var visible = true;
-    var counted = 0;
-    binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        detectorChannel,
-        (call) async => call.method == 'vision#startPoseDetector'
-            ? visible
-                ? [_sidePose(angle)]
-                : <Object>[]
-            : null);
-    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    await tester.pumpWidget(MaterialApp(
-      home: CameraWorkoutScreen(onPoseResult: (result) {
-        if (result.repCompleted) counted++;
-      }),
-    ));
-    await tester.pumpAndSettle();
-    expect(find.textContaining('Ritmo:'), findsNothing);
-    await tester.tap(find.byTooltip('Qualidade da câmara'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.ancestor(
-      of: find.text('Guia visual de ritmo'),
-      matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
-    ));
-    await tester.pumpAndSettle();
-    camera.emitFrame(1);
-    await tester.pumpAndSettle();
-    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
-    angle = 172;
-    camera.emitFrame(1);
-    await tester.pumpAndSettle();
-    expect(find.text('Ritmo sugerido: Desce · 2 s'), findsOneWidget);
-    for (var frame = 0; frame < 8; frame++) {
+  for (final seconds in [2, 3]) {
+    testWidgets('guia de $seconds s espera pelo topo e não soma repetições',
+        (tester) async {
+      var angle = 90.0;
+      var visible = true;
+      var counted = 0;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          detectorChannel,
+          (call) async => call.method == 'vision#startPoseDetector'
+              ? visible
+                  ? [_sidePose(angle)]
+                  : <Object>[]
+              : null);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpWidget(MaterialApp(
+        home: CameraWorkoutScreen(
+            suggestedDescentSeconds: seconds,
+            onPoseResult: (result) {
+              if (result.repCompleted) counted++;
+            }),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Ritmo:'), findsNothing);
+      await tester.tap(find.byTooltip('Qualidade da câmara'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.ancestor(
+        of: find.text('Guia visual de ritmo'),
+        matching: find.byWidgetPredicate((widget) => widget is PopupMenuItem),
+      ));
+      await tester.pumpAndSettle();
       camera.emitFrame(1);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 250));
-    }
-    expect(find.text('Ritmo sugerido: Sobe · 1 s'), findsOneWidget);
-    // The guide also stops when frames cease, even before the camera reports
-    // a broken stream. It can restart if a valid starting pose returns.
-    await tester.pump(const Duration(seconds: 2));
-    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
-    camera.emitFrame(1);
-    await tester.pumpAndSettle();
-    expect(find.text('Ritmo sugerido: Desce · 2 s'), findsOneWidget);
-    visible = false;
-    camera.emitFrame(1);
-    await tester.pumpAndSettle();
-    expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
-    expect(counted, 0);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
+      await tester.pumpAndSettle();
+      expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+      angle = 172;
+      camera.emitFrame(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Ritmo sugerido: Desce · $seconds s'), findsOneWidget);
+      for (var frame = 0; frame < seconds * 4; frame++) {
+        camera.emitFrame(1);
+        await tester.pump();
+        expect(find.text('Ritmo sugerido: Desce · $seconds s'), findsOneWidget);
+        await tester.pump(const Duration(milliseconds: 250));
+      }
+      expect(find.text('Ritmo sugerido: Sobe · 1 s'), findsOneWidget);
+      // The guide also stops when frames cease, even before the camera reports
+      // a broken stream. It can restart if a valid starting pose returns.
+      await tester.pump(const Duration(seconds: 2));
+      expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+      camera.emitFrame(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Ritmo sugerido: Desce · $seconds s'), findsOneWidget);
+      visible = false;
+      camera.emitFrame(1);
+      await tester.pumpAndSettle();
+      expect(find.text('Ritmo: à espera da posição inicial'), findsOneWidget);
+      expect(counted, 0);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('reinicia a pré-visualização ao regressar de segundo plano', (
     tester,

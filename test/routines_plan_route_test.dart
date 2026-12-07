@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flexoes_pro/core/theme/app_theme.dart';
 import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/models/foundation_plan.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
@@ -32,6 +33,111 @@ void main() {
     await tester.tap(finder);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('tempo conta a rotina guardada, nunca uma descida medida',
+      (tester) async {
+    setViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    final today = DateTime.now();
+    final day = WorkoutAttribution.dayOf(today);
+    const preset = PushUpChallenge.tempoRoutine;
+    WorkoutRecord workout(
+      String id, {
+      String? routineId,
+      String? date,
+      List<int> sets = const [5, 5, 5],
+      List<int> targets = const [5, 5, 5],
+      int total = 15,
+    }) {
+      final start = DateTime.parse('${date ?? day}T12:00:00Z');
+      return WorkoutRecord(
+        id: id,
+        dateISO: date ?? day,
+        routineName: preset.name,
+        setsCompleted: sets,
+        totalReps: total,
+        durationSec: 90,
+        bodyPart: 'queixo',
+        attribution: WorkoutAttribution(
+          startedAtUtc: start,
+          localDay: date ?? day,
+          offsetMinutes: 0,
+          routineId: routineId ?? preset.id,
+          targetSets: targets,
+          configuredMode: CountingMode.manual,
+          effectiveMode: EffectiveCountingMode.manual,
+          bodyPart: BodyPartTarget.queixo,
+          routineRestSeconds: 60,
+        ),
+      );
+    }
+
+    final future = WorkoutAttribution.dayOf(
+        DateTime(today.year, today.month, today.day + 2));
+    final history = TrainingBackup.decode(TrainingBackup.encode([
+      for (var index = 0; index < 4; index++) workout('tempo-$index'),
+      workout('tempo-0'),
+      workout('nome igual', routineId: 'free'),
+      workout('parcial', sets: [5, 5], total: 10),
+      workout('meta alterada', targets: [5, 5, 6]),
+      workout('total inválido', total: 14),
+      workout('futuro', date: future),
+    ]));
+    final storage = StorageService();
+    await storage.saveTrainingState(TrainingState(
+      history: history,
+      natalDone: {'5_manha': true},
+      gamification: GamificationState(xp: 20),
+    ));
+    final card = find.byKey(const ValueKey(PushUpChallenge.tempoControlId));
+    final claim = find.descendant(
+      of: card,
+      matching: find.widgetWithText(OutlinedButton, 'Concluir desafio'),
+    );
+    Future<void> showChallenge() async {
+      await tester.scrollUntilVisible(find.text('Desafios pessoais'), 200);
+      if (card.evaluate().isEmpty) {
+        await tap(tester, find.text('Desafios pessoais'));
+      }
+      await tester.scrollUntilVisible(card, 200);
+    }
+
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.dark(),
+      home: HomeShell(workoutClock: tester.binding.clock.now),
+    ));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Planos'));
+    await showChallenge();
+    expect(find.text('4 de 5 sessões completas'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(claim).onPressed, isNull);
+    await tap(tester, find.text('Treinar ritmo'));
+    expect(find.text(preset.description), findsOneWidget);
+    for (var set = 0; set < 3; set++) {
+      for (var rep = 0; rep < 5; rep++) {
+        await tap(tester, find.text('+1 flexão'));
+        await tester.pump(const Duration(milliseconds: 650));
+      }
+      if (set < 2) await tap(tester, find.text('Pular Pausa'));
+    }
+
+    final saved = await storage.loadTrainingState();
+    expect(saved.history.first.attribution?.routineId, preset.id);
+    expect(saved.history.first.setsCompleted, [5, 5, 5]);
+    expect(saved.gamification.completedChallengeIds, isEmpty);
+    await tap(tester, find.text('Planos'));
+    await showChallenge();
+    expect(find.text('5 de 5 sessões completas'), findsOneWidget);
+    final submit = tester.widget<OutlinedButton>(claim).onPressed!;
+    submit();
+    submit();
+    await tester.pumpAndSettle();
+    final claimed = await storage.loadTrainingState();
+    expect(claimed.gamification.xp, saved.gamification.xp + 100);
+    expect(claimed.gamification.completedChallengeIds,
+        {PushUpChallenge.tempoControlId});
+    expect(claimed.natalDone, {'5_manha': true});
+  });
 
   testWidgets('pirâmide exige as cinco séries no mesmo treino por ordem',
       (tester) async {

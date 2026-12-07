@@ -474,6 +474,44 @@ class PushUpChallenge {
   static const hundredWeekGoal = 100;
   static const pyramidPeakId = 'pyramid_peak';
   static const pyramidSets = [10, 15, 20, 15, 10];
+  static const tempoControlId = 'tempo_control';
+  static const tempoGoal = 5;
+  static const tempoDescentSeconds = 3;
+  static const tempoRoutine = PushUpRoutine(
+    id: 'challenge_tempo_v1',
+    name: 'Tempo sob tensão · sessão',
+    sets: [5, 5, 5],
+    restSeconds: 60,
+    description:
+        'Desce em $tempoDescentSeconds s e sobe com controlo. O ritmo não é medido.',
+  );
+
+  /// This counts recorded sessions of the preset, not measured movement.
+  static int recordedTempoSessions(Iterable<WorkoutRecord> history,
+      {required DateTime today}) {
+    final cutoff = DateTime.utc(today.year, today.month, today.day);
+    final ids = <String>{};
+    bool matches(List<int> sets) =>
+        sets.length == tempoRoutine.sets.length &&
+        sets.indexed.every((entry) => entry.$2 == tempoRoutine.sets[entry.$1]);
+    final expectedTotal = tempoRoutine.sets.fold(0, (sum, reps) => sum + reps);
+    for (final workout in history) {
+      final attribution = workout.attribution;
+      if (attribution == null ||
+          attribution.routineId != tempoRoutine.id ||
+          !matches(attribution.targetSets) ||
+          !matches(workout.setsCompleted) ||
+          workout.totalReps != expectedTotal ||
+          workout.id.isEmpty) {
+        continue;
+      }
+      final day = WorkoutAttribution.parseDay(workout.dateISO);
+      if (day == null || day.isAfter(cutoff)) continue;
+      ids.add(workout.id);
+      if (ids.length >= tempoGoal) break;
+    }
+    return ids.length;
+  }
 
   static int countPracticedVariants(Iterable<WorkoutRecord> history) {
     final variants = <PushUpVariant>{};
@@ -581,6 +619,10 @@ class PushUpChallenge {
         pyramidPeakId => (
             achieved: bestRecordedPyramid(history, today: today),
             goal: pyramidSets.length,
+          ),
+        tempoControlId => (
+            achieved: recordedTempoSessions(history, today: today),
+            goal: tempoGoal,
           ),
         _ => null,
       };
@@ -796,11 +838,11 @@ const List<PushUpChallenge> kPushUpChallenges = [
       nutritionTip:
           'Inclui proteína e hidratos nas refeições próximas do treino.'),
   PushUpChallenge(
-      id: 'tempo_control',
+      id: PushUpChallenge.tempoControlId,
       title: 'Tempo sob tensão',
       subtitle:
-          'Desce em 3 segundos e sobe com controlo durante cinco sessões.',
-      target: '5 sessões técnicas',
+          'Segue a descida sugerida de ${PushUpChallenge.tempoDescentSeconds} segundos. A app conta sessões, não mede o ritmo.',
+      target: '5 sessões completas de 3 × 5',
       days: 10,
       hydrationTip:
           'Sessões lentas também geram calor: hidrata-te antes e depois.',

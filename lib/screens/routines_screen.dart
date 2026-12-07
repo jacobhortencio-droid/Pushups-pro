@@ -192,6 +192,9 @@ class RoutinesScreen extends StatelessWidget {
                     ),
                     progress: challenge.progress(history, today: today),
                     onComplete: () => onCompleteChallenge(challenge.id),
+                    onStart: challenge.id == PushUpChallenge.tempoControlId
+                        ? () => onStartRoutine(PushUpChallenge.tempoRoutine)
+                        : null,
                   ),
               ],
             ),
@@ -459,18 +462,20 @@ class _ChallengeCard extends StatelessWidget {
   final bool completed;
   final ({int achieved, int goal})? progress;
   final VoidCallback onComplete;
+  final VoidCallback? onStart;
   const _ChallengeCard({
     super.key,
     required this.challenge,
     required this.completed,
     required this.progress,
     required this.onComplete,
+    this.onStart,
   });
   @override
   Widget build(BuildContext context) {
     final status = progress;
     final canComplete =
-        !completed && (status == null || status.achieved >= status.goal);
+        !completed && status != null && status.achieved >= status.goal;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: LiquidGlassCard(
@@ -521,6 +526,8 @@ class _ChallengeCard extends StatelessWidget {
                   'Melhor semana: ${status.achieved} flexões · Meta: ${status.goal}',
                 PushUpChallenge.pyramidPeakId =>
                   'Melhor treino: ${status.achieved} de ${status.goal} séries por ordem',
+                PushUpChallenge.tempoControlId =>
+                  '${status.achieved} de ${status.goal} sessões completas',
                 _ =>
                   'Melhor sequência: ${status.achieved} de ${status.goal} dias',
               }),
@@ -555,9 +562,21 @@ class _ChallengeCard extends StatelessWidget {
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
-              child: OutlinedButton(
-                onPressed: canComplete ? onComplete : null,
-                child: Text(completed ? 'Concluído' : 'Concluir desafio'),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                alignment: WrapAlignment.end,
+                children: [
+                  if (onStart != null)
+                    FilledButton(
+                      onPressed: onStart,
+                      child: const Text('Treinar ritmo'),
+                    ),
+                  OutlinedButton(
+                    onPressed: canComplete ? onComplete : null,
+                    child: Text(completed ? 'Concluído' : 'Concluir desafio'),
+                  ),
+                ],
               ),
             ),
           ],
