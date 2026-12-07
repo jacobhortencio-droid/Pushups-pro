@@ -21,3 +21,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - A voz opcional entrega apenas contagens e mensagens fixas ao motor do Android. A app seleciona vozes portuguesas que o motor declara instaladas e locais, e não solicita instalações. A opção não passa para outro aparelho ao importar a cópia portátil v2.
 
 - O cartão de evolução não seleciona métricas por defeito. A app entrega ao seletor de documentos um PNG limitado, com apenas os agregados escolhidos, sem nomes, datas exatas, imagens da câmara ou histórico detalhado. O fornecedor escolhido pode sincronizar o ficheiro.
+
+- O instalador opcional fica fora da compilação padrão. O Android revê integridade, pacote, versão e certificado antes de abrir um instalador do sistema, com acesso temporário de leitura só ao APK; não há instalação silenciosa. A confirmação e a preservação de dados requerem ensaio no dispositivo.

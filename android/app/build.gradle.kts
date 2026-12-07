@@ -8,6 +8,8 @@ plugins {
 // debug and release app IDs and signing remain unchanged.
 val flexRecoveryLab = providers.gradleProperty("flexRecoveryLab").orNull == "true"
 
+val flexReleaseInstaller = providers.gradleProperty("flexReleaseInstaller").orNull == "true"
+
 android {
     namespace = "com.example.flexoes_pro"
     // ML Kit Pose Detection requer a linha recente do Android SDK.
@@ -39,6 +41,15 @@ android {
 
     if (flexRecoveryLab) {
         sourceSets.getByName("androidTest").assets.srcDir("../../test/fixtures")
+    }
+
+    // This is a separate, explicit sideload configuration. Ordinary release
+    // and debug variants have neither installer permission nor file provider.
+    if (flexReleaseInstaller) {
+        sourceSets.getByName("release") {
+            manifest.srcFile("src/sideload/AndroidManifest.xml")
+            res.srcDir("src/sideload/res")
+        }
     }
 
     buildTypes {

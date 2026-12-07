@@ -108,4 +108,116 @@ void main() {
     expect(
         find.text('Ainda não há versão publicada no canal.'), findsOneWidget);
   });
+
+  testWidgets('consulta, transferência e instalação exigem toques distintos',
+      (tester) async {
+    final offer = AndroidUpdateManifest.decode(manifest(pkg, 11));
+    final download = Completer<AndroidStagedUpdate>();
+    final staged = AndroidStagedUpdate(offer, 'flex-update-Aa0012');
+    var downloads = 0;
+    var installs = 0;
+    var settings = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: AndroidUpdatePanel(
+        check: () async =>
+            (status: AndroidUpdateStatus.available, release: offer),
+        download: (selected) {
+          expect(selected, same(offer));
+          downloads++;
+          return download.future;
+        },
+        install: (selected) async {
+          expect(selected, same(staged));
+          installs++;
+          return installs == 1
+              ? AndroidInstallStatus.permissionRequired
+              : AndroidInstallStatus.opened;
+        },
+        openInstallSettings: () async {
+          settings++;
+          return true;
+        },
+      )),
+    ));
+    expect(find.text('Descarregar atualização'), findsNothing);
+    await tester.tap(find.text('Verificar atualização'));
+    await tester.pump();
+    expect(downloads, 0);
+    final get = find.widgetWithText(FilledButton, 'Descarregar atualização');
+    await tester.tap(get);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(get).onPressed, isNull);
+    expect(find.text('Instalar'), findsNothing);
+    expect(downloads, 1);
+    download.complete(staged);
+    await tester.pump();
+    expect(installs, 0);
+    await tester.tap(find.text('Instalar'));
+    await tester.pump();
+    expect(settings, 0);
+    await tester.tap(find.text('Abrir definições do Android'));
+    await tester.pump();
+    expect(settings, 1);
+    expect(installs, 1);
+    await tester.tap(find.text('Instalar'));
+    await tester.pump();
+    expect(installs, 2);
+    expect(
+        find.textContaining('Confirma no Android ou cancela'), findsOneWidget);
+    expect(find.textContaining('instalada'), findsNothing);
+  });
+
+  testWidgets('falha de rede e ficheiro rejeitado nunca simulam instalação',
+      (tester) async {
+    final offer = AndroidUpdateManifest.decode(manifest(pkg, 11));
+    var downloads = 0;
+    var installs = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: AndroidUpdatePanel(
+        check: () async =>
+            (status: AndroidUpdateStatus.available, release: offer),
+        download: (_) async {
+          if (++downloads == 1) throw const FormatException('transfer failed');
+          return AndroidStagedUpdate(offer, 'flex-update-Aa0012');
+        },
+        install: (_) async {
+          installs++;
+          return AndroidInstallStatus.rejected;
+        },
+        openInstallSettings: () async => false,
+      )),
+    ));
+    await tester.tap(find.text('Verificar atualização'));
+    await tester.pump();
+    await tester.tap(find.text('Descarregar atualização'));
+    await tester.pump();
+    expect(find.text('Instalar'), findsNothing);
+    expect(installs, 0);
+    await tester.tap(find.text('Descarregar atualização'));
+    await tester.pump();
+    await tester.tap(find.text('Instalar'));
+    await tester.pump();
+    expect(installs, 1);
+    expect(find.text('Instalar'), findsNothing);
+    expect(find.textContaining('A aplicação não foi alterada'), findsOneWidget);
+  });
+
+  testWidgets('canal só de consulta não apresenta instalação', (tester) async {
+    final offer = AndroidUpdateManifest.decode(manifest(pkg, 11));
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+          body: AndroidUpdatePanel(
+        check: () async =>
+            (status: AndroidUpdateStatus.available, release: offer),
+      )),
+    ));
+    await tester.tap(find.text('Verificar atualização'));
+    await tester.pump();
+    expect(
+        find.textContaining('Este canal só permite consultar'), findsOneWidget);
+    expect(find.text('Descarregar atualização'), findsNothing);
+    expect(find.text('Instalar'), findsNothing);
+  });
 }

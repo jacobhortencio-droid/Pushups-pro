@@ -1,9 +1,9 @@
 # Atualizações dentro do Flexões Pro
 
-**Estado:** consulta preparada e desativada nas compilações atuais. A
-transferência com verificação de tamanho e SHA-256 existe em código, mas
-ainda não está ligada a um botão nem ao instalador Android. A app não consulta
-nem instala nada ao arrancar.
+**Estado:** consulta, transferência e passagem ao instalador estão ligadas
+em código. Nenhuma compilação atual tem o instalador ativo. Não existe
+Release publicada nem ensaio A → B num Android. A app não consulta,
+descarrega ou instala nada ao arrancar.
 
 ## Primeira transição, sem desinstalar a beta
 
@@ -36,6 +36,16 @@ Android de distribuição opt-in, com os valores
 impressão digital pública do certificado entra na compilação. Nunca
 incluir chaves, palavras-passe, PATs ou tokens GitHub.
 
+O botão «Descarregar atualização» requer ainda
+`FLEXOES_ENABLE_RELEASE_INSTALL=true` e a opção Gradle
+`-PflexReleaseInstaller=true` no APK fora da Play Store. As duas opções
+são independentes e vêm desativadas. O manifesto especial é aplicado
+apenas ao build type `release` com essa opção. Não usar esta variante
+na Play Store. A opção **não** configura assinatura nem altera o ID.
+Antes de publicar, conferir o manifesto final de ambas as compilações:
+a normal não deve ter permissão de instalação nem o fornecedor do APK;
+a sideload deve ter apenas o fornecedor privado na cache dedicada.
+
 Após toque, o Android lê a identidade da **própria instalação**. Se o ID,
 certificado único ou configuração não coincidirem, não há pedido de
 rede. A consulta propõe só um código de versão estritamente maior para
@@ -55,20 +65,34 @@ Usar `scripts/verify_android_update_pair.py --help` para a verificação
 com `aapt` e `apksigner`. Com os APKs já fechados e imutáveis, conferir
 a versão anterior e a candidata contra o ID e o certificado aprovados
 e gerar metadados só se ambas passarem. O teste não instala nem publica.
-A transferência preparada grava num diretório privado e só devolve o
-ficheiro quando tamanho e SHA-256 coincidem. Um erro não devolve um APK
-parcial. **Antes de chamar o instalador Android**, falta conferir novamente
-ID, código de versão e certificado do APK descarregado. O manifesto
-não substitui a assinatura do APK.
+A transferência grava numa cache privada e só devolve o APK quando
+tamanho e SHA-256 coincidem. Para abrir o instalador, o Android volta a
+verificar o tamanho, SHA-256, pacote, código, nome, SDK mínimo e o
+certificado único do APK, igual ao da instalação e à impressão digital
+configurada. Uma falha fecha o caminho de instalação. O manifesto
+não substitui a assinatura do APK. A cache precisa de espaço para duas
+cópias e uma reserva; sobras antigas são limpas apenas na cache dedicada.
+
+«Descarregar» e «Instalar» são toques separados. Em Android 8 e superior,
+se a origem não estiver autorizada, a app mostra um botão para abrir
+as definições do sistema. Ao regressar, é preciso tocar novamente em
+«Instalar». Não aceitar automaticamente a permissão, nem a instalação.
+O instalador do sistema recebe só acesso temporário de leitura ao APK.
+«Instalador aberto» não significa «atualização instalada».
 
 Executar duas versões consecutivas na **mesma** instalação isolada,
 com histórico, rotinas e rascunho fictícios. Confirmar cancelamento,
 recusa de pacote/certificado diferentes, instalação confirmada pelo
 Android, preservação após o primeiro arranque e o comportamento se não
-houver rede ou espaço. Não publicar, alterar chaves ou trocar a base
+houver rede ou espaço. Ensaiar também permissão recusada e revogada,
+arquivo válido em Android 13, cancelamento e segundo toque, retomada após
+perda de foco e presença/ausência do manifesto nas variantes. Não publicar, alterar chaves ou trocar a base
 ativa como efeito da consulta. O APK da próxima versão é gerado apenas
 para uma entrega validada, não para cada commit.
 
 Referências: [regras Android de compatibilidade](https://developer.android.com/google/play/app-updates),
 [certificados Android](https://developer.android.com/studio/publish/app-signing),
 [ficheiros GitHub Releases](https://docs.github.com/en/rest/releases/assets).
+
+Referências adicionais: [FileProvider Android](https://developer.android.com/reference/androidx/core/content/FileProvider),
+[coleta de certificados no Android 13](https://android.googlesource.com/platform/frameworks/base/+/refs/tags/android-13.0.0_r1/core/java/android/content/pm/PackageManager.java#8072).

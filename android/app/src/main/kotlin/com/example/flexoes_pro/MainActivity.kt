@@ -16,10 +16,16 @@ class MainActivity : FlutterActivity() {
     private var trainingBackup: TrainingBackupBridge? = null
     private var trainingShadow: TrainingShadowBridge? = null
     private var updateIdentity: UpdateIdentityBridge? = null
+    private var updateInstaller: UpdateInstallerBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         updateIdentity = UpdateIdentityBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
+        if (UpdateInstallerBridge.isConfigured(this)) {
+            updateInstaller = UpdateInstallerBridge(this, flutterEngine.dartExecutor.binaryMessenger) {
+                voiceForeground
+            }
+        }
         trainingBackup = TrainingBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         workoutVoice = WorkoutVoiceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.setForeground(voiceForeground) }
@@ -75,6 +81,8 @@ class MainActivity : FlutterActivity() {
         workoutVoice = null
         trainingBackup?.close()
         trainingBackup = null
+        updateInstaller?.close()
+        updateInstaller = null
         updateIdentity?.close()
         updateIdentity = null
         trainingShadow?.close()

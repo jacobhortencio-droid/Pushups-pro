@@ -101,3 +101,18 @@ Future<HttpClientResponse> _response(
   }
   throw const HttpException('Redirecionamento de atualização inválido');
 }
+
+Future<String> downloadAndroidUpdateToken({
+  required AndroidUpdateManifest release,
+  required String privateCachePath,
+  required String installedPackage,
+  required int installedCode,
+}) async {
+  final file = await downloadAndroidUpdate(
+    release: release,
+    privateCache: Directory(privateCachePath),
+    installedPackage: installedPackage,
+    installedCode: installedCode,
+  );
+  return file.parent.uri.pathSegments.where((part) => part.isNotEmpty).last;
+}

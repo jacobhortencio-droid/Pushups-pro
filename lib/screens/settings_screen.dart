@@ -182,7 +182,18 @@ class SettingsScreen extends StatelessWidget {
         ),
         const Divider(height: 32),
         if (AndroidUpdateCheck.enabled)
-          const AndroidUpdatePanel(check: AndroidUpdateCheck.check),
+          const AndroidUpdatePanel(
+            check: AndroidUpdateCheck.check,
+            download: AndroidUpdateCheck.installationEnabled
+                ? AndroidUpdateCheck.download
+                : null,
+            install: AndroidUpdateCheck.installationEnabled
+                ? AndroidUpdateCheck.install
+                : null,
+            openInstallSettings: AndroidUpdateCheck.installationEnabled
+                ? AndroidUpdateCheck.openInstallSettings
+                : null,
+          ),
         if (historyTransferAvailable) ...[
           Text(
             'Cópias e importação',

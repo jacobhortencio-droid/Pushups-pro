@@ -116,6 +116,37 @@ class AndroidPolicyTest(TestCase):
                 self.assertEqual(result.returncode, 0 if allowed else 1)
                 self.assertEqual("APK build disabled" in result.stdout, not allowed)
 
+    def test_update_installer_is_explicit_release_only_and_private(self):
+        app = ROOT / "android/app"
+        build = (app / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('providers.gradleProperty("flexReleaseInstaller").orNull == "true"', build)
+        self.assertRegex(
+            build, r'if \(flexReleaseInstaller\) \{\s*sourceSets.getByName\("release"\) \{'
+            r'\s*manifest.srcFile\("src/sideload/AndroidManifest.xml"\)',
+        )
+        sideload = app / "src/sideload"
+        manifest = ElementTree.parse(sideload / "AndroidManifest.xml").getroot()
+        self.assertEqual(
+            [p.get(ANDROID + "name") for p in manifest.findall("uses-permission")],
+            ["android.permission.REQUEST_INSTALL_PACKAGES"],
+        )
+        self.assertEqual(len(manifest.findall("application/*")), 1)
+        provider = manifest.find("application/provider")
+        self.assertEqual(provider.get(ANDROID + "authorities"), "${applicationId}.update_files")
+        self.assertEqual(provider.get(ANDROID + "exported"), "false")
+        self.assertEqual(provider.get(ANDROID + "grantUriPermissions"), "true")
+        self.assertEqual(provider.find("meta-data").get(ANDROID + "resource"), "@xml/flex_update_paths")
+        paths = ElementTree.parse(sideload / "res/xml/flex_update_paths.xml").getroot()
+        self.assertEqual(
+            [(path.tag, path.get("path")) for path in paths],
+            [("cache-path", "flex-android-updates/")],
+        )
+        for standard in ["main", "debug", "profile"]:
+            variant = app / "src" / standard / "AndroidManifest.xml"
+            if variant.exists():
+                self.assertNotIn("REQUEST_INSTALL_PACKAGES", variant.read_text())
+                self.assertNotIn("update_files", variant.read_text())
+
     def test_recovery_runner_is_opt_in_and_targets_only_isolated_debug(self):
         app = ROOT / "android/app"
         gradle = (app / "build.gradle.kts").read_text(encoding="utf-8")

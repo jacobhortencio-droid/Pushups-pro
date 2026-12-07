@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Canal Android opt-in: descarregar e instalar por ações separadas. O Android verifica a assinatura e confirma a instalação; a compilação padrão permanece sem a permissão. Ainda sem publicação nem teste físico de atualização.
+
 - Ao regressar à app, o descanso mostra logo o tempo certo. Se acabou em segundo plano, a série seguinte fica disponível sem um aviso atrasado.
 
 - Se a app perder o foco enquanto a câmara está a voltar automaticamente, a próxima série espera por confirmação manual, sem perder a série anterior.
