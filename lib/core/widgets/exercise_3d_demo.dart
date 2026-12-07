@@ -2,9 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_3d_controller/flutter_3d_controller.dart';
 
 import '../theme/app_theme.dart';
+import 'local_guide_viewport.dart';
 
 enum _ViewerState { closed, loading, ready, failed }
 
@@ -30,6 +30,15 @@ enum _GuideModel {
     diagonal: (theta: 30, phi: 65, radius: 112),
     cue:
         'Mantém as mãos no apoio e os pés no chão. De lado, vê como os ombros e a anca descem juntos.',
+  ),
+  wall(
+    'Na parede',
+    'assets/models/push_up_wall.glb',
+    'WallPushUp',
+    side: (theta: 0, phi: 86, radius: 107),
+    diagonal: (theta: -30, phi: 73, radius: 115),
+    cue:
+        'Mantém as palmas na parede e os pés no chão. Repara como o corpo se aproxima da parede em bloco.',
   );
 
   const _GuideModel(this.label, this.asset, this.clip,
@@ -41,7 +50,7 @@ enum _GuideModel {
   final _Orbit diagonal;
   final String cue;
 
-  void orbit(Flutter3DController controller, _GuideView view) {
+  void orbit(Guide3DController controller, _GuideView view) {
     final target = view == _GuideView.side ? side : diagonal;
     controller.setCameraOrbit(target.theta, target.phi, target.radius);
   }
@@ -50,7 +59,7 @@ enum _GuideModel {
 /// The viewport is injectable so guide behaviour can be tested without WebView.
 typedef ExerciseViewportBuilder = Widget Function(
   BuildContext context,
-  Flutter3DController controller,
+  Guide3DController controller,
   String modelAsset,
   VoidCallback onLoad,
   VoidCallback onError,
@@ -66,7 +75,7 @@ class Exercise3DDemo extends StatefulWidget {
 
   final ExerciseViewportBuilder? viewportBuilder;
   @visibleForTesting
-  final Flutter3DController Function()? controllerFactory;
+  final Guide3DController Function()? controllerFactory;
   final Duration loadTimeout;
 
   @override
@@ -77,7 +86,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
     with WidgetsBindingObserver {
   _ViewerState _state = _ViewerState.closed;
   _GuideModel _model = _GuideModel.classic;
-  Flutter3DController? _controller;
+  Guide3DController? _controller;
   Timer? _timeout;
   bool _timedOut = false;
   int _generation = 0;
@@ -90,7 +99,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
     final generation = ++_generation;
     _timeout?.cancel();
     setState(() {
-      _controller = widget.controllerFactory?.call() ?? Flutter3DController();
+      _controller = widget.controllerFactory?.call() ?? Guide3DController();
       _state = _ViewerState.loading;
       _timedOut = false;
     });
@@ -112,7 +121,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
   void _showView(_GuideView view) =>
       _command((controller) => _model.orbit(controller, view));
 
-  void _command(void Function(Flutter3DController) apply) {
+  void _command(void Function(Guide3DController) apply) {
     final controller = _controller;
     if (_state != _ViewerState.ready || controller == null) return;
     final generation = _generation;
@@ -247,7 +256,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
           _ViewerNote(
             icon: Icons.info_outline,
             text: _timedOut
-                ? 'O 3D demorou a abrir. Usa as instruções do apoio no Guia ou tenta novamente.'
+                ? 'O 3D demorou a abrir. Usa as instruções do movimento no Guia ou tenta novamente.'
                 : 'Não foi possível abrir o 3D. A ilustração e as instruções continuam disponíveis no Guia.',
           ),
         if (_state == _ViewerState.closed)
@@ -322,19 +331,16 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
 
   static Widget _buildViewport(
     BuildContext context,
-    Flutter3DController controller,
+    Guide3DController controller,
     String modelAsset,
     VoidCallback onLoad,
     VoidCallback onError,
   ) =>
-      Flutter3DViewer(
-        src: modelAsset,
+      LocalGuideViewport(
+        modelAsset: modelAsset,
         controller: controller,
-        activeGestureInterceptor: false,
-        enableTouch: true,
-        progressBarColor: AppColors.mint,
-        onLoad: (_) => onLoad(),
-        onError: (_) => onError(),
+        onLoad: onLoad,
+        onError: onError,
       );
 }
 

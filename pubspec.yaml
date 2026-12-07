@@ -12,7 +12,9 @@ dependencies:
   shared_preferences: 2.3.2
   crypto: 3.0.8
   fl_chart: ^0.69.0
+  # Pinned solely for the bundled model-viewer JS engine.
   flutter_3d_controller: 2.3.0
+  flutter_inappwebview: 6.1.5
   camera: ^0.11.0+2
   camera_android: ^0.10.10+17
   google_mlkit_pose_detection: ^0.16.1
@@ -40,4 +42,6 @@ flutter:
   assets:
     - assets/models/push_up.glb
     - assets/models/push_up_incline.glb
+    - assets/models/push_up_wall.glb
+    - assets/guide/
     - assets/artwork/flex-hero.webp.b64

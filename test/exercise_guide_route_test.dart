@@ -5,10 +5,10 @@ import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/screens/guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:flutter_3d_controller/flutter_3d_controller.dart';
+import 'package:flexoes_pro/core/widgets/local_guide_viewport.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-class _GuideController extends Flutter3DController {
+class _GuideController extends Guide3DController {
   final commands = <Object>[];
   bool unavailable = false;
 
@@ -19,7 +19,7 @@ class _GuideController extends Flutter3DController {
   }
 
   @override
-  void playAnimation({String? animationName, int loopCount = 0}) {
+  void playAnimation({required String animationName, required int loopCount}) {
     commands.add((animationName, loopCount));
   }
 
@@ -104,7 +104,10 @@ void main() {
       ('Com apoio nos joelhos', 'alinha ombros, anca e joelhos', false),
       ('Clássica no chão', 'mãos e pontas dos pés', true),
     ]) {
-      final title = find.text(label);
+      final title = find.descendant(
+        of: find.byType(ExpansionTile),
+        matching: find.text(label),
+      );
       await tester.scrollUntilVisible(title, 160, scrollable: guide);
       await tester.pumpAndSettle();
       final tile =
@@ -277,6 +280,17 @@ void main() {
     await tester.pump();
     expect(viewport, findsNothing);
     expect(find.textContaining('ilustração e as instruções'), findsOneWidget);
+
+    controller.unavailable = false;
+    await press(find.widgetWithText(ChoiceChip, 'Na parede'));
+    await press(find.text('Abrir demonstração 3D'));
+    expect(assets.last, 'assets/models/push_up_wall.glb');
+    loaded();
+    await tester.pump();
+    expect(controller.commands.last, (0.0, 86.0, 107.0));
+    await press(find.text('Ver uma repetição'));
+    expect(controller.commands.last, ('WallPushUp', 1));
+    expect(find.textContaining('Mantém as palmas na parede'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }

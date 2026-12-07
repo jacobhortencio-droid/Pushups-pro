@@ -1,18 +1,17 @@
-"""Validate the packaged incline guide without Blender, Android or network."""
+"""Validate the packaged incline and wall guides without Blender, Android or network."""
 import json
 import math
 from pathlib import Path
 import struct
 import unittest
 
-ASSET = (Path(__file__).resolve().parents[1] /
-         "assets/models/push_up_incline.glb")
+MODELS = Path(__file__).resolve().parents[1] / "assets/models"
 
 
-class InclineGuideTest(unittest.TestCase):
+class GuideTestBase:
     @classmethod
     def setUpClass(cls):
-        raw = ASSET.read_bytes()
+        raw = (MODELS / cls.asset).read_bytes()
         magic, version, size, ji, chunk = struct.unpack_from("<4sIIII", raw)
         if (magic, version, size, chunk) != (b"glTF", 2, len(raw), 0x4E4F534A):
             raise ValueError("Invalid GLB header")
@@ -45,11 +44,19 @@ class InclineGuideTest(unittest.TestCase):
         return (self._samples(sampler["input"], 1),
                 self._samples(sampler["output"], dim))
 
-    def test_package_is_small_embedded_and_uses_one_synchronised_clip(self):
-        self.assertLess(self.size, 340 * 1024)
+    def assert_no_external_resources(self):
         for kind in ("buffers", "images"):
             self.assertTrue(all("uri" not in entry
                                 for entry in self.doc.get(kind, [])))
+        self.assertEqual(self.doc.get("extensionsRequired", []), [])
+
+
+class InclineGuideTest(GuideTestBase, unittest.TestCase):
+    asset = "push_up_incline.glb"
+
+    def test_package_is_small_embedded_and_uses_one_synchronised_clip(self):
+        self.assertLess(self.size, 340 * 1024)
+        self.assert_no_external_resources()
         clip, = self.doc["animations"]
         self.assertEqual(clip["name"], "InclinePushUp")
         self.assertGreater(len(clip["channels"]), 25)
@@ -86,6 +93,44 @@ class InclineGuideTest(unittest.TestCase):
 
         _, heads = self._channel("Head", "translation", 3)
         self.assertGreater(heads[0][1]-heads[30][1], .20)
+        self.assertLess(math.dist(heads[0], heads[-1]), 2e-5)
+
+
+class WallGuideTest(GuideTestBase, unittest.TestCase):
+    asset = "push_up_wall.glb"
+
+    def test_wall_uses_one_small_self_contained_clip_with_fixed_contacts(self):
+        self.assertLess(self.size, 250 * 1024)
+        self.assert_no_external_resources()
+        clip, = self.doc["animations"]
+        self.assertEqual(clip["name"], "WallPushUp")
+        targets = {c["target"]["node"] for c in clip["channels"]}
+        for name in ("Palm_L", "Palm_R", "Shoe_L", "Shoe_R",
+                     "Vertical support", "Ground"):
+            self.assertNotIn(self.nodes[name][0], targets)
+        for side in ("L", "R"):
+            palm = self.nodes[f"Palm_{side}"][1]["translation"]
+            self.assertAlmostEqual(palm[0] + .03, 1.14, places=5)
+            shoe = self.nodes[f"Shoe_{side}"][1]["translation"]
+            self.assertAlmostEqual(shoe[1] - .045, 0, places=5)
+
+    def test_wrist_contacts_and_body_motion_after_export(self):
+        for side in ("L", "R"):
+            ts_f, fore = self._channel(f"Forearm_{side}", "translation", 3)
+            ts_e, elbows = self._channel(f"Elbow_{side}", "translation", 3)
+            self.assertEqual(ts_f, ts_e)
+            self.assertEqual(len(ts_f), 61)
+            self.assertAlmostEqual(ts_f[-1][0] - ts_f[0][0], 2.5, places=5)
+            palm = self.nodes[f"Palm_{side}"][1]["translation"]
+            wrist = [palm[0] - .04, palm[1] - .02, palm[2]]
+            for midpoint, elbow in zip(fore, elbows):
+                actual = [2*c-e for c, e in zip(midpoint, elbow)]
+                self.assertLess(math.dist(wrist, actual), 2e-5)
+
+        _, heads = self._channel("Head", "translation", 3)
+        self.assertGreater(heads[30][0] - heads[0][0], .16)
+        # Conservative bound for the stylised head, including face details.
+        self.assertLess(max(h[0] for h in heads) + .14, 1.14)
         self.assertLess(math.dist(heads[0], heads[-1]), 2e-5)
 
 

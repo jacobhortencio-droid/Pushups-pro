@@ -51,15 +51,13 @@ class AndroidPolicyTest(TestCase):
             with self.subTest(section=section.tag):
                 self.assert_all_storage_excluded(section)
 
-    def test_cleartext_only_for_bundled_3d_on_loopback(self):
+    def test_cleartext_disabled_with_no_loopback_exception(self):
         self.assertEqual(self.application.get(ANDROID + "usesCleartextTraffic"), "false")
         security = self.linked_resource("networkSecurityConfig", "network-security-config")
         self.assertEqual(security.find("base-config").get("cleartextTrafficPermitted"), "false")
         exceptions = security.findall(".//domain-config[@cleartextTrafficPermitted='true']")
-        self.assertEqual(len(exceptions), 1)
-        domains = security.findall(".//domain")
-        self.assertEqual(domains, list(exceptions[0]))
-        self.assertEqual([(d.text, d.get("includeSubdomains")) for d in domains], [("127.0.0.1", "false")])
+        self.assertEqual(exceptions, [])
+        self.assertEqual(security.findall(".//domain"), [])
         self.assertIsNone(security.find("debug-overrides"))
 
     def test_source_keeps_only_camera_network_and_removed_audio(self):

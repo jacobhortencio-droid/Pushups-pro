@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- A flexão na parede ganha guia 3D com o atleta estilizado. O visualizador deixa de abrir um servidor HTTP local e conserva a alternativa em 2D.
+
 - Atleta estilizado com rosto, cabelo e roupa de treino no guia de apoio elevado, com um modelo mais leve.
 
 - Novo modelo 3D do apoio elevado, com mãos assentes numa superfície firme e reprodução independente da contagem.

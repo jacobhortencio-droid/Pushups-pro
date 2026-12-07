@@ -1,0 +1,11 @@
+html, body, model-viewer {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  background: #13201f;
+  user-select: none;
+}
+model-viewer { touch-action: none; }

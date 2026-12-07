@@ -500,3 +500,22 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   ombros/anca a descer em conjunto. A imagem de revisão foi renderizada
   no Blender; a reprodução e a libertação do visualizador no WebView
   Android continuam a exigir teste instalado.
+
+### B09 — demonstração na parede e ciclo de vida do 3D
+
+- A variante «Na parede» tem um clip distinto de 2,5 s e reutiliza o
+  atleta original. Os controlos laterais e diagonais não iniciam a
+  animação. As mãos encostam à parede e os pés permanecem no chão.
+  Isto não altera a deteção pela câmara, reservada à clássica.
+- Substituído o widget de terceiros por uma integração WebView sob
+  controlo da app. Foi removido o servidor HTTP loopback do guia e a
+  correspondente exceção Android; conserva-se o mesmo motor JS fixado.
+  A WebView serve apenas cinco recursos do pacote numa origem sintética.
+  Fechar ou trocar a variante invalida as callbacks e a ligação de
+  comandos. Erros do motor mantêm o guia de texto disponível.
+- Testes Flutter: rotas permitidas, resposta a recursos ausentes, troca
+  de variantes a 320 dp/200%, fallback e callbacks antigos. Testes GLB:
+  contacto em 61 amostras, clip único, movimento, orçamento e recursos
+  incorporados. Verificação do motor WebView em Android físico, arranque
+  em modo avião e desempenho no aparelho ainda pendentes. Não foi
+  produzido APK intercalar.
