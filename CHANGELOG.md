@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Novo modelo 3D do apoio elevado, com mãos assentes numa superfície firme e reprodução independente da contagem.
+
 - Guia 3D abre de lado, alterna para diagonal e pode voltar à posição inicial sem reiniciar a reprodução.
 
 - Evolução mostra recordes por apoio e compara as duas últimas semanas completas de cada variante.

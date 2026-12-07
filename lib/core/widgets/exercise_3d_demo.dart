@@ -8,26 +8,50 @@ import '../theme/app_theme.dart';
 
 enum _ViewerState { closed, loading, ready, failed }
 
-enum _GuideView {
-  // The rig lies along Z in the packaged glTF. A positive 90° yaw shows
-  // its length in profile; the diagonal keeps both hand supports visible.
-  side(90, 82, 105),
-  diagonal(55, 65, 110);
+enum _GuideView { side, diagonal }
 
-  const _GuideView(this.theta, this.phi, this.radius);
+typedef _Orbit = ({double theta, double phi, double radius});
 
-  final double theta;
-  final double phi;
-  final double radius;
+enum _GuideModel {
+  classic(
+    'Clássica',
+    'assets/models/push_up.glb',
+    'Human.rig',
+    side: (theta: 90, phi: 82, radius: 105),
+    diagonal: (theta: 55, phi: 65, radius: 110),
+    cue:
+        'De lado, segue ombros e anca. Na diagonal, observa o apoio das duas mãos.',
+  ),
+  incline(
+    'Apoio elevado',
+    'assets/models/push_up_incline.glb',
+    'InclinePushUp',
+    side: (theta: 0, phi: 82, radius: 106),
+    diagonal: (theta: 30, phi: 65, radius: 112),
+    cue:
+        'As mãos ficam no apoio. De lado, acompanha ombros, anca e pés a moverem-se em conjunto.',
+  );
 
-  void apply(Flutter3DController controller) =>
-      controller.setCameraOrbit(theta, phi, radius);
+  const _GuideModel(this.label, this.asset, this.clip,
+      {required this.side, required this.diagonal, required this.cue});
+  final String label;
+  final String asset;
+  final String clip;
+  final _Orbit side;
+  final _Orbit diagonal;
+  final String cue;
+
+  void orbit(Flutter3DController controller, _GuideView view) {
+    final target = view == _GuideView.side ? side : diagonal;
+    controller.setCameraOrbit(target.theta, target.phi, target.radius);
+  }
 }
 
 /// The viewport is injectable so guide behaviour can be tested without WebView.
 typedef ExerciseViewportBuilder = Widget Function(
   BuildContext context,
   Flutter3DController controller,
+  String modelAsset,
   VoidCallback onLoad,
   VoidCallback onError,
 );
@@ -52,6 +76,7 @@ class Exercise3DDemo extends StatefulWidget {
 class _Exercise3DDemoState extends State<Exercise3DDemo>
     with WidgetsBindingObserver {
   _ViewerState _state = _ViewerState.closed;
+  _GuideModel _model = _GuideModel.classic;
   Flutter3DController? _controller;
   Timer? _timeout;
   bool _timedOut = false;
@@ -81,8 +106,11 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
     }
     _timeout?.cancel();
     setState(() => _state = _ViewerState.ready);
-    _command(_GuideView.side.apply);
+    _showView(_GuideView.side);
   }
+
+  void _showView(_GuideView view) =>
+      _command((controller) => _model.orbit(controller, view));
 
   void _command(void Function(Flutter3DController) apply) {
     final controller = _controller;
@@ -111,12 +139,13 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
     });
   }
 
-  void _close() {
+  void _close({_GuideModel? nextModel}) {
     _timeout?.cancel();
     ++_generation;
     setState(() {
       _controller = null;
       _state = _ViewerState.closed;
+      if (nextModel != null) _model = nextModel;
     });
   }
 
@@ -148,7 +177,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
       return const _ViewerNote(
         icon: Icons.view_in_ar_outlined,
         text:
-            'O 3D está disponível no Android. Podes praticar com as três etapas acima.',
+            'O 3D está disponível no Android. As etapas e posições continuam disponíveis no Guia.',
       );
     }
     final generation = _generation;
@@ -159,6 +188,27 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        Semantics(
+          header: true,
+          child: Text('Demonstrações 3D',
+              style: Theme.of(context).textTheme.titleMedium),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final model in _GuideModel.values)
+              ChoiceChip(
+                label: Text(model.label),
+                selected: model == _model,
+                onSelected: (selected) {
+                  if (selected && model != _model) _close(nextModel: model);
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
         if (active)
           ClipRRect(
             borderRadius: BorderRadius.circular(18),
@@ -172,6 +222,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
                     child: viewportBuilder(
                       context,
                       _controller!,
+                      _model.asset,
                       () => _loaded(generation),
                       () => _fail(generation),
                     ),
@@ -188,17 +239,16 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
                 'A preparar o modelo incluído na app. Não é preciso descarregar o modelo.',
           ),
         if (ready)
-          const _ViewerNote(
+          _ViewerNote(
             icon: Icons.swipe_outlined,
-            text:
-                'De lado, segue ombros e anca. Na diagonal, observa o apoio das duas mãos. Também podes arrastar o modelo.',
+            text: '${_model.cue} Também podes arrastar o modelo.',
           ),
         if (_state == _ViewerState.failed)
           _ViewerNote(
             icon: Icons.info_outline,
             text: _timedOut
-                ? 'O 3D demorou a abrir. Continua com a ilustração acima ou tenta novamente.'
-                : 'Não foi possível abrir o 3D. A ilustração e as instruções continuam disponíveis acima.',
+                ? 'O 3D demorou a abrir. Usa as instruções do apoio no Guia ou tenta novamente.'
+                : 'Não foi possível abrir o 3D. A ilustração e as instruções continuam disponíveis no Guia.',
           ),
         if (_state == _ViewerState.closed)
           const _ViewerNote(
@@ -223,20 +273,19 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
               ),
             if (ready) ...[
               OutlinedButton.icon(
-                onPressed: () => _command(_GuideView.side.apply),
+                onPressed: () => _showView(_GuideView.side),
                 icon: const Icon(Icons.straighten_rounded),
                 label: const Text('Vista lateral'),
               ),
               OutlinedButton.icon(
-                onPressed: () => _command(_GuideView.diagonal.apply),
+                onPressed: () => _showView(_GuideView.diagonal),
                 icon: const Icon(Icons.view_in_ar_outlined),
                 label: const Text('Vista diagonal'),
               ),
               FilledButton.tonalIcon(
                 onPressed: () => _command(
-                  // Use the articulated clip in the GLB, not the mesh clip.
                   (controller) => controller.playAnimation(
-                    animationName: 'Human.rig',
+                    animationName: _model.clip,
                     loopCount: 1,
                   ),
                 ),
@@ -274,11 +323,12 @@ class _Exercise3DDemoState extends State<Exercise3DDemo>
   static Widget _buildViewport(
     BuildContext context,
     Flutter3DController controller,
+    String modelAsset,
     VoidCallback onLoad,
     VoidCallback onError,
   ) =>
       Flutter3DViewer(
-        src: 'assets/models/push_up.glb',
+        src: modelAsset,
         controller: controller,
         activeGestureInterceptor: false,
         enableTouch: true,

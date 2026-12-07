@@ -169,6 +169,7 @@ void main() {
   testWidgets('visão local é opcional, fecha e ignora resultados atrasados',
       (tester) async {
     var mounts = 0;
+    final assets = <String>[];
     late VoidCallback loaded;
     late VoidCallback failed;
     final controller = _GuideController();
@@ -193,8 +194,9 @@ void main() {
           Exercise3DDemo(
             controllerFactory: () => controller,
             loadTimeout: const Duration(seconds: 1),
-            viewportBuilder: (context, controller, onLoad, onError) {
+            viewportBuilder: (context, controller, asset, onLoad, onError) {
               ++mounts;
+              assets.add(asset);
               loaded = onLoad;
               failed = onError;
               return const SizedBox(key: ValueKey('fake-viewport'));
@@ -252,11 +254,23 @@ void main() {
     await tester.pump();
     expect(viewport, findsNothing);
     expect(find.text('Abrir demonstração 3D'), findsOneWidget);
+    expect(assets.last, 'assets/models/push_up.glb');
 
     await press(find.text('Abrir demonstração 3D'));
+    final staleClassicLoad = loaded;
+    await press(find.widgetWithText(ChoiceChip, 'Apoio elevado'));
+    expect(viewport, findsNothing);
+    staleClassicLoad();
     await tester.pump();
+    expect(find.text('Ver uma repetição'), findsNothing);
+    await press(find.text('Abrir demonstração 3D'));
+    expect(assets.last, 'assets/models/push_up_incline.glb');
     loaded();
     await tester.pump();
+    expect(controller.commands.last, (0.0, 82.0, 106.0));
+    await press(find.text('Ver uma repetição'));
+    expect(controller.commands.last, ('InclinePushUp', 1));
+    expect(find.textContaining('As mãos ficam no apoio'), findsOneWidget);
     controller.unavailable = true;
     await press(find.text('Vista diagonal'));
     await tester.pump();

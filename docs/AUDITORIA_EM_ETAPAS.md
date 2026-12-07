@@ -466,3 +466,23 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   respeita reduzir movimento/navegação acessível. Outros apoios
   continuam com instruções 2D; os respectivos modelos 3D não foram
   incluídos nesta fase.
+
+### B09 — demonstração 3D com apoio elevado
+
+- Guia → Demonstrações 3D permite escolher Clássica ou Apoio elevado.
+  A troca fecha a vista anterior e não inicia outra sem toque. O apoio
+  elevado continua com contagem manual: o novo modelo é didático e não
+  altera, nem treina, o detetor da câmara.
+- O GLB original de 297 432 bytes, criado para o Flexões Pro sem fontes
+  externas, tem um único clip de 2,5 s. As palmas apoiam-se numa superfície
+  firme e os pés ficam fixos. Os braços são articulados a partir de cada
+  apoio, em vez de rodar a animação clássica. As proporções são ilustrativas.
+- O teste do GLB analisa 61 amostras por braço depois da exportação,
+  verifica o contacto, a descida/subida, o clip único, o orçamento de
+  tamanho e a ausência de referências externas. Os testes Flutter
+  verificam a troca, a invalidação de callbacks antigos, os controlos a
+  320 dp/200% de fonte e a conservação da alternativa textual.
+- Fonte: `experiments/guide_3d/build_incline.py`, Blender 4.3.2. Para
+  validar sem Blender, executar `python3 scripts/test_guide_assets.py -v`.
+  O WebView Android real e o desempenho em telemóvel não foram validados
+  nesta fase.

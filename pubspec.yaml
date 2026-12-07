@@ -39,4 +39,5 @@ flutter:
   uses-material-design: true
   assets:
     - assets/models/push_up.glb
+    - assets/models/push_up_incline.glb
     - assets/artwork/flex-hero.webp.b64
