@@ -156,6 +156,8 @@ void main() {
     final remove = find.descendant(
         of: target, matching: find.byTooltip('Eliminar treino'));
     await tester.scrollUntilVisible(remove, 200);
+    await Scrollable.ensureVisible(tester.element(remove), alignment: 0.65);
+    await tester.pumpAndSettle();
     await tap(remove.hitTestable());
     await tap(find.text('Cancelar'));
     expect((await storage.loadTrainingState()).history.length, 2);

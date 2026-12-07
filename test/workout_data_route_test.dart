@@ -390,6 +390,7 @@ void main() {
     final draft = (await drafts.load())!;
     await _nav(tester, Icons.bar_chart);
     final delete = find.byTooltip('Eliminar treino');
+    await tester.scrollUntilVisible(delete, 180);
     await Scrollable.ensureVisible(tester.element(delete), alignment: 0.65);
     await tester.pumpAndSettle();
     await tester.tap(delete.hitTestable());
@@ -417,6 +418,7 @@ void main() {
     await _tapText(tester, 'Finalizar');
     await _nav(tester, Icons.bar_chart);
     final delete = find.byTooltip('Eliminar treino');
+    await tester.scrollUntilVisible(delete, 180);
     await Scrollable.ensureVisible(tester.element(delete), alignment: 0.65);
     await tester.pumpAndSettle();
     await tester.tap(delete.hitTestable());

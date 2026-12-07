@@ -4,6 +4,7 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 
 - Validação em código: histórico/rotinas/definições portáteis, atribuição imutável, bloqueio de rascunho obsoleto, plano Fundação, progresso filtrável, recuperação assistida de preferências v2 danificadas, Hoje em movimento reduzível, guia 3D opcional e laboratório de câmara local.
 - B09: Guia dos quatro apoios, seleção antes da primeira flexão e variante em histórico, calendário e JSON, com filtro na evolução. Faltam revisão de planos e calibração em dispositivo; o detetor permanece reservado à clássica.
+- D04: melhores séries e sessões por apoio identificado em Evolução; comparação das duas últimas semanas completas sem misturar variantes.
 - B06: desafios pessoais ligados a sessões guardadas; Tempo sob tensão tem uma rotina dedicada, sem alegar medição de cadência. Temporadas renováveis continuam pendentes.
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
 - Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.

@@ -283,8 +283,22 @@ void main() {
       await tap(find.text('Aplicar'));
     }
 
+    final records = find.text('Recordes por variante');
+    await tap(records);
+    final marks = find.byType(ExpansionTile);
+    expect(
+        find.descendant(
+            of: marks, matching: find.text('Melhor sessão: 4 rep.')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: marks, matching: find.text('Melhor sessão: 8 rep.')),
+        findsOneWidget);
+    expect(find.text('Melhor sessão: 32 rep.'), findsNothing);
     await filter('Na parede');
     expect(find.text('Variante: Na parede'), findsOneWidget);
+    expect(find.text('Melhor sessão: 4 rep.'), findsOneWidget);
+    expect(find.text('Melhor sessão: 8 rep.'), findsNothing);
     expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 4 repetições')),
         findsOneWidget);
     await tap(find.widgetWithText(TextButton, 'Calendário de treino'));
@@ -295,6 +309,8 @@ void main() {
 
     await filter('Sem variante identificada');
     expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 48 repetições')),
+        findsOneWidget);
+    expect(find.text('Sem treinos com variante identificada nesta seleção.'),
         findsOneWidget);
     await filter('Todas as variantes');
     expect(find.bySemanticsLabel(RegExp('Gráfico de 7 dias: 60 repetições')),

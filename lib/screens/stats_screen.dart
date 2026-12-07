@@ -8,6 +8,7 @@ import '../core/theme/app_theme.dart';
 import '../models/workout_models.dart';
 import '../models/foundation_plan.dart';
 import '../services/history_index.dart';
+import '../services/variant_progress.dart';
 
 class StatsScreen extends StatefulWidget {
   final List<WorkoutRecord> history;
@@ -216,7 +217,6 @@ class _StatsScreenState extends State<StatsScreen> {
         date: date,
         reps: totals.reps,
         sessions: totals.sessions,
-        best: totals.best,
       );
     }, growable: false);
   }
@@ -260,11 +260,13 @@ class _StatsScreenState extends State<StatsScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final days = _daysInPeriod(DateTime.now());
+    final today = DateTime.now();
+    final days = _daysInPeriod(today);
     final reps = days.fold(0, (sum, day) => sum + day.reps);
     final sessions = days.fold(0, (sum, day) => sum + day.sessions);
     final activeDays = days.where((day) => day.sessions > 0).length;
-    final best = days.fold(0, (max, day) => math.max(max, day.best));
+    final progress =
+        VariantProgress.fromIndex(_index, today: today, days: _days);
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
     final history = _index.records;
 
@@ -341,10 +343,12 @@ class _StatsScreenState extends State<StatsScreen> {
                   repetitions: reps,
                   sessions: sessions,
                   activeDays: activeDays,
-                  best: best,
+                  peak: days.fold(0, (max, day) => math.max(max, day.reps)),
                 ),
                 const SizedBox(height: 12),
                 _ActivityCard(days: days, totalReps: reps),
+                const SizedBox(height: 12),
+                _VariantRecordsCard(progress: progress, days: _days),
                 const SizedBox(height: 22),
                 Wrap(
                   spacing: 12,
@@ -585,13 +589,11 @@ class _ActivityDay {
   final DateTime date;
   final int reps;
   final int sessions;
-  final int best;
 
   const _ActivityDay({
     required this.date,
     required this.reps,
     required this.sessions,
-    required this.best,
   });
 }
 
@@ -602,13 +604,13 @@ class _MetricGrid extends StatelessWidget {
   final int repetitions;
   final int sessions;
   final int activeDays;
-  final int best;
+  final int peak;
 
   const _MetricGrid({
     required this.repetitions,
     required this.sessions,
     required this.activeDays,
-    required this.best,
+    required this.peak,
   });
 
   @override
@@ -619,7 +621,7 @@ class _MetricGrid extends StatelessWidget {
       ('Repetições', repetitions, Icons.bolt_rounded, lime),
       ('Sessões', sessions, Icons.layers_outlined, violet),
       ('Dias ativos', activeDays, Icons.calendar_today_outlined, violet),
-      ('Melhor sessão', best, Icons.emoji_events_outlined, lime),
+      ('Pico diário de volume', peak, Icons.trending_up_rounded, lime),
     ];
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -666,6 +668,66 @@ class _MetricGrid extends StatelessWidget {
           ],
         );
       },
+    );
+  }
+}
+
+class _VariantRecordsCard extends StatelessWidget {
+  final VariantProgress progress;
+  final int days;
+
+  const _VariantRecordsCard({required this.progress, required this.days});
+
+  String _weekLabel(DateTime monday) =>
+      '${_dateLabel(monday)} a ${_dateLabel(monday.add(const Duration(days: 6)))}';
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Card(
+      margin: EdgeInsets.zero,
+      color: theme.colorScheme.surfaceContainerLow,
+      child: ExpansionTile(
+        key: const PageStorageKey<String>('variant-records'),
+        expansionAnimationStyle: MediaQuery.disableAnimationsOf(context) ||
+                MediaQuery.accessibleNavigationOf(context)
+            ? AnimationStyle.noAnimation
+            : null,
+        leading: const Icon(Icons.emoji_events_outlined, color: AppColors.mint),
+        title: const Text('Recordes por variante'),
+        subtitle: Text('Últimos $days dias e comparação semanal'),
+        childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (progress.marks.isEmpty)
+            const Text('Sem treinos com variante identificada nesta seleção.')
+          else ...[
+            Text(
+                'Volume das duas últimas semanas completas (segunda a domingo)',
+                style: theme.textTheme.bodySmall),
+            const SizedBox(height: 4),
+            Text(
+              '${_weekLabel(progress.previousWeekStart)} → '
+              '${_weekLabel(progress.lastWeekStart)}',
+              style: theme.textTheme.bodySmall,
+            ),
+            for (final mark in progress.marks) ...[
+              const Divider(height: 20),
+              Semantics(
+                header: true,
+                child:
+                    Text(mark.variant.label, style: theme.textTheme.titleSmall),
+              ),
+              Text('Melhor série: '
+                  '${mark.bestSet == 0 ? 'sem dados' : '${mark.bestSet} rep.'}'),
+              Text('Melhor sessão: '
+                  '${mark.bestSession == 0 ? 'sem dados' : '${mark.bestSession} rep.'}'),
+              Text(
+                  'Volume semanal: ${mark.previousWeek} → ${mark.lastWeek} rep.'),
+            ],
+          ],
+        ],
+      ),
     );
   }
 }

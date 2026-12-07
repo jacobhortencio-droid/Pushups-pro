@@ -423,3 +423,16 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   é revogada; para novas conquistas o mesmo cálculo valida a ação na fila
   de escrita e só concede XP uma vez. Ainda falta medir cadência real e
   validar o comportamento em Android físico.
+
+### D04 — recordes e comparação por variante
+
+- Em Evolução, o destaque global passa a mostrar o pico de volume diário,
+  não um recorde que mistura apoios. O painel separado calcula a melhor
+  série e sessão por variante reconhecida na janela de 7/30/90 dias.
+- O volume por variante compara as duas últimas semanas civis completas,
+  de segunda a domingo, mesmo quando a janela dos recordes muda. A data
+  original é preservada, sem misturar semanas em curso ou futuras.
+- Filtros atuais aplicam-se aos recordes e semanas. Sessões sem apoio
+  conhecido continuam no volume geral, histórico e CSV. Séries cujo
+  total contradiz a sessão não entram no recorde de série. O índice e
+  os formatos de armazenamento não mudam.
