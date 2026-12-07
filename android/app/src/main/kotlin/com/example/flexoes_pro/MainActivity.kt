@@ -10,12 +10,17 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     private val awakeScopes = mutableSetOf<String>()
     private var awakeChannel: MethodChannel? = null
+
+    private var workoutVoice: WorkoutVoiceBridge? = null
+    private var voiceForeground = false
     private var trainingBackup: TrainingBackupBridge? = null
     private var trainingShadow: TrainingShadowBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         trainingBackup = TrainingBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        workoutVoice = WorkoutVoiceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+            .also { it.setForeground(voiceForeground) }
         if ((applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0) {
             trainingShadow = TrainingShadowBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         }
@@ -51,7 +56,21 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        voiceForeground = true
+        workoutVoice?.setForeground(true)
+    }
+
+    override fun onPause() {
+        voiceForeground = false
+        workoutVoice?.setForeground(false)
+        super.onPause()
+    }
+
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        workoutVoice?.close()
+        workoutVoice = null
         trainingBackup?.close()
         trainingBackup = null
         trainingShadow?.close()

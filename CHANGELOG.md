@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Voz portuguesa opcional para repetições e avisos, usando uma voz local já instalada ou o som do sistema como reserva. Ajustados os seletores das Definições para texto grande.
+
 - O diagnóstico da câmara tem prévia e cópia voluntária de informação técnica, mesmo quando o arranque da câmara falha.
 
 - A Evolução reutiliza a ordenação do histórico ao mudar os filtros e calcula recordes apenas para as datas necessárias.

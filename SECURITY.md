@@ -17,3 +17,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - O diagnóstico da câmara tem uma prévia local com uma lista fixa de dados técnicos. Só coloca o texto na área de transferência quando a pessoa toca em «Copiar relatório». Não recolhe identificadores nem conteúdo do treino e não envia o relatório.
 
 - Os pacotes Android vendorizados têm versão, origem, licença e diferenças em [Dependências Android](docs/DEPENDENCIAS_ANDROID.md). O CI de qualidade valida a integridade sem executar o código dos arquivos de origem.
+
+- A voz opcional entrega apenas contagens e mensagens fixas ao motor do Android. A app seleciona vozes portuguesas que o motor declara instaladas e locais, e não solicita instalações. A opção não passa para outro aparelho ao importar a cópia portátil v2.

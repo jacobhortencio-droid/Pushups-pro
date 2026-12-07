@@ -15,6 +15,7 @@ enum SoundMode {
   beep('Som do sistema'),
   // Compatibility alias for saved preferences from older releases.
   voice('Som do sistema (modo antigo)'),
+  offlineVoice('Voz em português'),
   mute('Silencioso');
 
   const SoundMode(this.label);

@@ -9,7 +9,8 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - B06: desafios pessoais ligados a sessões guardadas; Tempo sob tensão tem uma rotina dedicada, sem alegar medição de cadência. Temporada mensal pessoal com progresso local, sem XP adicional. Desafios de comunidade e temporadas com regras configuráveis continuam fora deste piloto.
 - D07: estimativa opt-in do tempo de uma repetição clássica acompanhada, em memória. Amplitude, diário/exportação e comparação física com referência estão pendentes.
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
-- Integrações: voz instalada PT, lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
+- B08: voz instalada PT, ativação local e som de reserva. Falta ensaiar disponibilidade e áudio no Android instalado.
+- Integrações: lembretes locais, Health Connect apenas com representação verificada e piloto Wear OS. Cloud, replay e serviços pagos não entram por defeito.
 - F04: filtros reutilizam a ordenação do histórico; recordes consultam só a janela relevante e evitam recálculos repetidos. Verificação com 10 mil linhas sintéticas; métricas em Android físico ainda pendentes.
 - F06: diagnóstico da câmara com prévia e cópia voluntária, sem imagem, histórico ou identificação do aparelho. Validar fluxo no Android instalado.
 - E07: cinco forks Android inventariados e verificados no CI; falta completar o SBOM das dependências empacotadas.

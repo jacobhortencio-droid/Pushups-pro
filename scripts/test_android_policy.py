@@ -75,6 +75,16 @@ class AndroidPolicyTest(TestCase):
         )
 
 
+    def test_voice_only_queries_the_system_tts_intent(self):
+        self.assertCountEqual(
+            [action.get(ANDROID + "name")
+             for action in self.manifest.findall("queries/intent/action")],
+            ["android.intent.action.PROCESS_TEXT", "android.intent.action.TTS_SERVICE"],
+        )
+        self.assertEqual(self.manifest.findall("queries/package"), [])
+        self.assertEqual(self.manifest.findall("queries/provider"), [])
+
+
     def test_apk_workflow_ref_guard_runs_before_checkout(self):
         workflow = (ROOT / ".github/workflows/android-apk.yml").read_text(encoding="utf-8")
         guard = re.search(

@@ -619,3 +619,25 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Não alterou bibliotecas nem compilação de produção. Permanecem
   pendentes a auditoria das dependências transitivas Gradle, o inventário
   do artefacto instalado e a validação Android.
+
+### B08 — feedback de voz portuguesa instalado
+
+- Em Definições → Feedback Sonoro, «Voz em português» é opt-in e
+  «Ouvir amostra de voz» testa a configuração. As rotinas enviam
+  apenas o número da repetição e tipos fixos de aviso. Preferência
+  regional do dispositivo, com alternativas AO, PT e BR se instaladas.
+- O Android rejeita vozes que o motor marca como online, não instaladas
+  ou de outra língua. A app não pede instalação nem troca para voz
+  online. Se não conseguir iniciar a voz, mantém o som do sistema.
+  Treinar não espera pela inicialização; só a amostra pode esperar
+  por ela. Não enfileira uma sequência de avisos antigos e interrompe
+  a voz quando a atividade sai de primeiro plano.
+- O antigo valor `voice` continua a significar som do sistema. A
+  opção nova é guardada nas definições locais mas não ativa voz
+  noutro aparelho através da cópia portátil v2. A consulta do motor
+  Android é restrita à intenção TTS; nenhuma permissão de microfone
+  ou nova permissão de rede é adicionada.
+- Testado Flutter (incluindo 320 dp/200%), seleção Kotlin em host e
+  compilação isolada da ponte contra Android API 35. Som real, qualidade,
+  estado de instalação reportado pelo motor e TalkBack ainda precisam
+  de teste em dispositivo. Não foi gerado APK.

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/workout_models.dart';
+import '../services/feedback_service.dart';
 
 class SettingsScreen extends StatelessWidget {
   final AppSettings settings;
@@ -25,6 +26,7 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -34,6 +36,9 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         DropdownButtonFormField<CountingMode>(
+          isExpanded: true,
+          isDense: !largeText,
+          itemHeight: largeText ? null : kMinInteractiveDimension,
           key: ValueKey(settings.countingMode),
           initialValue: settings.countingMode,
           decoration: const InputDecoration(
@@ -57,6 +62,9 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         DropdownButtonFormField<BodyPartTarget>(
+          isExpanded: true,
+          isDense: !largeText,
+          itemHeight: largeText ? null : kMinInteractiveDimension,
           key: ValueKey(settings.bodyPart),
           initialValue: settings.bodyPart,
           decoration: const InputDecoration(
@@ -105,8 +113,13 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<SoundMode>(
+          isExpanded: true,
+          isDense: !largeText,
+          itemHeight: largeText ? null : kMinInteractiveDimension,
           key: ValueKey(settings.soundMode),
-          initialValue: settings.soundMode == SoundMode.voice
+          initialValue: settings.soundMode == SoundMode.voice ||
+                  (settings.soundMode == SoundMode.offlineVoice &&
+                      !FeedbackService.canUseOfflineVoice)
               ? SoundMode.beep
               : settings.soundMode,
           decoration: const InputDecoration(
@@ -114,7 +127,10 @@ class SettingsScreen extends StatelessWidget {
             border: OutlineInputBorder(),
           ),
           items: SoundMode.values
-              .where((mode) => mode != SoundMode.voice)
+              .where((mode) =>
+                  mode != SoundMode.voice &&
+                  (mode != SoundMode.offlineVoice ||
+                      FeedbackService.canUseOfflineVoice))
               .map((s) => DropdownMenuItem(value: s, child: Text(s.label)))
               .toList(),
           onChanged: (v) {
@@ -124,6 +140,21 @@ class SettingsScreen extends StatelessWidget {
             }
           },
         ),
+        if (settings.soundMode == SoundMode.offlineVoice &&
+            FeedbackService.canUseOfflineVoice) ...[
+          const SizedBox(height: 8),
+          const Text('A app usa uma voz portuguesa já instalada. '
+              'Se não estiver disponível, toca o som do sistema.'),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: FeedbackService().previewVoice,
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              icon: const Icon(Icons.volume_up_outlined),
+              label: const Text('Ouvir amostra de voz'),
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         SwitchListTile(
           title: const Text('Vibração ao registar flexão'),

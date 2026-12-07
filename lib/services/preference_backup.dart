@@ -23,7 +23,9 @@ class PreferenceBackup {
     Iterable<PushUpRoutine> routines,
   ) {
     final settingsMap = settings.toJson();
-    if (settings.soundMode == SoundMode.voice) {
+    // Portable v2 does not include the device-local opt-in to speech.
+    if (settings.soundMode == SoundMode.voice ||
+        settings.soundMode == SoundMode.offlineVoice) {
       settingsMap['soundMode'] = 'beep';
     }
     return fromJson({
@@ -96,7 +98,9 @@ class PreferenceBackup {
         ) ||
         !SoundMode.values.any(
           (mode) =>
-              mode != SoundMode.voice && mode.name == settings['soundMode'],
+              mode != SoundMode.voice &&
+              mode != SoundMode.offlineVoice &&
+              mode.name == settings['soundMode'],
         ) ||
         !_between(settings['restSeconds'], 15, 180) ||
         !_between(settings['cooldownMs'], 300, 1500) ||
