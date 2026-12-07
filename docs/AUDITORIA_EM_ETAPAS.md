@@ -546,3 +546,27 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Testes cobrem duplicados por dia, transição de ano e a apresentação a
   320 dp com texto a 200%. A leitura assistida em TalkBack continua
   pendente em aparelho. Sem APK intercalar.
+
+### D07 — piloto de estimativa do tempo de uma flexão
+
+- Opção desligada por defeito em Contagem inteligente → Qualidade da
+  câmara → Estimar cadência pela câmara. O guia visual de ritmo continua
+  separado: sugere um tempo, não substitui uma observação.
+- A estimativa é a duração aproximada de uma repetição já reconhecida,
+  do último fotograma válido em cima ao regresso, com pelo menos duas
+  amostras da descida, duas da subida e uma no fundo. Usa relógio
+  monotónico na receção para análise, não FPS nominal, tempo de
+  processamento nem duração da sessão. O resultado inclui o número de
+  fotogramas usados e não é uma medição biomecânica.
+- Rejeita perda de seguimento, confiança abaixo de 0,70, troca de braço,
+  falha de alinhamento, repetição acima de 12 s, timestamps não
+  crescentes e intervalos acima de 250 ms entre amostras. Uma repetição
+  sem estimativa continua a contar pelas regras anteriores e substitui
+  a indicação da estimativa anterior. Pausa/rotação/reinício limpam a
+  janela de amostragem. Limites iniciais conservadores, não calibrados
+  em aparelhos.
+- Só guarda em memória o resultado da última repetição nesta câmara;
+  não cria histórico, exportação, imagens, landmarks ou tráfego novo.
+  Testes sintéticos verificam rejeição e preservação da contagem;
+  faltam comparação com referência em Android físico, amplitude e
+  desenho do diário/exportação privada. Sem APK intercalar.

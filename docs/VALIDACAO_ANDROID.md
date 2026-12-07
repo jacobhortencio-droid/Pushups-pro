@@ -1,0 +1,30 @@
+# Validação física Android antes da entrega
+
+**Estado: por executar.** Este é o procedimento para o próximo APK
+que passar os testes de código. Teste Dart, análise estática e render
+Blender não substituem o APK instalado, a câmara ou o TalkBack reais.
+
+Registar SHA, variante/assinatura (sem chaves), API Android, versão do
+WebView, modelo/arquitetura do aparelho e se o resultado veio de teste
+físico, emulador ou inspeção. Usar dados de teste, não restaurar histórico
+real para CI nem anexar imagens ou fotogramas. Testar num ARM64 de entrada
+e noutro aparelho representativo se disponíveis; anotar lacunas sem
+inferir compatibilidade geral.
+
+| Área | Verificação física | Critério |
+| --- | --- | --- |
+| Arranque | Instalação de teste e abertura a frio, online e em modo avião. Abrir guia, treino e histórico. | Sem encerramento inesperado nem ecrã em branco; treino manual funciona mesmo sem câmara. |
+| Contagem | Em Treino, duas séries de 10 clássicas completas com descanso de 60 s, repetidas em perfil nítido e fluido. Comparar com uma contagem de referência. | 10/10 por série, 20 no total, sem duplicações; ecrã ativo durante treino; câmara desliga no descanso e volta uma vez no fim, só com a opção ativa e app em primeiro plano. |
+| Interrupções | Rodar, alternar entre apps durante a pausa, negar permissão e testar a saída manual. Repetir com auto-retoma desativada. | Não abrir a lente no fundo; sem contar uma meia repetição atravessando a interrupção; foco e pausa preservados; saída manual sempre acessível. |
+| Cadência | Ativar no menu de qualidade. Usar referência local de vídeo com tempos anotados manualmente ou sequência controlada, sem enviar o vídeo. Separar séries com boa visibilidade de casos com braço oculto ou fotogramas espaçados. | Publicar duas medidas independentes: proporção de repetições com estimativa e erro absoluto face ao tempo de referência. Anotar tamanho da amostra, perfil, aparelho e casos rejeitados. Sem estimativa quando os requisitos de continuidade falham. Não extrapolar precisão nem amplitude de uma só série. |
+| Guia 3D | Arranque a frio em modo avião; abrir as quatro variantes, reproduzir, pausar e repor; alternar e fechar várias vezes durante carregamento. | Recurso encartado abre sem rede; sem fecho inesperado nem reprodução automática; se falhar, a alternativa textual permanece. |
+| Acessibilidade | TalkBack, ampliação do texto a 200%, ecrã estreito e rotação quando disponível; testar Treino, pausa, guia e temporada. | Botões têm nomes claros; leitura/eventual anúncio sem duplicação; nenhum controlo necessário fica encoberto pela barra do sistema. |
+| Privacidade e dados | Inspecionar permissões efetivas do APK. Exportar/reimportar apenas dados de teste e verificar sessão, séries e histórico. | Sem permissão de gravação de áudio; nenhuma imagem, ângulo bruto ou tempo de cadência neste formato de cópia. Importação repetida não duplica entradas. |
+| Desempenho | Registar resolução real de pré-visualização/análise, ritmo de amostras e alterações de fluidez/temperatura durante uma sessão semelhante entre perfis. | Comunicar medições e falhas por aparelho, sem prometer qualidade máxima ou melhorias térmicas gerais só com testes de código. |
+
+A migração SQLite ativa tem uma validação independente: manter o snapshot
+antigo até verificação, simular interrupção e falta de espaço num ambiente
+de teste, confirmar recuperação sem duplicar ou perder rascunhos.
+Não ligar a migração num APK de entrega antes de testar o retorno ao
+formato anterior. Uma falha de arranque, perda de dados, câmara ligada
+em fundo ou contagem errada bloqueia a entrega como versão final.

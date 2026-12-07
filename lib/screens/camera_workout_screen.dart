@@ -8,6 +8,7 @@ import 'package:google_mlkit_pose_detection/google_mlkit_pose_detection.dart';
 
 import '../core/theme/app_theme.dart';
 import '../core/workout/camera_framing_light.dart';
+import '../core/workout/pose_cadence.dart';
 import '../core/workout/pose_camera_image.dart';
 import '../core/workout/pose_framing_advice.dart';
 import '../core/workout/push_up_pose_counter.dart';
@@ -32,7 +33,7 @@ enum _CameraAnalysis {
   final ImageFormatGroup format;
 }
 
-enum _CadenceOption { toggle }
+enum _CadenceOption { guide, measure }
 
 enum _CadenceBeat {
   descend,
@@ -80,6 +81,8 @@ class CameraWorkoutScreen extends StatefulWidget {
   /// camera and inference are stopped until the workout route resumes it.
   final Widget? pausedContent;
   final int suggestedDescentSeconds;
+  @visibleForTesting
+  final Duration Function()? frameElapsed;
 
   const CameraWorkoutScreen({
     super.key,
@@ -87,6 +90,7 @@ class CameraWorkoutScreen extends StatefulWidget {
     this.progress,
     this.pausedContent,
     this.suggestedDescentSeconds = 2,
+    this.frameElapsed,
   }) : assert(suggestedDescentSeconds > 0);
 
   @override
@@ -143,6 +147,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   PushUpFeedback? _recentMovementFeedback;
   Timer? _movementFeedbackTimer;
   bool _cadenceEnabled = false;
+  bool _measureCadence = false;
+  final _cadenceObserver = PoseCadenceObserver();
+  PoseCadenceEstimate? _lastEstimate;
   Timer? _cadenceTimer;
   _CadenceBeat? _cadenceBeat;
 
@@ -323,7 +330,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     // Drop a frame while busy, before copying or converting its bytes.
     if (_inference != null) return;
 
-    final acceptedAt = _frameClock.elapsed;
+    final acceptedAt = widget.frameElapsed?.call() ?? _frameClock.elapsed;
     _inferenceTicks = 0;
     final inference = _analyzeFrame(
         image, controller, orientation, generation, _viewRevision, acceptedAt);
@@ -400,7 +407,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       final result = sample == null
           ? _counter.trackingUnavailable(at)
           : _counter.add(sample);
-      _publishResult(result, generation);
+      _publishResult(result, generation, sample);
     } catch (error) {
       if (_frameFailures == 0 && isCurrentView()) {
         final code =
@@ -414,6 +421,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   void _frameError(DateTime at, int generation) {
     if (!_isCurrent(generation)) return;
     _counter.trackingUnavailable(at);
+    _cadenceObserver.reset();
     if (_cadenceBeat != null) setState(_stopCadence);
     if (_frameFailures < 3) _frameFailures++;
     if (_frameFailures == 3) _setStreamHealth(_StreamHealth.rejectedFrames);
@@ -470,6 +478,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _lastLightSample = null;
     _clearMovementFeedback();
     _stopCadence();
+    _clearCadenceEstimate();
   }
 
   void _clearMovementFeedback() {
@@ -491,11 +500,14 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     });
   }
 
-  void _publishResult(PushUpPoseResult result, int generation) {
+  void _publishResult(
+      PushUpPoseResult result, int generation, PushUpPoseSample? sample) {
     if (!_isCurrent(generation) || ModalRoute.of(context)?.isCurrent == false) {
       return;
     }
     _updateCadence(result);
+    final estimate =
+        _measureCadence ? _cadenceObserver.observe(sample, result) : null;
     final last = _lastResult;
     final previous = _recentMovementFeedback;
     final feedback = result.feedback;
@@ -524,7 +536,11 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       setState(() {
         _lastResult = result;
         _hudConfidence = confidence;
-        if (result.repCompleted) _reps++;
+        if (result.repCompleted) {
+          _reps++;
+          // Do not keep the previous estimate after an unmeasurable rep.
+          _lastEstimate = estimate;
+        }
       });
     }
     widget.onPoseResult(result);
@@ -549,10 +565,15 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _changeCameraOption(Object option) {
-    if (option == _CadenceOption.toggle) {
+    if (option == _CadenceOption.guide) {
       setState(() {
         _cadenceEnabled = !_cadenceEnabled;
         _stopCadence();
+      });
+    } else if (option == _CadenceOption.measure) {
+      setState(() {
+        _measureCadence = !_measureCadence;
+        _clearCadenceEstimate();
       });
     } else if (option is _CameraQuality) {
       _changeQuality(option);
@@ -596,6 +617,22 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       }
       _showCadenceBeat(beat.next);
     });
+  }
+
+  void _clearCadenceEstimate() {
+    _cadenceObserver.reset();
+    _lastEstimate = null;
+  }
+
+  String _cadenceEstimateLabel(PoseCadenceEstimate? estimate) {
+    if (estimate == null) {
+      return 'Cadência estimada: à espera de uma flexão bem acompanhada';
+    }
+    final seconds =
+        (estimate.cycle.inMicroseconds / Duration.microsecondsPerSecond)
+            .toStringAsFixed(1)
+            .replaceFirst('.', ',');
+    return 'Última flexão: cerca de $seconds s · ${estimate.frameCount} fotogramas';
   }
 
   void _stopCadence() {
@@ -774,9 +811,14 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                     ),
                   const PopupMenuDivider(),
                   CheckedPopupMenuItem(
-                    value: _CadenceOption.toggle,
+                    value: _CadenceOption.guide,
                     checked: _cadenceEnabled,
                     child: const Text('Guia visual de ritmo'),
+                  ),
+                  CheckedPopupMenuItem(
+                    value: _CadenceOption.measure,
+                    checked: _measureCadence,
+                    child: const Text('Estimar cadência pela câmara'),
                   ),
                 ],
               ],
@@ -988,6 +1030,11 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                 ? 'Ritmo: à espera da posição inicial'
                 : 'Ritmo sugerido: ${_cadenceBeat!.label(widget.suggestedDescentSeconds)}',
             style: Theme.of(context).textTheme.titleSmall,
+          ),
+        if (_measureCadence && _streamHealth == _StreamHealth.receiving)
+          Text(
+            _cadenceEstimateLabel(_lastEstimate),
+            style: Theme.of(context).textTheme.bodyMedium,
           ),
         if (!_streamHealth.canRestart &&
             _streamHealth != _StreamHealth.waiting) ...[

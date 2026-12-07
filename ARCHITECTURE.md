@@ -6,3 +6,5 @@ A cópia JSON v1 inclui somente treinos concluídos, com IDs estáveis. LegacyTr
 Os fotogramas são usadas para contagem, não incluídas no ficheiro. O APK beta mantém ID diferente por versão, para preservar outras instalações; atualizar no lugar exige migração e certificado estável.
 
 O guia 3D Android usa uma única WebView opcional com documentos e modelos empacotados, pedidos intercetados por uma lista fixa e ciclo de vida ligado à variante selecionada. A contagem e a alternativa 2D não dependem da WebView. O motor JS existente continua fixado via assets de `flutter_3d_controller`, sem usar o widget nem o servidor desse pacote.
+
+A estimativa opt-in de cadência observa amostras da câmara e transições já decididas pelo contador; não condiciona o treino. A janela transitória guarda apenas tempos e contadores e invalida-se em descontinuidades. O guia visual, a estimativa e o registo do treino não partilham lógica de aceitação.

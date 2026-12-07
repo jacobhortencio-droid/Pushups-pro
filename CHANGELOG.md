@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Na câmara, pode-se ativar a estimativa do tempo da última flexão acompanhada, com indicação do número de fotogramas. Quando faltam dados o contador continua independente.
+
 - Nova temporada pessoal mensal: o objetivo renova no calendário e conta dias com flexões guardadas, sem mexer no XP ou no Desafio de Natal.
 
 - Guia 3D de flexões nos joelhos, com os apoios visíveis e o mesmo atleta estilizado. As quatro variantes do guia têm agora demonstrações 3D.

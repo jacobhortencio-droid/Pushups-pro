@@ -51,6 +51,7 @@ class PushUpPoseGeometry {
       bodyDeviation: tilt,
       confidence: confidence,
       at: at,
+      trackedArm: left ? PushUpTrackedArm.left : PushUpTrackedArm.right,
     );
   }
 

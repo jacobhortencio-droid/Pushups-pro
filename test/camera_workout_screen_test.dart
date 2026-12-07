@@ -457,6 +457,84 @@ void main() {
     });
   }
 
+  testWidgets(
+      'estimation is opt-in, preserves reps across gaps and clears on pause',
+      (tester) async {
+    var angle = 172.0;
+    var elapsed = Duration.zero;
+    var counted = 0;
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        detectorChannel,
+        (call) async => call.method == 'vision#startPoseDetector'
+            ? [_sidePose(angle)]
+            : null);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(
+        frameElapsed: () => elapsed,
+        onPoseResult: (result) {
+          if (result.repCompleted) counted++;
+        },
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Cadência estimada'), findsNothing);
+
+    await tester.tap(find.byTooltip('Qualidade da câmara'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Estimar cadência pela câmara'));
+    await tester.pumpAndSettle();
+
+    Future<void> frame(double value, int delta) async {
+      angle = value;
+      elapsed += Duration(milliseconds: delta);
+      camera.emitFrame(camera.streamingIds.last);
+      await tester.pump();
+      await tester.pump();
+    }
+
+    const wait = 'Cadência estimada: à espera de uma flexão bem acompanhada';
+    const measured = 'Última flexão: cerca de 0,6 s · 7 fotogramas';
+    await frame(172, 0);
+    expect(find.text(wait), findsOneWidget);
+    for (final value in [122.0, 120.0, 91.0, 136.0, 141.0, 172.0]) {
+      await frame(value, 100);
+    }
+    expect(counted, 1);
+    expect(find.text(measured), findsOneWidget);
+    expect(find.textContaining('Ritmo sugerido:'), findsNothing);
+
+    for (final (value, delta) in [
+      (122.0, 100),
+      (120.0, 100),
+      (91.0, 320),
+      (136.0, 100),
+      (141.0, 100),
+      (172.0, 100),
+    ]) {
+      await frame(value, delta);
+    }
+    expect(counted, 2);
+    expect(find.text(measured), findsNothing);
+    expect(find.text(wait), findsOneWidget);
+
+    for (final value in [122.0, 120.0, 91.0, 136.0, 141.0, 172.0]) {
+      await frame(value, 100);
+    }
+    expect(counted, 3);
+    expect(find.text(measured), findsOneWidget);
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pumpAndSettle();
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    await frame(172, 100);
+    expect(find.text(measured), findsNothing);
+    expect(find.text(wait), findsOneWidget);
+    expect(counted, 3);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   for (final seconds in [2, 3]) {
     testWidgets('guia de $seconds s espera pelo topo e não soma repetições',
         (tester) async {

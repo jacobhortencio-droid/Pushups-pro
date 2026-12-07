@@ -11,3 +11,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - O utilizador escolhe o destino do JSON/CSV no seletor Android. O conteúdo pode permanecer nesse destino depois de apagar dados na app; não há sincronização nem revogação do ficheiro exportado. O fornecedor poderá escrever parcialmente um documento se a escrita for interrompida: verificar que o ficheiro abre antes de desinstalar ou apagar a origem.
 - A configuração Android bloqueia HTTP em claro sem exceções. O guia 3D serve os recursos do pacote a partir de uma origem sintética, dentro do WebView, sem abrir um servidor na rede ou no telemóvel. As rotas são fixas e a página limita pedidos e navegação. O tráfego do APK final e o arranque offline continuam a exigir validação em dispositivo.
 - Verificação sem APK: `python3 scripts/test_android_policy.py -v`. O manifesto empacotado, o arranque offline do guia e a transferência por sistema/dispositivo são verificações distintas.
+
+- A estimativa opt-in de cadência é transitória na câmara: não inclui fotogramas brutos, imagens ou posições no histórico ou nos ficheiros exportados, e não acrescenta tráfego.

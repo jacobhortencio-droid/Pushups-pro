@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 enum PushUpPhase { unknown, top, descending, bottom, ascending }
 
+enum PushUpTrackedArm { left, right }
+
 /// What the detector observed, not a judgement of the person's form.
 enum PushUpFeedback {
   trackingUnclear,
@@ -20,12 +22,14 @@ class PushUpPoseSample {
   final double bodyDeviation;
   final double confidence;
   final DateTime at;
+  final PushUpTrackedArm? trackedArm;
 
   const PushUpPoseSample({
     required this.elbowAngle,
     required this.bodyDeviation,
     required this.confidence,
     required this.at,
+    this.trackedArm,
   });
 }
 
