@@ -436,3 +436,15 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   conhecido continuam no volume geral, histórico e CSV. Séries cujo
   total contradiz a sessão não entram no recorde de série. O índice e
   os formatos de armazenamento não mudam.
+
+### A07 — sinal visual de série concluída na pausa manual
+
+- Quando o toque atinge a meta de uma série intermédia, o descanso começa
+  imediatamente. A pausa mostra a série concluída, com um traço de 300 ms
+  em Flutter nativo (estático com movimento reduzido ou navegação acessível).
+- A pausa pedida a meio de uma série, a retoma de um rascunho e o HUD
+  da câmara não disparam a animação. Nada foi acrescentado ao registo de
+  treino, permissões, dependências ou ao relógio da pausa.
+- O teste de widget verifica a mensagem, a duração e o movimento reduzido,
+  com pausa explícita sem celebração e avanço normal da série.
+  Desempenho e TalkBack em Android físico continuam por validar.

@@ -87,6 +87,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
   int _elapsedSeconds = 0;
   int _restRemaining = 60;
   bool _isResting = false;
+  int? _restCompletedSeries;
   bool _isRunning = false;
   bool _cooldownActive = false;
   bool _cameraRouteActive = false;
@@ -324,6 +325,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
           _now().subtract(Duration(seconds: draft.elapsedSeconds));
       _isRunning = !draft.finishing;
       _isResting = !draft.finishing && restMs > 0;
+      _restCompletedSeries = null;
       _restRemaining = (restMs / 1000).ceil();
       _restDeadline =
           _isResting ? _now().add(Duration(milliseconds: restMs)) : null;
@@ -407,6 +409,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       _elapsedSeconds = 0;
       _restRemaining = _restDurationSeconds;
       _isResting = false;
+      _restCompletedSeries = null;
       _isRunning = false;
       _cooldownActive = false;
       _touchCounter.reset();
@@ -659,6 +662,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
         : _defaultRestSeconds;
     setState(() {
       _isResting = true;
+      // Only a live, goal-reaching manual set earns the visual cue. The
+      // restored draft and camera HUD never replay this presentation state.
+      _restCompletedSeries = afterSet &&
+              !_cameraRouteActive &&
+              _routine.sets.isNotEmpty &&
+              _completedSetsReps.last >= _routine.sets[_currentSetIndex - 1]
+          ? _currentSetIndex
+          : null;
       _restRemaining = duration;
       _restDeadline = _now().add(Duration(seconds: duration));
     });
@@ -708,6 +719,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     _restTimer = null;
     setState(() {
       _isResting = false;
+      _restCompletedSeries = null;
       _restDeadline = null;
     });
     final finishCameraRest = _onCameraRestFinished;
@@ -1262,6 +1274,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
         ),
         if (_isResting)
           _RestSurface(
+            completedSeries: _restCompletedSeries,
             time: _fmt(_restRemaining),
             detail: isRoutine
                 ? 'Próxima: Série ${_currentSetIndex + 1} (${sets[_currentSetIndex]} flexões)'
@@ -1389,7 +1402,62 @@ class _RepSurface extends StatelessWidget {
   }
 }
 
+/// A one-shot accent for entering a manual rest, not a timer or a blocker.
+class _CompletedSeriesMark extends StatelessWidget {
+  final int series;
+
+  const _CompletedSeriesMark({required this.series});
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
+    return Column(
+      children: [
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            'Série $series concluída',
+            textAlign: TextAlign.center,
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  color: AppColors.mint,
+                  fontWeight: FontWeight.w800,
+                ),
+          ),
+        ),
+        const SizedBox(height: 5),
+        ExcludeSemantics(
+          child: TweenAnimationBuilder<double>(
+            key: const ValueKey('completed-series-rail'),
+            tween: Tween(begin: reduceMotion ? 1.0 : 0.15, end: 1.0),
+            duration: reduceMotion
+                ? Duration.zero
+                : const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            builder: (context, width, child) => FractionallySizedBox(
+              widthFactor: reduceMotion ? 1.0 : width,
+              child: child,
+            ),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(colors: [
+                  AppColors.violet,
+                  AppColors.mint,
+                  AppColors.violet,
+                ]),
+                borderRadius: BorderRadius.circular(2),
+              ),
+              child: const SizedBox(height: 3),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _RestSurface extends StatelessWidget {
+  final int? completedSeries;
   final String time;
   final String detail;
   final VoidCallback onShorter;
@@ -1397,6 +1465,7 @@ class _RestSurface extends StatelessWidget {
   final VoidCallback onSkip;
 
   const _RestSurface({
+    required this.completedSeries,
     required this.time,
     required this.detail,
     required this.onShorter,
@@ -1431,6 +1500,10 @@ class _RestSurface extends StatelessWidget {
                               text: 'TEMPO DE PAUSA',
                               icon: Icons.timer_outlined,
                               accent: AppColors.violet),
+                          if (completedSeries case final series?) ...[
+                            const SizedBox(height: 10),
+                            _CompletedSeriesMark(series: series),
+                          ],
                           const SizedBox(height: 15),
                           FittedBox(
                             fit: BoxFit.scaleDown,

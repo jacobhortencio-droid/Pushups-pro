@@ -109,6 +109,10 @@ void main() {
     await workout.tap('+1 flexão');
     expect(workout.finishes, isEmpty);
     expect(find.text('TEMPO DE PAUSA'), findsOneWidget);
+    expect(find.text('Série 1 concluída'), findsOneWidget);
+    final rail = find.byKey(const ValueKey('completed-series-rail'));
+    expect(tester.widget<TweenAnimationBuilder<double>>(rail).duration,
+        const Duration(milliseconds: 300));
     await workout.advance(const Duration(seconds: 4));
     await workout.tap('Pular Pausa');
     await workout.tap('+1 flexão');
@@ -142,6 +146,27 @@ void main() {
       await workout.close();
     },
   );
+
+  testWidgets(
+      'a pausa manual não celebra série incompleta e respeita motion reduzido',
+      (tester) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final workout = _Workout(tester);
+    await workout.show([2, 2]);
+    await workout.tap('+1 flexão');
+    await workout.tap('Pausa');
+    expect(find.text('Série 1 concluída'), findsNothing);
+    await workout.tap('Pular Pausa');
+    await workout.advance(const Duration(milliseconds: 650));
+    await workout.tap('+1 flexão');
+    expect(find.text('Série 1 concluída'), findsOneWidget);
+    final rail = find.byKey(const ValueKey('completed-series-rail'));
+    expect(tester.widget<TweenAnimationBuilder<double>>(rail).duration,
+        Duration.zero);
+    await workout.close();
+  });
 
   testWidgets('ajustes de pausa alteram o prazo e não apenas o texto', (
     tester,
