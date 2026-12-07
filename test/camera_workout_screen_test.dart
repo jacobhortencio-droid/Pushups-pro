@@ -460,6 +460,85 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  for (final delayOpening in [true, false]) {
+    testWidgets(
+        'interrupção depois do prazo da pausa exige retoma manual: abertura pendente=$delayOpening',
+        (tester) async {
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      if (delayOpening) camera.secondInitialization = Completer<void>();
+      const routine = PushUpRoutine(
+        id: 'camera_interruption',
+        name: 'Duas séries',
+        sets: [1, 2],
+        restSeconds: 60,
+        description: '',
+      );
+      var clock = DateTime.utc(2026, 12, 7);
+      var angle = 172.0;
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        detectorChannel,
+        (call) async => call.method == 'vision#startPoseDetector'
+            ? [_sidePose(angle)]
+            : null,
+      );
+      final feedback = _ReadyFeedback();
+      final finished = <List<int>>[];
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+          body: WorkoutScreen(
+            activeRoutine: routine,
+            routines: const [routine],
+            settings: AppSettings(countingMode: CountingMode.camera),
+            feedback: feedback,
+            onSelectRoutine: (_) {},
+            onFinishWorkout: (sets, _, __) => finished.add(sets),
+            clock: () => clock,
+          ),
+        ),
+      ));
+      await tester.tap(find.text('Contar com câmara'));
+      await tester.pumpAndSettle();
+
+      Future<void> rep(int id) async {
+        for (final value in [172.0, 90.0, 172.0]) {
+          await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 175)));
+          angle = value;
+          camera.emitFrame(id);
+          await tester.pumpAndSettle();
+        }
+      }
+
+      await rep(1);
+      expect(find.text('Série 1 concluída · 1 flexão'), findsOneWidget);
+      clock = clock.add(const Duration(seconds: 60));
+      await tester.pump(const Duration(seconds: 60));
+      await tester.pumpAndSettle();
+      expect(camera.openedIds, [1, 2]);
+      expect(feedback.readyAlerts, 0);
+      // The previous build still shows the new camera segment when these
+      // events arrive. It must not reactivate based on that stale widget.
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      camera.secondInitialization?.complete();
+      await tester.pumpAndSettle();
+      expect(camera.openedIds, [1, 2]);
+      expect(camera.disposedIds, [1, 2]);
+      expect(find.text('Pausa concluída'), findsOneWidget);
+      expect(find.text('Série 1 concluída · 1 flexão'), findsOneWidget);
+      expect(feedback.readyAlerts, 0);
+      expect(finished, isEmpty);
+      await tester.tap(find.text('Iniciar próxima série com câmara'));
+      await tester.pumpAndSettle();
+      expect(camera.streamingIds.last, 3);
+      expect(find.text('Série 2 de 2 · 0 / 2 repetições'), findsOneWidget);
+      await rep(3);
+      expect(find.text('Série 2 de 2 · 1 / 2 repetições'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
+
   for (final ending in ['elapsed', 'skip', 'interrupted']) {
     testWidgets(
         'sem retoma automática: pausa $ending respeita o aviso e a lente',

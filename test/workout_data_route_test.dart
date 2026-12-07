@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -26,6 +27,22 @@ class _FailingTrainingStore extends StorageService {
       throw StateError('falha de escrita simulada');
     }
     await super.saveTrainingState(state);
+  }
+}
+
+class _InterruptedTrainingSave extends StorageService {
+  _InterruptedTrainingSave({required this.historyWritten});
+
+  final bool historyWritten;
+  final reached = Completer<void>();
+  final release = Completer<void>();
+
+  @override
+  Future<void> saveTrainingState(TrainingState state) async {
+    if (historyWritten) await super.saveTrainingState(state);
+    reached.complete();
+    await release.future;
+    if (!historyWritten) throw StateError('gravação interrompida');
   }
 }
 
@@ -81,6 +98,48 @@ void main() {
     tester.view.physicalSize = const Size(420, 1280);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
+  }
+
+  for (final historyWritten in [false, true]) {
+    testWidgets(
+        'reconstruir durante finalização preserva sessão e XP: histórico escrito=$historyWritten',
+        (tester) async {
+      tallScreen(tester);
+      final interrupted =
+          _InterruptedTrainingSave(historyWritten: historyWritten);
+      final drafts = SharedPreferencesWorkoutDraftStore();
+      await _open(tester, storage: interrupted, drafts: drafts);
+      await _nav(tester, Icons.touch_app);
+      await _tapText(tester, '+1 flexão');
+      final finalize = find.text('Finalizar');
+      await tester.ensureVisible(finalize);
+      await tester.tap(finalize);
+      await tester.pump();
+      expect(interrupted.reached.isCompleted, isTrue);
+      final pending = (await drafts.load())!;
+      expect(pending.finishing, isTrue);
+      expect(pending.resultSets, [1]);
+
+      // Destroy the screen before its continuation can clear the draft.
+      await _close(tester);
+      interrupted.release.complete();
+      await tester.pump();
+      expect((await drafts.load())!.sessionId, pending.sessionId);
+      final before = await StorageService().loadTrainingState();
+      expect(before.history.length, historyWritten ? 1 : 0);
+      expect(before.gamification.xp, historyWritten ? 10 : 0);
+
+      await _open(tester, drafts: drafts);
+      await _tapText(tester, 'Verificar treino');
+      expect((await drafts.load())!.sessionId, pending.sessionId);
+      await _tapText(tester, 'Concluir gravação');
+      final after = await StorageService().loadTrainingState();
+      expect(after.history.single.id, pending.sessionId);
+      expect(after.history.single.setsCompleted, [1]);
+      expect(after.gamification.xp, 10);
+      expect(await drafts.load(), isNull);
+      await _close(tester);
+    });
   }
 
   testWidgets('retoma verificação depois de guardar treino sem repetir XP',

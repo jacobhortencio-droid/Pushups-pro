@@ -96,8 +96,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool _cooldownActive = false;
   bool _cameraRouteActive = false;
   VoidCallback? _refreshCameraRoute;
+  VoidCallback? _interruptCameraRest;
   ValueChanged<bool>? _onCameraRestFinished;
-  bool _cameraRestInterrupted = false;
 
   bool get _cameraForeground {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
@@ -194,12 +194,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed &&
-        _isResting &&
-        _cameraRouteActive) {
-      // A delayed timer must not turn the lens back on when the user returns.
-      _cameraRestInterrupted = true;
-      _refreshCameraRoute?.call();
+    if (state != AppLifecycleState.resumed) {
+      _interruptCameraRest?.call();
     }
     if (state != AppLifecycleState.resumed &&
         !_mustResolveDraft &&
@@ -516,6 +512,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
     var autoResume = true; // Applies only to this deliberately opened route.
     var segment = 0;
     var waitingForStartPose = false;
+    var automaticStartPending = false;
+    var cameraRestInterrupted = false;
     final generation = widget.draftGeneration;
     final ui = ValueNotifier((
       progress: _cameraProgress(),
@@ -533,7 +531,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
         restSeconds: _isResting ? _restRemaining : null,
         completedReps: _completedSetsReps.lastOrNull,
         autoResume: autoResume,
-        restInterrupted: _cameraRestInterrupted,
+        restInterrupted: cameraRestInterrupted,
       );
     }
 
@@ -547,6 +545,9 @@ class WorkoutScreenState extends State<WorkoutScreen>
               _isResting ||
               _mustResolveDraft) {
             return;
+          }
+          if (result.readyAtTop || result.repCompleted) {
+            automaticStartPending = false;
           }
           if (waitingForStartPose && result.readyAtTop) {
             waitingForStartPose = false;
@@ -563,7 +564,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
           }
           if (_isResting) {
             betweenSets = true;
-            _cameraRestInterrupted = !_cameraForeground;
+            cameraRestInterrupted = !_cameraForeground;
             // Discard any final in-flight result from this camera segment.
             segment++;
           }
@@ -581,9 +582,10 @@ class WorkoutScreenState extends State<WorkoutScreen>
         !_mustResolveDraft &&
         widget.draftGeneration == generation;
 
-    bool resumeNextSegment() {
+    bool resumeNextSegment({bool automatic = false}) {
       if (!canStartNextSegment()) return false;
       betweenSets = false;
+      automaticStartPending = automatic;
       waitingForStartPose = true;
       onPoseResult = forSegment(segment);
       refresh();
@@ -591,9 +593,23 @@ class WorkoutScreenState extends State<WorkoutScreen>
     }
 
     _refreshCameraRoute = refresh;
+    _interruptCameraRest = () {
+      if (automaticStartPending) {
+        // Expiry is not permission to reopen after the app loses focus.
+        // Also retire results queued for the abandoned automatic segment.
+        automaticStartPending = false;
+        waitingForStartPose = false;
+        betweenSets = true;
+        segment++;
+      } else if (!betweenSets) {
+        return;
+      }
+      cameraRestInterrupted = true;
+      refresh();
+    };
     _onCameraRestFinished = (timerElapsed) {
-      if (!_cameraRestInterrupted && canStartNextSegment()) {
-        if (autoResume && resumeNextSegment()) return;
+      if (!cameraRestInterrupted && canStartNextSegment()) {
+        if (autoResume && resumeNextSegment(automatic: true)) return;
         // With auto-resume deliberately off, this signals the rest deadline,
         // not camera readiness. Manual reopening still waits for a valid top.
         if (!autoResume && timerElapsed) {
@@ -620,7 +636,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                     autoResume = value;
                     refresh();
                   },
-                  onStart: resumeNextSegment,
+                  onStart: () => resumeNextSegment(),
                 )
               : null;
           return widget.cameraBuilder
@@ -629,6 +645,11 @@ class WorkoutScreenState extends State<WorkoutScreen>
                 onPoseResult: onPoseResult,
                 progress: state.progress,
                 pausedContent: pausedContent,
+                canActivate: () =>
+                    mounted &&
+                    _cameraForeground &&
+                    !betweenSets &&
+                    widget.draftGeneration == generation,
                 startWithFraming: startWithFraming,
                 suggestedDescentSeconds:
                     _routine.id == PushUpChallenge.tempoRoutine.id
@@ -642,6 +663,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
       await navigator.push(route);
     } finally {
       _refreshCameraRoute = null;
+      _interruptCameraRest = null;
       _onCameraRestFinished = null;
       if (mounted) setState(() => _cameraRouteActive = false);
       // The route can still be visible during its exit transition.

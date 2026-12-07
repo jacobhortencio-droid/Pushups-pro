@@ -716,3 +716,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   do intervalo manual, rejeições que não avançam o relógio de admissão e
   a reposição do controlador após limpar a sessão.
 - Não é uma alteração do detetor nem uma medição de precisão em Android.
+
+
+## Evidência de fase: interrupção no limite entre pausa e treino
+
+- Antes da correção, alternar para segundo plano e regressar depois de
+  acabar a pausa abria uma terceira instância da câmara, mesmo antes de
+  reconhecer a posição inicial da segunda série. Reproduzido com o
+  controlador simulado já inicializado e com a inicialização pendente.
+- Agora, perder o foco nesse intervalo invalida a tentativa automática
+  e exige confirmação para iniciar a segunda série. Retomar conserva
+  a primeira série. Nenhum fotograma é gravado por este fluxo.
+- A reconstrução da interface antes de guardar o histórico e depois
+  de o guardar, mas antes de limpar o rascunho, preserva a sessão e
+  contabiliza XP uma única vez após confirmação. Fluidez da lente e
+  durabilidade após terminar o processo Android ainda exigem aparelho.

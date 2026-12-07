@@ -10,3 +10,5 @@ O guia 3D Android usa uma única WebView opcional com documentos e modelos empac
 A estimativa opt-in de cadência observa amostras da câmara e transições já decididas pelo contador; não condiciona o treino. A janela transitória guarda apenas tempos e contadores e invalida-se em descontinuidades. O guia visual, a estimativa e o registo do treino não partilham lógica de aceitação.
 
 A política de admissão de repetições no Dart está separada em `RepInputController`. Ela recebe um instante da sessão e mantém a janela de troca de origem e o bloqueio de toque. O ecrã decide se o treino está em pausa ou se a origem ativa é a câmara; o detetor decide se o movimento foi completo. A política não escreve dados, não fala com a câmara e não altera etapas nem séries.
+
+A autorização da retoma automática da lente termina se a app perder o foco antes de reconhecer a posição inicial da série seguinte. A rota muda imediatamente a autorização e invalida resultados dessa abertura; a câmara consulta a autorização antes de abrir ou aceitar fotogramas, mesmo antes de a interface redesenhar.

@@ -96,6 +96,9 @@ class CameraWorkoutScreen extends StatefulWidget {
   /// Non-null while waiting between sets. The route stays open, but the
   /// camera and inference are stopped until the workout route resumes it.
   final Widget? pausedContent;
+
+  /// Synchronous gate for lifecycle events arriving before the next build.
+  final bool Function()? canActivate;
   final int suggestedDescentSeconds;
   final bool startWithFraming;
   @visibleForTesting
@@ -106,6 +109,7 @@ class CameraWorkoutScreen extends StatefulWidget {
     required this.onPoseResult,
     this.progress,
     this.pausedContent,
+    this.canActivate,
     this.suggestedDescentSeconds = 2,
     this.startWithFraming = false,
     this.frameElapsed,
@@ -189,8 +193,14 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         options: PoseDetectorOptions(mode: PoseDetectionMode.stream),
       );
 
+  bool get _canActivate => widget.canActivate?.call() ?? true;
+
   bool _isCurrent(int generation) =>
-      mounted && !_disposed && _foreground && generation == _generation;
+      mounted &&
+      !_disposed &&
+      _foreground &&
+      generation == _generation &&
+      _canActivate;
 
   void _enqueueCameraOperation(Future<void> Function() operation) {
     _cameraOperations = _cameraOperations.then((_) => operation()).catchError((
@@ -203,7 +213,12 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _resumeCamera() {
-    if (_foreground || _disposed || widget.pausedContent != null) return;
+    if (_foreground ||
+        _disposed ||
+        widget.pausedContent != null ||
+        !_canActivate) {
+      return;
+    }
     _foreground = true;
     _setScreenAwake(true);
     final generation = ++_generation;
