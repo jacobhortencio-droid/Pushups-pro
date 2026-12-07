@@ -1,4 +1,4 @@
-"""Validate the packaged incline and wall guides without Blender, Android or network."""
+"""Validate the packaged incline, wall and knee guides without Blender, Android or network."""
 import json
 import math
 from pathlib import Path
@@ -131,6 +131,47 @@ class WallGuideTest(GuideTestBase, unittest.TestCase):
         self.assertGreater(heads[30][0] - heads[0][0], .16)
         # Conservative bound for the stylised head, including face details.
         self.assertLess(max(h[0] for h in heads) + .14, 1.14)
+        self.assertLess(math.dist(heads[0], heads[-1]), 2e-5)
+
+
+class KneeGuideTest(GuideTestBase, unittest.TestCase):
+    asset = "push_up_knees.glb"
+
+    def test_local_clip_contacts_and_controlled_motion(self):
+        self.assert_no_external_resources()
+        self.assertLess(self.size, 230 * 1024)
+        clip, = self.doc["animations"]
+        self.assertEqual(clip["name"], "KneePushUp")
+        self.assertGreater(len(clip["channels"]), 25)
+        targets = {c["target"]["node"] for c in clip["channels"]}
+
+        for side in ("L", "R"):
+            palm_i, palm = self.nodes[f"Palm_{side}"]
+            self.assertNotIn(palm_i, targets)
+            self.assertNotIn(self.nodes[f"Shoe_{side}"][0], targets)
+            self.assertAlmostEqual(palm["translation"][1] - palm["scale"][1],
+                                   0, places=6)
+            knee_i, knee = self.nodes[f"Knee_{side}"]
+            self.assertAlmostEqual(knee["translation"][1] - knee["scale"][1],
+                                   .02, places=6)
+            self.assertNotIn(knee_i, targets)
+            self.assertNotIn(self.nodes[f"Calf_{side}"][0], targets)
+
+            ts_f, fore = self._channel(f"Forearm_{side}", "translation", 3)
+            ts_e, elbows = self._channel(f"Elbow_{side}", "translation", 3)
+            self.assertEqual(ts_f, ts_e)
+            self.assertEqual(len(ts_f), 61)
+            self.assertAlmostEqual(ts_f[-1][0] - ts_f[0][0], 2.5, places=5)
+            p = palm["translation"]
+            wrist = [p[0] - .04, p[1] + .017, p[2]]
+            for midpoint, elbow in zip(fore, elbows):
+                actual = [2*c-e for c, e in zip(midpoint, elbow)]
+                self.assertLess(math.dist(wrist, actual), 2e-5)
+
+        _, hip = self._channel("Pelvis", "translation", 3)
+        _, heads = self._channel("Head", "translation", 3)
+        self.assertGreater(hip[0][1] - hip[30][1], .09)
+        self.assertGreater(heads[0][1] - heads[30][1], .27)
         self.assertLess(math.dist(heads[0], heads[-1]), 2e-5)
 
 

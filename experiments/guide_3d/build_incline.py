@@ -1,4 +1,4 @@
-"""Build the original incline or wall guide with Blender 4.3.
+"""Build the original incline, wall or knee guide with Blender 4.3.
 
 blender -b --factory-startup --disable-autoexec --python-exit-code 1 \
   --python experiments/guide_3d/build_incline.py -- assets/models/push_up_incline.glb
@@ -14,8 +14,11 @@ args = sys.argv[sys.argv.index("--") + 1:]
 is_wall = "--wall" in args
 if is_wall:
     args.remove("--wall")
-if len(args) not in (1, 2):
-    raise SystemExit("Expected [--wall] output.glb and optionally preview.png")
+is_knees = "--knees" in args
+if is_knees:
+    args.remove("--knees")
+if (is_wall and is_knees) or len(args) not in (1, 2):
+    raise SystemExit("Expected [--wall | --knees] output.glb [preview.png]")
 output = Path(args[0]).resolve()
 if output.suffix != ".glb":
     raise ValueError("Expected a .glb output")
@@ -153,7 +156,10 @@ def link(ob, a, b, rx, ry=None):
 
 # Coordinates are pedagogical model units, not anthropometric requirements.
 TOP = .49
-if is_wall:
+if is_knees:
+    primitive("Ground", floor_mat, "bevel", (.66, 0, -.028), (.99, .60, .028))
+    primitive("Knee mat", pad, "bevel", (.37, 0, .010), (.23, .32, .010))
+elif is_wall:
     primitive("Vertical support", worktop, "bevel",
               (1.20, 0, .89), (.06,.52,.89))
     primitive("Ground", floor_mat, "bevel", (.61, 0, -.028), (.72,.59,.028))
@@ -182,7 +188,21 @@ arms, legs = {}, {}
 for sign, side in ((-1, "L"), (1, "R")):
     # Geometry-bearing contact points do not receive animation channels.
     y = sign*.235
-    if is_wall:
+    if is_knees:
+        primitive("Palm_" + side, skin, location=(1.175, y, .030),
+                  scale=(.072, .044, .030))
+        for digit, dy in enumerate((-.030, -.010, .010, .030)):
+            reach = (.039, .051, .048, .038)[digit]
+            primitive("Finger", skin, location=(1.222, y+dy, .015),
+                      scale=(reach, .011, .015))
+        primitive("Thumb", skin, location=(1.177, y-sign*.040, .018),
+                  scale=(.036, .014, .018))
+        sy = sign*.120
+        primitive("Shoe_" + side, dark, location=(-.125, sy, .115),
+                  scale=(.116, .055, .043))
+        primitive("Shoe sole", sole, location=(-.132, sy, .086),
+                  scale=(.116, .060, .014))
+    elif is_wall:
         primitive("Palm_" + side, skin, location=(1.110,y,1.26),
                   scale=(.030,.044,.072))
         for digit, dy in enumerate((-.030,-.010,.010,.030)):
@@ -223,7 +243,9 @@ for sign, side in ((-1, "L"), (1, "R")):
         ("Thigh", skin), ("Shorts leg", dark), ("Calf", skin),
         ("Knee", skin), ("Sock", sole),
     ])
-    animated.extend((*arms[sign], *legs[sign]))
+    # For the kneeling variant the calf, knee and sock are fixed in space.
+    moving_leg = legs[sign][:2] if is_knees else legs[sign]
+    animated.extend((*arms[sign], *moving_leg))
 
 
 def elbow_for(shoulder, wrist, sign):
@@ -245,7 +267,12 @@ def elbow_for(shoulder, wrist, sign):
 
 for frame in range(1, LAST + 1):
     depth = .5 - .5 * math.cos(2 * math.pi * (frame - 1)/(LAST - 1))
-    if is_wall:
+    if is_knees:
+        heel_axis = Vector((.37, 0, .076))
+        dz = .498 - .245*depth
+        span = .84
+        shoulder = heel_axis + Vector((math.sqrt(span**2 - dz**2), 0, dz))
+    elif is_wall:
         heel_axis = Vector((.09, 0, .09))
         sx = .56 + .22*depth
         span = 1.42
@@ -257,7 +284,7 @@ for frame in range(1, LAST + 1):
         shoulder = heel_axis + Vector((math.sqrt(span**2 - dz**2), 0, dz))
 
     direction = (shoulder - heel_axis).normalized()
-    hip = heel_axis.lerp(shoulder, .62)
+    hip = heel_axis.lerp(shoulder, .425 if is_knees else .62)
     head = shoulder + direction*.205 + Vector((.018, 0, .024))
     link(parts["Torso"], hip + direction*.045, shoulder + direction*.025,
          .123, .153)
@@ -270,7 +297,8 @@ for frame in range(1, LAST + 1):
         (0, 1, 0), .12 - depth*.02 if is_wall else .42 - depth*.12)
     for sign in (-1, 1):
         shoulder_joint = shoulder + Vector((0, sign*.163, 0))
-        wrist = Vector((1.07, sign*.235, 1.24) if is_wall
+        wrist = Vector((1.135, sign*.235, .047) if is_knees
+                       else (1.07, sign*.235, 1.24) if is_wall
                        else (1.49, sign*.235, TOP+.047))
         elbow = elbow_for(shoulder_joint, wrist, sign)
         upper, lower, joint, sleeve, trim = arms[sign]
@@ -283,6 +311,9 @@ for frame in range(1, LAST + 1):
         leg_start = hip + Vector((0, sign*.097, 0))
         ankle = heel_axis + Vector((0, sign*.120, 0))
         knee_position = leg_start.lerp(ankle, .51) + Vector((0, 0, .017))
+        if is_knees:
+            ankle = Vector((-.048, sign*.12, .12))
+            knee_position = heel_axis + Vector((0, sign*.137, 0))
         thigh, shorts, shin, knee, sock = legs[sign]
         link(thigh, leg_start, knee_position, .066)
         link(shorts, leg_start, leg_start.lerp(knee_position,.65), .083)
@@ -301,7 +332,8 @@ bpy.ops.export_scene.gltf(
     filepath=str(output),
     export_format="GLB",
     export_animation_mode="ACTIVE_ACTIONS",
-    export_nla_strips_merged_animation_name=("WallPushUp" if is_wall
+    export_nla_strips_merged_animation_name=("KneePushUp" if is_knees
+                                             else "WallPushUp" if is_wall
                                              else "InclinePushUp"),
     export_frame_range=True,
     export_force_sampling=True,
@@ -319,7 +351,7 @@ if len(args) == 2:
 
     bpy.ops.object.camera_add()
     scene.camera = bpy.context.object
-    target = (.66, 0, .88) if is_wall else (.96, 0, .47)
+    target = (.66, 0, .35) if is_knees else (.66, 0, .88) if is_wall else (.96, 0, .47)
     look_at(scene.camera, (-1.4, -4.1, 2.1) if is_wall else (2.65, -4, 2.55), target)
     scene.camera.data.type = "ORTHO"
     scene.camera.data.ortho_scale = 3.45 if is_wall else 2.75

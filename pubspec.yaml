@@ -43,5 +43,6 @@ flutter:
     - assets/models/push_up.glb
     - assets/models/push_up_incline.glb
     - assets/models/push_up_wall.glb
+    - assets/models/push_up_knees.glb
     - assets/guide/
     - assets/artwork/flex-hero.webp.b64

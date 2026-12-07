@@ -519,3 +519,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   incorporados. Verificação do motor WebView em Android físico, arranque
   em modo avião e desempenho no aparelho ainda pendentes. Não foi
   produzido APK intercalar.
+
+### B09 — demonstração com apoio nos joelhos
+
+- A quarta variante usa um clip próprio de 2,5 s, com os joelhos no
+  tapete e as palmas no chão. O boneco é ilustrativo; a câmara
+  continua a não contar automaticamente as três variantes.
+- O mesmo gerador constrói os modelos estilizados do apoio elevado,
+  da parede e dos joelhos (`--knees`, Blender 4.3.2). A clássica conserva
+  o seu modelo original.
+- Validação: continuidade do contacto dos pulsos em 61 amostras,
+  joelhos estacionários durante a descida, clip autocontido e interface
+  com as quatro escolhas a 320 dp/200% de fonte. O render Blender
+  destina-se à revisão visual; falta verificar a WebView Android
+  instalada, TalkBack e fluidez num aparelho real. Sem APK intercalar.

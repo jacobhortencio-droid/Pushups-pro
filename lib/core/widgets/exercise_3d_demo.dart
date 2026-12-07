@@ -39,6 +39,15 @@ enum _GuideModel {
     diagonal: (theta: -30, phi: 73, radius: 115),
     cue:
         'Mantém as palmas na parede e os pés no chão. Repara como o corpo se aproxima da parede em bloco.',
+  ),
+  knees(
+    'Nos joelhos',
+    'assets/models/push_up_knees.glb',
+    'KneePushUp',
+    side: (theta: 0, phi: 82, radius: 108),
+    diagonal: (theta: 30, phi: 65, radius: 112),
+    cue:
+        'Apoia os joelhos no tapete. Vê como os ombros e a anca descem juntos sem deslocar mãos nem joelhos.',
   );
 
   const _GuideModel(this.label, this.asset, this.clip,

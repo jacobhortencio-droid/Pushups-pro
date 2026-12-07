@@ -291,6 +291,17 @@ void main() {
     await press(find.text('Ver uma repetição'));
     expect(controller.commands.last, ('WallPushUp', 1));
     expect(find.textContaining('Mantém as palmas na parede'), findsOneWidget);
+
+    await press(find.widgetWithText(ChoiceChip, 'Nos joelhos'));
+    expect(viewport, findsNothing);
+    await press(find.text('Abrir demonstração 3D'));
+    expect(assets.last, 'assets/models/push_up_knees.glb');
+    loaded();
+    await tester.pump();
+    expect(controller.commands.last, (0.0, 82.0, 108.0));
+    await press(find.text('Ver uma repetição'));
+    expect(controller.commands.last, ('KneePushUp', 1));
+    expect(find.textContaining('Apoia os joelhos no tapete'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 }
