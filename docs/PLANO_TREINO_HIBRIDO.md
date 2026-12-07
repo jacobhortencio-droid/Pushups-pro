@@ -2,6 +2,8 @@
 
 **Estado:** plano de produto e arquitetura; ainda não é funcionalidade instalada. Base Flexões Pro `22496048c04a6f6a8d13b647d6a5272ad9d039d7`. Referência GymMane `363ff5e5a56169bdf5335bb75b16c151aa69258f`.
 
+**Primeiro incremento:** o motor em `lib/models/hybrid_session.dart` distingue blocos, pausa com relógio monotónico, recusa comandos antigos e regista cada resultado em memória. O circuito ainda não tem interface, armazenamento, integração Android nem APK.
+
 ## Decisão de produto
 
 Evoluir a aplicação que já existe, sem mudar por agora o nome, ID do pacote, assinatura ou canal de atualização. Um treino híbrido é **uma sessão com blocos de força e corda**, não duas apps ou dois separadores sem relação. Manter o percurso rápido para quem só quer fazer flexões. Treinar e consultar o histórico sem ligação; não confundir isto com ausência de rede em builds com atualizador. Não criar conta, backend, telemetria ou sincronização para este percurso.

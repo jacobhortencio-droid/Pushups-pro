@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Treino híbrido: introduzido o motor Dart de circuitos de força, corda, isometria e descanso. Ainda sem interface ou gravação híbrida e sem alterações aos treinos existentes.
+
 - Assinatura da distribuição Android opt-in exige ID estável, chave fora do projeto e impressão digital correspondente; não recorre à assinatura debug. O teste Flutter reabre a fixture com preferências persistidas e verifica que o rascunho só é concluído uma vez.
 
 - Canal Android opt-in: descarregar e instalar por ações separadas. O Android verifica a assinatura e confirma a instalação; a compilação padrão permanece sem a permissão. Ainda sem publicação nem teste físico de atualização.
