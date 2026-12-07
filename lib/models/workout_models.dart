@@ -470,6 +470,8 @@ class TrainingPlan {
 class PushUpChallenge {
   static const variantExplorerId = 'variant_explorer';
   static const sevenDayStreakId = 'seven_day_streak';
+  static const hundredWeekId = 'hundred_week';
+  static const hundredWeekGoal = 100;
 
   static int countPracticedVariants(Iterable<WorkoutRecord> history) {
     final variants = <PushUpVariant>{};
@@ -509,6 +511,29 @@ class PushUpChallenge {
     return longest;
   }
 
+  /// The best total from one Monday–Sunday civil week. This measures
+  /// recorded volume, not technique, and uses the workout's original day.
+  static int bestRecordedWeek(
+    Iterable<WorkoutRecord> history, {
+    required DateTime today,
+  }) {
+    final cutoff = DateTime.utc(today.year, today.month, today.day);
+    final byMonday = <DateTime, int>{};
+    var best = 0;
+    for (final workout in history) {
+      if (workout.totalReps <= 0) continue;
+      final day = WorkoutAttribution.parseDay(workout.dateISO);
+      if (day == null || day.isAfter(cutoff)) continue;
+      final monday = day.subtract(
+        Duration(days: day.weekday - DateTime.monday),
+      );
+      final total = (byMonday[monday] ?? 0) + workout.totalReps;
+      byMonday[monday] = total;
+      if (total > best) best = total;
+    }
+    return best;
+  }
+
   ({int achieved, int goal})? progress(
     Iterable<WorkoutRecord> history, {
     required DateTime today,
@@ -521,6 +546,10 @@ class PushUpChallenge {
         sevenDayStreakId => (
             achieved: longestRecordedStreak(history, today: today),
             goal: days,
+          ),
+        hundredWeekId => (
+            achieved: bestRecordedWeek(history, today: today),
+            goal: hundredWeekGoal,
           ),
         _ => null,
       };
@@ -726,10 +755,10 @@ const List<PushUpChallenge> kPushUpChallenges = [
       nutritionTip:
           'Não treines em défice agressivo; uma rotina sustentável vence a pressa.'),
   PushUpChallenge(
-      id: 'hundred_week',
-      title: '100 com qualidade',
-      subtitle: 'Acumula 100 repetições na semana, em séries confortáveis.',
-      target: '100 repetições/semana',
+      id: PushUpChallenge.hundredWeekId,
+      title: '100 flexões numa semana',
+      subtitle: 'Soma os treinos guardados de segunda a domingo.',
+      target: '100 repetições na mesma semana',
       days: 7,
       hydrationTip:
           'Usa a meta diária da aba Guia como referência, ajustada ao teu contexto.',

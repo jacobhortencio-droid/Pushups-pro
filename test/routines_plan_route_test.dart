@@ -33,6 +33,87 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('meta semanal usa segunda a domingo e recompensa uma vez', (
+    tester,
+  ) async {
+    setViewport(tester);
+    SharedPreferences.setMockInitialValues({});
+    WorkoutRecord workout(String id, String day, int reps) => WorkoutRecord(
+          id: id,
+          dateISO: day,
+          routineName: 'Treino $id',
+          setsCompleted: [reps],
+          totalReps: reps,
+          durationSec: 60,
+          bodyPart: 'queixo',
+        );
+
+    final sunday = workout('domingo', '2021-01-03', 55);
+    final monday = workout('segunda', '2021-01-04', 55);
+    final next = workout('quarta', '2021-01-06', 45);
+    expect(
+      PushUpChallenge.bestRecordedWeek([
+        monday,
+        sunday,
+        next,
+      ], today: DateTime(2021, 1, 4)),
+      55,
+    );
+    expect(
+      PushUpChallenge.bestRecordedWeek([
+        workout('ano anterior', '2020-12-31', 45),
+        sunday,
+        workout('data inválida', '2021-02-30', 90),
+        workout('zero', '2021-01-03', 0),
+      ], today: DateTime(2021, 3, 1)),
+      100,
+    );
+
+    final history = [monday, sunday];
+    final storage = StorageService();
+    final state = TrainingState(
+      history: history,
+      natalDone: {'5_manha': true},
+      gamification: GamificationState(xp: 20),
+    );
+    final card = find.byKey(const ValueKey(PushUpChallenge.hundredWeekId));
+    final claim = find.descendant(
+      of: card,
+      matching: find.widgetWithText(OutlinedButton, 'Concluir desafio'),
+    );
+    Future<void> showChallenge() async {
+      await showHome(tester);
+      await tester.scrollUntilVisible(find.text('Desafios pessoais'), 220);
+      await tap(tester, find.text('Desafios pessoais'));
+      await tester.scrollUntilVisible(card, 200);
+    }
+
+    await storage.saveTrainingState(state);
+    await showChallenge();
+    expect(find.text('Melhor semana: 55 flexões · Meta: 100'), findsOneWidget);
+    expect(tester.widget<OutlinedButton>(claim).onPressed, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+
+    history.add(next);
+    await storage.saveTrainingState(state);
+    await showChallenge();
+    expect(find.text('Melhor semana: 100 flexões · Meta: 100'), findsOneWidget);
+    final claimOnce = tester.widget<OutlinedButton>(claim).onPressed!;
+    claimOnce();
+    claimOnce();
+    await tester.pumpAndSettle();
+    final saved = await storage.loadTrainingState();
+    expect(saved.gamification.completedChallengeIds, {
+      PushUpChallenge.hundredWeekId,
+    });
+    expect(saved.gamification.xp, 120);
+    expect(saved.natalDone, {'5_manha': true});
+    expect(
+      find.descendant(of: card, matching: find.text('Concluído')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('sequência confirma dias, restauro e eliminação antes de premiar',
       (tester) async {
     setViewport(tester);

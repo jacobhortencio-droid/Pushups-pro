@@ -386,3 +386,14 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   mostrar o cartão e outra vez dentro da gravação serializada, de modo
   que apagar um treino antes de concluir não deixa usar uma ação antiga.
   Conquistas já guardadas permanecem. Não altera Natal nem Fundação.
+
+### B06 — 100 flexões na mesma semana
+
+- A meta é de volume registado, não de qualidade técnica: o melhor
+  total de uma semana civil (segunda a domingo) deve atingir 100.
+  Usa o dia de treino guardado e ignora datas inválidas ou futuras.
+  Sessões distintas no mesmo dia contam para o volume.
+- A interface e a atribuição explícita e idempotente de XP usam o
+  mesmo cálculo. Não se somam semanas diferentes, não há expiração
+  do direito de reclamar uma meta passada, e as conquistas anteriores
+  não são revogadas. Não altera o Desafio de Natal nem a Fundação.

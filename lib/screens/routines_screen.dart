@@ -469,7 +469,6 @@ class _ChallengeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final status = progress;
-    final tracksVariants = challenge.id == PushUpChallenge.variantExplorerId;
     final canComplete =
         !completed && (status == null || status.achieved >= status.goal);
     return Padding(
@@ -515,14 +514,25 @@ class _ChallengeCard extends StatelessWidget {
             ),
             if (status != null && !completed) ...[
               const SizedBox(height: 6),
-              Text(tracksVariants
-                  ? '${status.achieved} de ${status.goal} variantes praticadas'
-                  : 'Melhor sequência: ${status.achieved} de ${status.goal} dias'),
-              if (!canComplete) ...[
+              Text(switch (challenge.id) {
+                PushUpChallenge.variantExplorerId =>
+                  '${status.achieved} de ${status.goal} variantes praticadas',
+                PushUpChallenge.hundredWeekId =>
+                  'Melhor semana: ${status.achieved} flexões · Meta: ${status.goal}',
+                _ =>
+                  'Melhor sequência: ${status.achieved} de ${status.goal} dias',
+              }),
+              if (!canComplete &&
+                  challenge.id == PushUpChallenge.variantExplorerId) ...[
                 const SizedBox(height: 4),
-                Text(tracksVariants
-                    ? 'Várias sessões do mesmo apoio contam uma vez.'
-                    : 'Várias sessões no mesmo dia contam como um só dia.'),
+                const Text('Várias sessões do mesmo apoio contam uma vez.'),
+              ],
+              if (!canComplete &&
+                  challenge.id == PushUpChallenge.sevenDayStreakId) ...[
+                const SizedBox(height: 4),
+                const Text(
+                  'Várias sessões no mesmo dia contam como um só dia.',
+                ),
               ],
             ],
             const SizedBox(height: 6),
