@@ -33,6 +33,7 @@ jobs:
       - run: flutter analyze --no-fatal-infos lib test
       - run: flutter test --no-pub
       - run: python3 scripts/test_android_policy.py -v
+      - run: python3 scripts/test_android_update_pair.py -v
       - run: python3 scripts/test_guide_assets.py -v
       - run: python3 -m unittest discover -s experiments/sqlite_migration -v
       - run: bash experiments/camera_analysis/run_host_checks.sh

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../core/widgets/android_update_panel.dart';
+import '../services/android_update_check.dart';
 import '../models/workout_models.dart';
 import '../services/feedback_service.dart';
 
@@ -179,6 +181,8 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
         const Divider(height: 32),
+        if (AndroidUpdateCheck.enabled)
+          const AndroidUpdatePanel(check: AndroidUpdateCheck.check),
         if (historyTransferAvailable) ...[
           Text(
             'Cópias e importação',

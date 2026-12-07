@@ -15,9 +15,11 @@ class MainActivity : FlutterActivity() {
     private var voiceForeground = false
     private var trainingBackup: TrainingBackupBridge? = null
     private var trainingShadow: TrainingShadowBridge? = null
+    private var updateIdentity: UpdateIdentityBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        updateIdentity = UpdateIdentityBridge(applicationContext, flutterEngine.dartExecutor.binaryMessenger)
         trainingBackup = TrainingBackupBridge(this, flutterEngine.dartExecutor.binaryMessenger)
         workoutVoice = WorkoutVoiceBridge(this, flutterEngine.dartExecutor.binaryMessenger)
             .also { it.setForeground(voiceForeground) }
@@ -73,6 +75,8 @@ class MainActivity : FlutterActivity() {
         workoutVoice = null
         trainingBackup?.close()
         trainingBackup = null
+        updateIdentity?.close()
+        updateIdentity = null
         trainingShadow?.close()
         trainingShadow = null
         awakeChannel?.setMethodCallHandler(null)
