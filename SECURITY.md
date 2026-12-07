@@ -13,3 +13,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - Verificação sem APK: `python3 scripts/test_android_policy.py -v`. O manifesto empacotado, o arranque offline do guia e a transferência por sistema/dispositivo são verificações distintas.
 
 - A estimativa opt-in de cadência é transitória na câmara: não inclui fotogramas brutos, imagens ou posições no histórico ou nos ficheiros exportados, e não acrescenta tráfego.
+
+- O diagnóstico da câmara tem uma prévia local com uma lista fixa de dados técnicos. Só coloca o texto na área de transferência quando a pessoa toca em «Copiar relatório». Não recolhe identificadores nem conteúdo do treino e não envia o relatório.

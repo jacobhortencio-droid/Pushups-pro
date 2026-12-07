@@ -65,6 +65,22 @@ enum _StreamHealth {
       };
 }
 
+enum _CameraOpeningStatus {
+  starting('A iniciar câmara…'),
+  slow('A abertura da câmara está a demorar. Podes usar o modo manual.'),
+  missing('Não foi encontrada uma câmara neste aparelho.'),
+  permission('A câmara não tem permissão. Podes continuar no modo manual.'),
+  failed('Não foi possível iniciar a câmara. Podes usar o modo manual.'),
+  changingLens('A trocar de câmara…'),
+  changingQuality('A ajustar a qualidade…'),
+  changingAnalysis('A ajustar a análise…'),
+  restarting('A reiniciar câmara…'),
+  paused('Câmara em pausa');
+
+  const _CameraOpeningStatus(this.label);
+  final String label;
+}
+
 typedef WorkoutCameraProgress = ({
   int setNumber,
   int setCount,
@@ -113,6 +129,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   bool _holdingScreen = false;
   _StreamHealth _streamHealth = _StreamHealth.waiting;
   Size? _streamSize;
+  ImageFormatGroup? _streamFormat;
+  bool _hasFrameInterval = false;
   int _arrivals = 0;
   int _analysed = 0;
   int _lastArrivals = 0;
@@ -136,7 +154,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   int _generation = 0;
   bool _foreground = false;
   bool _disposed = false;
-  String _status = 'A iniciar câmara…';
+  _CameraOpeningStatus _status = _CameraOpeningStatus.starting;
   static const _initialResult = PushUpPoseResult(
     phase: PushUpPhase.unknown,
     confidence: 0,
@@ -185,7 +203,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _foreground = true;
     _setScreenAwake(true);
     final generation = ++_generation;
-    setState(() => _status = 'A iniciar câmara…');
+    setState(() => _status = _CameraOpeningStatus.starting);
     _startOpeningWatchdog(generation);
     _enqueueCameraOperation(() => _initCamera(generation));
   }
@@ -195,8 +213,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _openingWatchdog = Timer(const Duration(seconds: 8), () {
       if (!_isCurrent(generation) || _controller != null) return;
       _setScreenAwake(false);
-      setState(() => _status =
-          'A abertura da câmara está a demorar. Podes usar o modo manual.');
+      setState(() => _status = _CameraOpeningStatus.slow);
     });
   }
 
@@ -219,8 +236,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       if (!_isCurrent(generation)) return;
       if (cameras.isEmpty) {
         _setScreenAwake(false);
-        setState(
-            () => _status = 'Não foi encontrada uma câmara neste aparelho.');
+        setState(() => _status = _CameraOpeningStatus.missing);
         return;
       }
       _cameras = cameras;
@@ -285,8 +301,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       if (_isCurrent(generation)) {
         _setScreenAwake(false);
         setState(() => _status = _isPermissionError(error)
-            ? 'A câmara não tem permissão. Podes continuar no modo manual.'
-            : 'Não foi possível iniciar a câmara. Podes usar o modo manual.');
+            ? _CameraOpeningStatus.permission
+            : _CameraOpeningStatus.failed);
       }
     } finally {
       if (_isCurrent(generation)) _openingWatchdog?.cancel();
@@ -301,6 +317,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   ) {
     if (!_isCurrent(generation) || !identical(controller, _controller)) return;
     _arrivals++;
+    _streamFormat = image.format.group;
     final orientation = controller.value.deviceOrientation;
     final validFrameSize = image.width > 0 && image.height > 0;
     final sizeChanged = validFrameSize
@@ -448,6 +465,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         timer.cancel();
         return;
       }
+      _hasFrameInterval = true;
       final received = _arrivals;
       final analysed = _analysed;
       _arrivals = _analysed = 0;
@@ -555,13 +573,13 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
       orElse: () =>
           _cameras.firstWhere((c) => c.name != current.description.name),
     );
-    _restartCamera('A trocar de câmara…');
+    _restartCamera(_CameraOpeningStatus.changingLens);
   }
 
   void _changeQuality(_CameraQuality value) {
     if (!_foreground || _controller == null || _activeQuality == value) return;
     _quality = value;
-    _restartCamera('A ajustar a qualidade…');
+    _restartCamera(_CameraOpeningStatus.changingQuality);
   }
 
   void _changeCameraOption(Object option) {
@@ -582,7 +600,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         _controller != null &&
         option != _analysis) {
       _analysis = option;
-      _restartCamera('A ajustar a análise…');
+      _restartCamera(_CameraOpeningStatus.changingAnalysis);
     }
   }
 
@@ -652,13 +670,15 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     ++_viewRevision;
     _streamHealth = _StreamHealth.waiting;
     _streamSize = null;
+    _streamFormat = null;
+    _hasFrameInterval = false;
     _arrivals = _analysed = 0;
     _lastArrivals = _lastAnalysed = 0;
     _idleTicks = _inferenceTicks = 0;
     _resetFraming();
   }
 
-  void _restartCamera(String status) {
+  void _restartCamera(_CameraOpeningStatus status) {
     final controller = _controller;
     if (!_foreground || controller == null) return;
     final generation = ++_generation;
@@ -744,7 +764,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     setState(() {
       _controller = null;
       _lastResult = _initialResult;
-      _status = 'Câmara em pausa';
+      _status = _CameraOpeningStatus.paused;
     });
     _enqueueCameraOperation(() => _releaseController(controller));
   }
@@ -895,8 +915,11 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                         ],
                         Semantics(
                           liveRegion: true,
-                          child: Text(_status, textAlign: TextAlign.center),
+                          child:
+                              Text(_status.label, textAlign: TextAlign.center),
                         ),
+                        const SizedBox(height: 8),
+                        _diagnosticButton(),
                       ],
                     ),
                   ),
@@ -968,8 +991,8 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                             ),
                           if (_streamHealth.canRestart)
                             TextButton.icon(
-                              onPressed: () =>
-                                  _restartCamera('A reiniciar câmara…'),
+                              onPressed: () => _restartCamera(
+                                  _CameraOpeningStatus.restarting),
                               icon: const Icon(Icons.refresh),
                               label: const Text('Reiniciar câmara'),
                             ),
@@ -1080,22 +1103,103 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     return _recentMovementFeedback;
   }
 
+  static String _lensName(CameraLensDirection? lens) => switch (lens) {
+        CameraLensDirection.front => 'frontal',
+        CameraLensDirection.back => 'traseira',
+        CameraLensDirection.external => 'externa',
+        null => 'não disponível',
+      };
+
+  static String _orientationName(DeviceOrientation? orientation) =>
+      switch (orientation) {
+        DeviceOrientation.portraitUp => 'vertical',
+        DeviceOrientation.portraitDown => 'vertical invertida',
+        DeviceOrientation.landscapeLeft => 'horizontal à esquerda',
+        DeviceOrientation.landscapeRight => 'horizontal à direita',
+        null => 'por detetar',
+      };
+
+  static String _dimensions(Size? size) => size == null ||
+          !size.width.isFinite ||
+          !size.height.isFinite ||
+          size.width <= 0 ||
+          size.height <= 0
+      ? 'por detetar'
+      : '${size.width.round()} × ${size.height.round()}';
+
+  Widget _diagnosticButton() => TextButton.icon(
+        onPressed: _showDiagnostic,
+        icon: const Icon(Icons.receipt_long_outlined),
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+        label: const Text('Ver diagnóstico'),
+      );
+
+  Future<void> _showDiagnostic() async {
+    final camera = _controller;
+    final ready = camera?.value.isInitialized == true;
+    // Fixed fields only: never include camera.description.name, plugin
+    // exceptions, device identifiers, landmarks or workout state.
+    final report = [
+      'Flexões Pro | Diagnóstico da câmara v1',
+      'Estado: ${ready ? _streamHealth.label : _status.label}',
+      'Lente: ${_lensName(ready ? camera?.description.lensDirection : null)}',
+      'Orientação: ${_orientationName(_lastOrientation)}',
+      'Pré-visualização: ${_dimensions(ready ? camera?.value.previewSize : null)}',
+      'Imagem para análise: ${_dimensions(_streamSize)}',
+      'Perfil pedido: ${_quality.label}',
+      if (ready) 'Perfil ativo: ${_activeQuality.label}',
+      'Formato recebido: ${_streamFormat?.name.toUpperCase() ?? 'por detetar'}',
+      if (_hasFrameInterval)
+        'Último intervalo: $_lastArrivals recebidas · $_lastAnalysed analisadas'
+      else
+        'Último intervalo: ainda sem amostra',
+      'Os contadores não medem a fluidez da pré-visualização.',
+    ].join('\n');
+
+    final copy = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: const Text('Diagnóstico da câmara'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Apenas dados técnicos. Não inclui imagens, '
+                'informação do treino nem identificação do aparelho.'),
+            const SizedBox(height: 12),
+            Text(report),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Fechar'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            icon: const Icon(Icons.copy_outlined),
+            style: FilledButton.styleFrom(minimumSize: const Size(48, 48)),
+            label: const Text('Copiar relatório'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || copy != true) return;
+    var message = 'Relatório copiado. Nada foi enviado pela app.';
+    try {
+      await Clipboard.setData(ClipboardData(text: report));
+    } on PlatformException {
+      message = 'Não foi possível copiar o relatório.';
+    } on MissingPluginException {
+      message = 'A área de transferência não está disponível.';
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
   List<Widget> _framingDetails(CameraDescription camera, Size? previewSize) {
-    final lens = switch (camera.lensDirection) {
-      CameraLensDirection.front => 'frontal',
-      CameraLensDirection.back => 'traseira',
-      CameraLensDirection.external => 'externa',
-    };
-    final orientation = switch (_lastOrientation) {
-      DeviceOrientation.portraitUp => 'vertical',
-      DeviceOrientation.portraitDown => 'vertical invertida',
-      DeviceOrientation.landscapeLeft => 'horizontal à esquerda',
-      DeviceOrientation.landscapeRight => 'horizontal à direita',
-      null => 'por detetar',
-    };
-    String dimensions(Size? size) => size == null
-        ? 'por detetar'
-        : '${size.width.round()} × ${size.height.round()}';
     final brightness = switch (_light) {
       CameraImageLight.dim => 'Imagem escura. Experimenta mais luz de frente.',
       CameraImageLight.sufficient => 'A imagem não parece escura.',
@@ -1143,15 +1247,20 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
           ],
         ),
       ),
-      Text('Lente $lens · orientação $orientation'),
-      Text('Pré-visualização: ${dimensions(previewSize)}'),
-      Text('Imagem para análise: ${dimensions(_streamSize)}'),
+      Text(
+          'Lente ${_lensName(camera.lensDirection)} · orientação ${_orientationName(_lastOrientation)}'),
+      Text('Pré-visualização: ${_dimensions(previewSize)}'),
+      Text('Imagem para análise: ${_dimensions(_streamSize)}'),
       Text(
           'Último intervalo: $_lastArrivals recebidas · $_lastAnalysed analisadas'),
       const Text('A chegada de imagens não mede a fluidez da pré-visualização.',
           style: TextStyle(fontSize: 12)),
       Align(
-        alignment: Alignment.centerLeft,
+        alignment: AlignmentDirectional.centerStart,
+        child: _diagnosticButton(),
+      ),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
         child: TextButton(
           onPressed: _toggleFramingLab,
           child: const Text('Voltar à contagem'),

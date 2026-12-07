@@ -587,3 +587,21 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   a escolha de filtros no ambiente de execução, não os frames ou a
   memória num telemóvel. Sem alterações a armazenamento, exportação
   ou migração SQLite.
+
+### F06 — prévia e cópia do diagnóstico da câmara
+
+- «Ver diagnóstico» existe no Laboratório de câmara e no ecrã de
+  arranque/falha. A prévia é um retrato do momento da abertura, não
+  um registo persistente. «Copiar relatório» é uma ação separada.
+  Fechar ou cancelar não toca na área de transferência.
+- Lista controlada: estado, lente por tipo, orientação, resoluções
+  disponíveis, perfis, formato recebido e contadores do último
+  intervalo. Não inclui nomes internos, erros do plugin, imagens,
+  dados de treino, pontos anatómicos ou identidade do aparelho.
+  Um intervalo sem amostra é distinguido de contadores a zero.
+- Falha de cópia tem mensagem própria. Não há envio, escrita de
+  ficheiro, rede nova, armazenamento da prévia nem alteração no
+  contador. O modo manual permanece acessível.
+- Testes Flutter exercitam uma câmara simulada, recusa de permissão,
+  cancelamento, cópia explícita e erro, incluindo ecrã estreito e
+  texto a 200%. Falta verificar comportamento Android e TalkBack.

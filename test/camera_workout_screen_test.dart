@@ -12,7 +12,8 @@ import 'package:flexoes_pro/screens/workout_screen.dart';
 import 'package:flexoes_pro/services/feedback_service.dart';
 import 'package:flexoes_pro/services/screen_awake.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show DeviceOrientation, MethodChannel;
+import 'package:flutter/services.dart'
+    show DeviceOrientation, MethodChannel, PlatformException, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 
 class _FakeCamera extends CameraPlatform {
@@ -23,6 +24,7 @@ class _FakeCamera extends CameraPlatform {
   final presets = <ResolutionPreset?>[];
   final formats = <ImageFormatGroup>[];
   bool rejectHd = false;
+  bool denyPermission = false;
   bool rejectLight = false;
   int previewWidth = 640;
   int previewHeight = 480;
@@ -54,6 +56,9 @@ class _FakeCamera extends CameraPlatform {
     final id = openedIds.length + 1;
     openedIds.add(id);
     presets.add(mediaSettings.resolutionPreset);
+    if (denyPermission) {
+      throw CameraException('CameraAccessDenied', 'private-native-error');
+    }
     if (rejectHd && mediaSettings.resolutionPreset == ResolutionPreset.high) {
       throw CameraException('ResolutionUnsupported', 'HD unavailable');
     }
@@ -595,6 +600,112 @@ void main() {
       await tester.pumpAndSettle();
     });
   }
+
+  testWidgets('diagnóstico só copia após confirmação e exclui dados pessoais',
+      (tester) async {
+    final clipboard = <String>[];
+    binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        clipboard.add((call.arguments as Map)['text'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpWidget(MaterialApp(
+      home: CameraWorkoutScreen(
+        onPoseResult: (_) {},
+        progress: (setNumber: 1, setCount: 2, accepted: 9, target: 10),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Testar enquadramento'));
+    await tester.pumpAndSettle();
+    camera.emitFrame(1, size: 320, height: 240);
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    final show = find.widgetWithText(TextButton, 'Ver diagnóstico');
+    await tester.ensureVisible(show);
+    await tester.pumpAndSettle();
+    await tester.tap(show);
+    await tester.pumpAndSettle();
+    expect(find.text('Diagnóstico da câmara'), findsOneWidget);
+    expect(clipboard, isEmpty);
+    expect(find.byType(AlertDialog), findsOneWidget);
+    final copy = find.widgetWithText(FilledButton, 'Copiar relatório');
+    expect(copy.hitTestable(), findsOneWidget);
+    expect(tester.getSize(copy).height, greaterThanOrEqualTo(48));
+    await tester.tap(find.widgetWithText(TextButton, 'Fechar'));
+    await tester.pumpAndSettle();
+    expect(clipboard, isEmpty);
+
+    await tester.tap(show);
+    await tester.pumpAndSettle();
+    final preview = tester
+        .widget<Text>(
+            find.textContaining('Flexões Pro | Diagnóstico da câmara v1'))
+        .data;
+    // Watchdog counters can tick while the preview is open. Copy what the
+    // person reviewed, never a newly sampled replacement.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    final report = clipboard.single;
+    expect(report, preview);
+    expect(report, contains('Lente: frontal'));
+    expect(report, contains('Pré-visualização: 640 × 480'));
+    expect(report, contains('Imagem para análise: 320 × 240'));
+    expect(report, contains('Formato recebido: NV21'));
+    expect(report, contains(RegExp(r'\d+ recebidas · \d+ analisadas')));
+    expect(report, isNot(contains('fake')));
+    expect(report, isNot(contains('repetições')));
+    expect(report, isNot(contains('Série')));
+    expect(find.text('Relatório copiado. Nada foi enviado pela app.'),
+        findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('diagnostica permissão sem expor erros do plugin ou fingir cópia',
+      (tester) async {
+    camera.denyPermission = true;
+    String? attempted;
+    binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') {
+        attempted = (call.arguments as Map)['text'] as String;
+        throw PlatformException(code: 'test-clipboard-error');
+      }
+      return null;
+    });
+    addTearDown(() => binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform, null));
+    await open(tester);
+    expect(find.textContaining('não tem permissão'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Ver diagnóstico'));
+    await tester.pumpAndSettle();
+    expect(attempted, isNull);
+    await tester.tap(find.widgetWithText(FilledButton, 'Copiar relatório'));
+    await tester.pumpAndSettle();
+    expect(attempted, contains('Estado: A câmara não tem permissão'));
+    expect(attempted, contains('Último intervalo: ainda sem amostra'));
+    expect(attempted, isNot(contains('private-native-error')));
+    expect(find.text('Não foi possível copiar o relatório.'), findsOneWidget);
+    expect(find.textContaining('Relatório copiado'), findsNothing);
+    expect(find.text('Usar modo manual'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('reinicia a pré-visualização ao regressar de segundo plano', (
     tester,

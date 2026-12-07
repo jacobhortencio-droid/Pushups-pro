@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- O diagnóstico da câmara tem prévia e cópia voluntária de informação técnica, mesmo quando o arranque da câmara falha.
+
 - A Evolução reutiliza a ordenação do histórico ao mudar os filtros e calcula recordes apenas para as datas necessárias.
 
 - Na câmara, pode-se ativar a estimativa do tempo da última flexão acompanhada, com indicação do número de fotogramas. Quando faltam dados o contador continua independente.
