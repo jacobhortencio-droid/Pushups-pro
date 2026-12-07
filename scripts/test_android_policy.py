@@ -116,6 +116,24 @@ class AndroidPolicyTest(TestCase):
                 self.assertEqual(result.returncode, 0 if allowed else 1)
                 self.assertEqual("APK build disabled" in result.stdout, not allowed)
 
+    def test_recovery_runner_is_opt_in_and_targets_only_isolated_debug(self):
+        app = ROOT / "android/app"
+        gradle = (app / "build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn('providers.gradleProperty("flexRecoveryLab").orNull == "true"', gradle)
+        self.assertRegex(gradle, r'buildTypes\s*\{\s*if \(flexRecoveryLab\)\s*\{'
+                         r'\s*getByName\("debug"\)\s*\{'
+                         r'\s*applicationIdSuffix = "\.recoverylab"')
+        name = "RecoveryLabInstrumentation.java"
+        runner = (app / "src/androidTest/java/com/example/flexoes_pro" /
+                  name).read_text(encoding="utf-8")
+        self.assertIn('"com.example.flexoes_pro.recoverylab"', runner)
+        self.assertRegex(runner, r'FLAG_DEBUGGABLE\) != 0,\s*"wrong_installation"\);'
+                         r'\s*runChecks\(target\);')
+        self.assertIn('before.isEmpty()', runner)
+        self.assertIn('expected.equals(before)', runner)
+        self.assertNotRegex(runner, r'\.clear\s*\(')
+        self.assertNotIn(name, [p.name for p in SOURCE.rglob("*.java")])
+
     def test_sqlite_shadow_is_private_debug_only_and_never_runs_at_startup(self):
         activity = (SOURCE / "kotlin/com/example/flexoes_pro/MainActivity.kt").read_text(encoding="utf-8")
         bridge = (SOURCE / "java/com/example/flexoes_pro/TrainingShadowBridge.java").read_text(encoding="utf-8")

@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Isolation for a local developer's instrumentation run only. Ordinary
+// debug and release app IDs and signing remain unchanged.
+val flexRecoveryLab = providers.gradleProperty("flexRecoveryLab").orNull == "true"
+
 android {
     namespace = "com.example.flexoes_pro"
     // ML Kit Pose Detection requer a linha recente do Android SDK.
@@ -28,9 +32,21 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (flexRecoveryLab) {
+            testInstrumentationRunner = "com.example.flexoes_pro.RecoveryLabInstrumentation"
+        }
+    }
+
+    if (flexRecoveryLab) {
+        sourceSets.getByName("androidTest").assets.srcDir("../../test/fixtures")
     }
 
     buildTypes {
+        if (flexRecoveryLab) {
+            getByName("debug") {
+                applicationIdSuffix = ".recoverylab"
+            }
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.

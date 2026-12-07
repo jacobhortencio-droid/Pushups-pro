@@ -121,9 +121,21 @@ final class TrainingShadowBridge {
     // Package visibility permits a host harness or future Android instrumentation test.
     static boolean stage(File destination, TrainingShadowPayload payload)
             throws TrainingShadowPayload.Rejected {
+        return stage(destination, payload, file -> SQLiteDatabase.openOrCreateDatabase(file, null));
+    }
+
+    @FunctionalInterface
+    interface WritableShadow {
+        SQLiteDatabase open(File file);
+    }
+
+    // The lab injects a SQLite page quota at open. No channel operation can
+    // choose the opener or apply that quota to an installed app's data.
+    static boolean stage(File destination, TrainingShadowPayload payload, WritableShadow writable)
+            throws TrainingShadowPayload.Rejected {
         boolean created;
         // Exclusive transaction serializes attempts, including other Flutter engines.
-        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null);
+        try (SQLiteDatabase database = writable.open(destination);
              ShadowTransaction transaction = new ShadowTransaction(database)) {
             database.execSQL(BASE_SQL);
             database.execSQL(VALUE_SQL);

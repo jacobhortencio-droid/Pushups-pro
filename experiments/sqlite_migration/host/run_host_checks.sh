@@ -20,6 +20,7 @@ java -jar "$ECJ_JAR" -source 8 -target 8 -proc:none \
     "$native/TrainingShadowHistory.java"
 mapfile -t host_java < <(find "$host" -name '*.java' | sort)
 java -jar "$ECJ_JAR" -17 -proc:none \
-    -cp "$work/app:$SQLITE_JDBC_JAR" -d "$work/host" "${host_java[@]}"
+    -cp "$work/app:$SQLITE_JDBC_JAR" -d "$work/host" "${host_java[@]}" \
+    "$project/android/app/src/androidTest/java/com/example/flexoes_pro/RecoveryReservationChecks.java"
 java -cp "$work/host:$work/app:$FLUTTER_EMBEDDING_JAR:$ANDROID_JAR:$SQLITE_JDBC_JAR:$SLF4J_API_JAR" \
     com.example.flexoes_pro.ShadowHostChecks "$work/data"

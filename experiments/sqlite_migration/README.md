@@ -98,3 +98,13 @@ da cópia, decodificar o JSON ou chamar o canal Android. Os bytes já lidos
 pelo serviço de preferências continuam em memória. Os testes distinguem
 caracteres multibyte de unidades UTF-16, rejeitam pares incompletos e mantêm
 a mesma impressão digital para uma origem aceite.
+
+
+## Ensaio instalado isolado
+
+Ver [Ensaio Android da recuperação SQLite](../../docs/ENSAIO_RECUPERACAO_SQLITE_ANDROID.md).
+A opção de Gradle usa um ID separado só no debug. O runner nunca escreve
+preferências noutro pacote e recusa uma origem que não seja vazia nem a
+fixture já conhecida. As falhas de reserva partilham as verificações com
+o harness de computador; o runner Android acrescenta uma quota de páginas
+à cópia temporária. Ainda falta correr num Android instalado.

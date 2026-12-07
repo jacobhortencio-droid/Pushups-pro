@@ -60,6 +60,17 @@ public final class ShadowHostChecks {
                     () -> payload(Map.of("flexoes_pro_settings_v1", utf8("{}")), KNOWN_SHA, 1));
         });
 
+        check("registry and candidate I/O failures do not overwrite any verified copy", () -> {
+            File folder = new File(directory, "reservation-errors");
+            require(folder.mkdir(), "test directory missing");
+            TrainingShadowPayload earlier = payload(originals, KNOWN_SHA, 1);
+            TreeMap<String, byte[]> updated = new TreeMap<>(originals);
+            updated.put(HISTORY, utf8("[]\n"));
+            int[] checks = {0};
+            RecoveryReservationChecks.run(folder, earlier, payload(updated), () -> checks[0]++);
+            require(checks[0] == 3, "source check skipped after failure or retry");
+        });
+
         check("commit, read-only reopen and exact idempotent retry", () -> {
             File file = new File(directory, "retry.sqlite");
             TrainingShadowPayload initial = payload(originals, KNOWN_SHA, 1);

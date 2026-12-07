@@ -142,6 +142,53 @@ void main() {
     });
   }
 
+  testWidgets('fixture Android retoma a gravação uma única vez',
+      (tester) async {
+    tallScreen(tester);
+    final training = File('test/fixtures/natal_transfer_training_v2.json')
+        .readAsStringSync();
+    final retired = File('test/fixtures/natal_migration_retired_draft_v2.json')
+        .readAsStringSync();
+    final draftJson = jsonDecode(retired) as Map<String, dynamic>;
+    final base = jsonDecode(training) as Map<String, dynamic>;
+    draftJson['generation'] = base['draftGeneration'];
+    SharedPreferences.setMockInitialValues({
+      SqliteMigrationSource.training: training,
+      SqliteMigrationSource.draft: jsonEncode(draftJson),
+      SqliteMigrationSource.history: '[]\n',
+      SqliteMigrationSource.natal: '{"ensaio":false}',
+      SqliteMigrationSource.gamification: '{"xp":1}',
+    });
+    final store = StorageService();
+    final drafts = SharedPreferencesWorkoutDraftStore();
+
+    await _open(tester, storage: store, drafts: drafts);
+    await _tapText(tester, 'Verificar treino');
+    final before = await store.loadTrainingState();
+    expect(before.history, hasLength(3));
+    expect(before.gamification.xp, 30);
+    expect((await drafts.load())?.resultSets, [2, 3]);
+    await _close(tester);
+
+    await _open(tester, storage: store, drafts: drafts);
+    await _tapText(tester, 'Verificar treino');
+    await _tapText(tester, 'Concluir gravação');
+    await _close(tester);
+
+    await _open(tester, storage: store, drafts: drafts);
+    final after = await store.loadTrainingState();
+    expect(after.history, hasLength(4));
+    final workout = after.history.first;
+    expect(workout.id, draftJson['sessionId']);
+    expect(workout.setsCompleted, [2, 3]);
+    expect(workout.totalReps, 5);
+    expect(after.gamification.xp, 40);
+    expect(after.natalDone, before.natalDone);
+    expect(await drafts.load(), isNull);
+    expect(find.text('Verificar treino'), findsNothing);
+    await _close(tester);
+  });
+
   testWidgets('retoma verificação depois de guardar treino sem repetir XP',
       (tester) async {
     tallScreen(tester);

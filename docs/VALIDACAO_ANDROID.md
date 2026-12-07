@@ -26,6 +26,7 @@ inferir compatibilidade geral.
 | Privacidade e dados | Inspecionar permissões efetivas do APK. Exportar/reimportar apenas dados de teste e verificar sessão, séries e histórico. | Sem permissão de gravação de áudio; nenhuma imagem, ângulo bruto ou tempo de cadência neste formato de cópia. Importação repetida não duplica entradas. |
 | Desempenho | Registar resolução real de pré-visualização/análise, ritmo de amostras e alterações de fluidez/temperatura durante uma sessão semelhante entre perfis. | Comunicar medições e falhas por aparelho, sem prometer qualidade máxima ou melhorias térmicas gerais só com testes de código. |
 
+O [ensaio Android isolado de SQLite](ENSAIO_RECUPERACAO_SQLITE_ANDROID.md) prepara as falhas de reserva e quota sem tocar na instalação diária.
 A migração SQLite ativa tem uma validação independente: manter o snapshot
 antigo até verificação, simular interrupção e falta de espaço num ambiente
 de teste, confirmar recuperação sem duplicar ou perder rascunhos.
