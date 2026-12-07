@@ -1,8 +1,11 @@
+import 'dart:ui' show SemanticsAction;
+
 import 'package:flexoes_pro/core/workout/push_up_pose_counter.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/screens/workout_screen.dart';
 import 'package:flexoes_pro/services/feedback_service.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 
 typedef _Finish = ({List<int> sets, int total, int duration});
@@ -101,6 +104,50 @@ class _Workout {
 }
 
 void main() {
+  testWidgets('contador anuncia um controlo com valor e uma ação de toque',
+      (tester) async {
+    final semantics = tester.ensureSemantics();
+    try {
+      final workout = _Workout(tester);
+      await workout.show([2, 2]);
+      final counter = find.bySemanticsLabel('Contar uma flexão');
+      expect(counter, findsOneWidget);
+      final node = tester.getSemantics(counter);
+      expect(node.getSemanticsData().value, '0 flexões nesta série');
+      expect(node.getSemanticsData().hint, contains('Meta da série: 2'));
+      expect(node.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+      expect(find.bySemanticsLabel('Progresso da série'), findsNothing);
+
+      node.owner!.performAction(node.id, SemanticsAction.tap);
+      await tester.pump();
+      expect(tester.getSemantics(counter).getSemanticsData().value,
+          '1 flexão nesta série');
+      await workout.advance(const Duration(seconds: 1));
+      final updated = tester.getSemantics(counter);
+      final owner = updated.owner!;
+      owner.performAction(updated.id, SemanticsAction.tap);
+      await tester.pump();
+
+      expect(find.text('TEMPO DE PAUSA'), findsOneWidget);
+      var accessibleCounter = false;
+      bool check(SemanticsNode parent) {
+        if (parent.getSemanticsData().label == 'Contar uma flexão') {
+          accessibleCounter = true;
+        }
+        parent.visitChildren(check);
+        return true;
+      }
+
+      check(owner.rootSemanticsNode!);
+      expect(accessibleCounter, isFalse);
+      expect(find.bySemanticsLabel('Tempo de pausa'), findsOneWidget);
+      expect(workout.finishes, isEmpty);
+      await workout.close();
+    } finally {
+      semantics.dispose();
+    }
+  });
+
   testWidgets('a última série automática é guardada exatamente uma vez', (
     tester,
   ) async {

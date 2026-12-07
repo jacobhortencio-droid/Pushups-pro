@@ -247,9 +247,12 @@ void main() {
       expect(camera.openedIds, [1]);
       expect(find.byType(CameraWorkoutScreen), findsOneWidget);
       expect(find.byTooltip('Voltar à contagem'), findsNothing);
+      expect(find.text('Voltar à contagem'), findsNothing);
       if (deny) {
         expect(find.textContaining('não tem permissão'), findsOneWidget);
       } else {
+        final start = find.widgetWithText(FilledButton, 'Começar a contar');
+        expect(tester.widget<FilledButton>(start).onPressed, isNull);
         var angle = 172.0;
         binding.defaultBinaryMessenger.setMockMethodCallHandler(
           detectorChannel,
@@ -270,7 +273,6 @@ void main() {
         await simulateRep();
         expect(
             await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
-        final start = find.widgetWithText(FilledButton, 'Começar a contar');
         await tester.ensureVisible(start);
         expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
         await tester.tap(start);
@@ -575,9 +577,12 @@ void main() {
     await tester.tap(find.byTooltip('Qualidade da câmara'));
     await tester.pumpAndSettle();
     final estimate = find.text('Estimar cadência pela câmara');
-    await tester.ensureVisible(estimate);
+    final menuItem = find.ancestor(
+        of: estimate,
+        matching: find.byWidgetPredicate((w) => w is CheckedPopupMenuItem));
+    await tester.ensureVisible(menuItem);
     await tester.pumpAndSettle();
-    await tester.tap(estimate);
+    await tester.tap(menuItem);
     await tester.pumpAndSettle();
 
     Future<void> frame(double value, int delta) async {

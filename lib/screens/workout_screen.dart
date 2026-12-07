@@ -1434,7 +1434,14 @@ class _RepSurface extends StatelessWidget {
           onTap: onTap,
           borderRadius: radius,
           child: Semantics(
-            label: '$count flexões nesta série',
+            excludeSemantics: true,
+            button: true,
+            enabled: onTap != null,
+            label: 'Contar uma flexão',
+            value: count == 1
+                ? '1 flexão nesta série'
+                : '$count flexões nesta série',
+            hint: onTap == null ? null : '$prompt. $subtitle.',
             child: Padding(
               padding: const EdgeInsets.fromLTRB(17, 16, 17, 17),
               child: Column(
@@ -1460,7 +1467,6 @@ class _RepSurface extends StatelessWidget {
                     color: accent,
                     minHeight: 4,
                     borderRadius: BorderRadius.circular(8),
-                    semanticsLabel: 'Progresso da série',
                   ),
                 ],
               ),

@@ -510,7 +510,10 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   }
 
   void _toggleFramingLab() {
-    if (_controller == null) return;
+    if (_controller == null ||
+        (_introFraming && _streamHealth != _StreamHealth.receiving)) {
+      return;
+    }
     ++_viewRevision;
     _counter.reset();
     _geometry.reset();
@@ -1279,13 +1282,14 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         alignment: AlignmentDirectional.centerStart,
         child: _diagnosticButton(),
       ),
-      Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: TextButton(
-          onPressed: _toggleFramingLab,
-          child: const Text('Voltar à contagem'),
+      if (!_introFraming)
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton(
+            onPressed: _toggleFramingLab,
+            child: const Text('Voltar à contagem'),
+          ),
         ),
-      ),
     ];
   }
 }

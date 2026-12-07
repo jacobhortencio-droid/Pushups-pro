@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- O contador manual apresenta uma ação única ao leitor de ecrã. No primeiro teste de enquadramento só se começa a contar depois de a câmara fornecer imagem.
+
 - Hoje mostra a ação certa para continuar um treino aberto, retomar um rascunho ou verificar uma gravação pendente.
 
 - Atalho para o primeiro treino em Hoje: contagem por toque ou teste de enquadramento antes de contar. A retoma de um rascunho tem prioridade.

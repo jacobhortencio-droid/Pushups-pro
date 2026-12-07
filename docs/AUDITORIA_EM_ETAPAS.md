@@ -693,3 +693,15 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - O atalho retoma a sessão pelo mesmo caminho de recuperação já existente.
   Uma finalização pendente, um formato inválido ou uma falha de leitura
   abre a verificação sem tentar gravar nem descartar dados.
+
+
+## Evidência de fase: semântica do contador e entrada de câmara (A05/A01)
+
+- O contador expõe o nome, o número atual, a instrução e uma ação de
+  ativação, sem ler novamente o número decorativo ou a barra da série.
+  Durante a pausa, a ação do contador fica fora da árvore acessível.
+- A autoauditoria encontrou no painel técnico o atalho antigo «Voltar
+  à contagem». Na primeira utilização foi removido; o caminho explícito
+  só é ativado ao receber imagem, sem exigir que o modelo aceite a pose.
+  O laboratório de um treino já aberto mantém a sua saída normal.
+- As verificações de semântica Flutter não substituem TalkBack real.
