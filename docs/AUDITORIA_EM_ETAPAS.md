@@ -683,3 +683,13 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   reconstrução, prévia com uma sequência de poses sintéticas, transição
   para contagem real do motor e alternativa manual. Continua por medir
   o tempo de 30–60 s e por verificar a lente e a permissão em Android real.
+
+
+## Evidência de fase: retoma em Hoje (A02)
+
+- A ligação a Hoje transmite só um estado (sem métricas ou detalhes do
+  treino). Não relê o armazenamento nem abre a câmara. Novo treino só
+  abre a escolha de modo quando não existe nada por retomar.
+- O atalho retoma a sessão pelo mesmo caminho de recuperação já existente.
+  Uma finalização pendente, um formato inválido ou uma falha de leitura
+  abre a verificação sem tentar gravar nem descartar dados.

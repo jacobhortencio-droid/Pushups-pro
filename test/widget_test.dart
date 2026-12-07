@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flexoes_pro/models/workout_draft.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/storage_service.dart';
 import 'package:flexoes_pro/services/workout_draft_store.dart';
@@ -32,16 +33,16 @@ void main() {
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-    Future<void> open() async {
+    Future<void> open(String action) async {
       await tester.pumpWidget(const FlexoesProApp());
       await tester.pumpAndSettle();
-      final start = find.text('Treinar');
+      final start = find.text(action);
       expect(start.hitTestable(), findsOneWidget);
       await tester.tap(start);
       await tester.pumpAndSettle();
     }
 
-    await open();
+    await open('Treinar');
     expect(find.text('A primeira flexão'), findsOneWidget);
     final manual = find.text('Contar por toque');
     await tester.ensureVisible(manual);
@@ -61,15 +62,67 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
 
-    await open();
+    await open('Retomar treino');
     expect(find.text('A primeira flexão'), findsNothing);
-    expect(find.text('Retomar treino'), findsOneWidget);
+    expect(find.text('Treino por terminar'), findsNothing);
+    expect(find.text('+1 flexão'), findsOneWidget);
     expect(
         (await SharedPreferencesWorkoutDraftStore.instance.load())?.totalReps,
         1);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
+  });
+
+  testWidgets('Hoje abre revisão de rascunho inválido sem o alterar',
+      (tester) async {
+    const key = SharedPreferencesWorkoutDraftStore.key;
+    const invalid = '{"rascunho":"não reconhecido"}';
+    SharedPreferences.setMockInitialValues({key: invalid});
+    await tester.pumpWidget(const FlexoesProApp());
+    await tester.pumpAndSettle();
+    final check = find.text('Verificar treino');
+    await tester.ensureVisible(check);
+    await tester.pumpAndSettle();
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rascunho incompatível'), findsOneWidget);
+    expect(find.text('A primeira flexão'), findsNothing);
+    expect((await SharedPreferences.getInstance()).getString(key), invalid);
+    expect((await StorageService().loadTrainingState()).history, isEmpty);
+  });
+
+  testWidgets('Hoje não confirma por si uma gravação pendente', (tester) async {
+    const key = SharedPreferencesWorkoutDraftStore.key;
+    final draft = WorkoutDraft(
+      sessionId: 'wk_aaaa0000aaaa0000aaaa0000aaaa0000',
+      routine: kDefaultRoutines.firstWhere((routine) => routine.id == 'free'),
+      completedSets: const [],
+      currentReps: 4,
+      elapsedSeconds: 20,
+      savedAt: DateTime.utc(2026, 12, 5),
+      restMs: 0,
+      finishing: true,
+    );
+    SharedPreferences.setMockInitialValues({key: draft.encode()});
+    await tester.pumpWidget(const FlexoesProApp());
+    await tester.pumpAndSettle();
+    final check = find.text('Verificar treino');
+    await tester.ensureVisible(check);
+    await tester.pumpAndSettle();
+    await tester.tap(check);
+    await tester.pumpAndSettle();
+
+    expect((await StorageService().loadTrainingState()).history, isEmpty);
+    expect(
+        (await SharedPreferences.getInstance()).getString(key), draft.encode());
+    await tester.tap(find.text('Concluir gravação'));
+    await tester.pumpAndSettle();
+
+    expect((await StorageService().loadTrainingState()).history.single.id,
+        draft.sessionId);
+    expect(await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
   });
 
   testWidgets('resumo cabe num ecrã pequeno com letra a 200%', (tester) async {
@@ -133,8 +186,10 @@ void main() {
     await tester.tap(find.descendant(
         of: navigation, matching: find.byIcon(Icons.space_dashboard_outlined)));
     await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: navigation, matching: find.byIcon(Icons.touch_app)));
+    final resume = find.text('Continuar treino');
+    await tester.ensureVisible(resume);
+    await tester.pumpAndSettle();
+    await tester.tap(resume);
     await tester.pumpAndSettle();
     final finish = find.text('Finalizar');
     await tester.ensureVisible(finish);

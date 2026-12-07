@@ -110,6 +110,7 @@ class _HomeShellState extends State<HomeShell> {
       widget.draftStore ?? SharedPreferencesWorkoutDraftStore.instance;
   final FeedbackService _feedback = FeedbackService();
   final GlobalKey<WorkoutScreenState> _workoutKey = GlobalKey();
+  final _workoutEntry = ValueNotifier(WorkoutEntryStatus.loading);
 
   static const _primaryTabs = [0, 1, 4, 3];
   int _tabIndex = 0;
@@ -669,6 +670,7 @@ class _HomeShellState extends State<HomeShell> {
     if (_holdingWorkoutScreen) {
       ScreenAwake.set(ScreenAwakeScope.workout, false);
     }
+    _workoutEntry.dispose();
     super.dispose();
   }
 
@@ -676,6 +678,9 @@ class _HomeShellState extends State<HomeShell> {
     final workout = _workoutKey.currentState;
     if (_history.isNotEmpty || workout == null || !workout.canStartQuickly) {
       _selectTab(1);
+      if (_workoutEntry.value == WorkoutEntryStatus.recoverable) {
+        workout?.resumeFromDashboard();
+      }
       return;
     }
     final mode = await showModalBottomSheet<CountingMode>(
@@ -788,17 +793,26 @@ class _HomeShellState extends State<HomeShell> {
       );
     }
     final screens = [
-      DashboardScreen(
-        history: _history,
-        plans: kTrainingPlans,
-        challenges: kPushUpChallenges,
-        gamification: _gamification,
-        foundation: _training.foundation,
-        onOpenFoundation: () => _selectTab(3),
-        onStartWorkout: _startFromDashboard,
-        onStartPlan: (plan) => plan.id == FoundationEnrollment.planId
-            ? _selectTab(3)
-            : _openRoutine(plan.starterRoutine),
+      ValueListenableBuilder(
+        valueListenable: _workoutEntry,
+        builder: (context, status, _) => DashboardScreen(
+          history: _history,
+          plans: kTrainingPlans,
+          challenges: kPushUpChallenges,
+          gamification: _gamification,
+          foundation: _training.foundation,
+          onOpenFoundation: () => _selectTab(3),
+          onStartWorkout: _startFromDashboard,
+          workoutActionLabel: switch (status) {
+            WorkoutEntryStatus.recoverable => 'Retomar treino',
+            WorkoutEntryStatus.active => 'Continuar treino',
+            WorkoutEntryStatus.checkDraft => 'Verificar treino',
+            _ => 'Treinar',
+          },
+          onStartPlan: (plan) => plan.id == FoundationEnrollment.planId
+              ? _selectTab(3)
+              : _openRoutine(plan.starterRoutine),
+        ),
       ),
       WorkoutScreen(
         key: _workoutKey,
@@ -810,6 +824,7 @@ class _HomeShellState extends State<HomeShell> {
         onPersistWorkout: _persistWorkout,
         draftStore: _draftStore,
         draftGeneration: _training.draftGeneration,
+        onEntryStatusChanged: (value) => _workoutEntry.value = value,
         wallClock: widget.workoutWallClock,
         clock: widget.workoutClock,
       ),

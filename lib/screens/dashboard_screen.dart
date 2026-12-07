@@ -14,6 +14,7 @@ class DashboardScreen extends StatelessWidget {
   final List<PushUpChallenge> challenges;
   final GamificationState gamification;
   final VoidCallback onStartWorkout;
+  final String workoutActionLabel;
   final ValueChanged<TrainingPlan> onStartPlan;
   final DateTime Function()? clock;
   final FoundationEnrollment? foundation;
@@ -26,6 +27,7 @@ class DashboardScreen extends StatelessWidget {
     required this.challenges,
     required this.gamification,
     required this.onStartWorkout,
+    this.workoutActionLabel = 'Treinar',
     required this.onStartPlan,
     this.clock,
     this.foundation,
@@ -130,6 +132,7 @@ class DashboardScreen extends StatelessWidget {
               latestPriorReps: latestPriorReps,
               latestPriorSessions: latestPriorSessions,
               onStartWorkout: onStartWorkout,
+              workoutActionLabel: workoutActionLabel,
             ),
             const SizedBox(height: 18),
             if (foundation != null && onOpenFoundation != null) ...[
@@ -298,6 +301,7 @@ class _TrainingHero extends StatelessWidget {
   final int latestPriorReps;
   final int latestPriorSessions;
   final VoidCallback onStartWorkout;
+  final String workoutActionLabel;
 
   const _TrainingHero({
     required this.wide,
@@ -309,6 +313,7 @@ class _TrainingHero extends StatelessWidget {
     required this.latestPriorReps,
     required this.latestPriorSessions,
     required this.onStartWorkout,
+    required this.workoutActionLabel,
   });
 
   @override
@@ -320,7 +325,7 @@ class _TrainingHero extends StatelessWidget {
       child: FilledButton.icon(
         onPressed: onStartWorkout,
         icon: const Icon(Icons.bolt_rounded),
-        label: const Text('Treinar'),
+        label: Text(workoutActionLabel, textAlign: TextAlign.center),
       ),
     );
     final copy = Padding(

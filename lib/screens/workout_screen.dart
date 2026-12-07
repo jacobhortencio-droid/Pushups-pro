@@ -25,6 +25,8 @@ typedef WorkoutCameraBuilder = Widget Function(
 
 enum _RepSource { manual, camera }
 
+enum WorkoutEntryStatus { ready, loading, recoverable, active, checkDraft }
+
 class WorkoutScreen extends StatefulWidget {
   final PushUpRoutine activeRoutine;
   final List<PushUpRoutine> routines;
@@ -39,6 +41,7 @@ class WorkoutScreen extends StatefulWidget {
       onFinishWorkout;
   final Future<void> Function(WorkoutDraft draft)? onPersistWorkout;
   final int draftGeneration;
+  final ValueChanged<WorkoutEntryStatus>? onEntryStatusChanged;
 
   const WorkoutScreen({
     super.key,
@@ -50,6 +53,7 @@ class WorkoutScreen extends StatefulWidget {
     this.onFinishWorkout,
     this.onPersistWorkout,
     this.draftGeneration = 0,
+    this.onEntryStatusChanged,
     this.clock,
     this.wallClock,
     this.draftStore,
@@ -66,6 +70,8 @@ class WorkoutScreenState extends State<WorkoutScreen>
       (widget.onPersistWorkout != null
           ? SharedPreferencesWorkoutDraftStore.instance
           : null);
+  WorkoutEntryStatus? _publishedEntryStatus;
+  bool _entryNotificationScheduled = false;
   bool _loadingDraft = false;
   bool _invalidDraft = false;
   bool _draftReadFailed = false;
@@ -850,6 +856,46 @@ class WorkoutScreenState extends State<WorkoutScreen>
   bool get hasActiveSession =>
       _mustResolveDraft || _totalRepsSession > 0 || _draftWriteFailed;
 
+  WorkoutEntryStatus get _entryStatus {
+    if (_busy || _loadingDraft || _restoring != null) {
+      return WorkoutEntryStatus.loading;
+    }
+    if (_invalidDraft ||
+        _draftReadFailed ||
+        _commitPending != null ||
+        _recoverable?.finishing == true) {
+      return WorkoutEntryStatus.checkDraft;
+    }
+    if (_recoverable != null) return WorkoutEntryStatus.recoverable;
+    if (hasActiveSession) return WorkoutEntryStatus.active;
+    return WorkoutEntryStatus.ready;
+  }
+
+  void _publishEntryStatus() {
+    if (widget.onEntryStatusChanged == null ||
+        _entryNotificationScheduled ||
+        _publishedEntryStatus == _entryStatus) {
+      return;
+    }
+    _entryNotificationScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _entryNotificationScheduled = false;
+      final status = _entryStatus;
+      if (_publishedEntryStatus != status) {
+        _publishedEntryStatus = status;
+        widget.onEntryStatusChanged?.call(status);
+      }
+    });
+  }
+
+  void resumeFromDashboard() {
+    final draft = _recoverable;
+    if (draft != null && _entryStatus == WorkoutEntryStatus.recoverable) {
+      _resumeDraft(draft);
+    }
+  }
+
   Future<bool> confirmDiscard() async {
     if (_busy || _loadingDraft || _draftReadFailed || _restoring != null) {
       return false;
@@ -1009,6 +1055,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   Widget build(BuildContext context) {
+    _publishEntryStatus();
     if (_mustResolveDraft) return _draftGate();
     final sets = _routine.sets;
     final isRoutine = sets.isNotEmpty;

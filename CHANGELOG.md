@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Hoje mostra a ação certa para continuar um treino aberto, retomar um rascunho ou verificar uma gravação pendente.
+
 - Atalho para o primeiro treino em Hoje: contagem por toque ou teste de enquadramento antes de contar. A retoma de um rascunho tem prioridade.
 
 - Cartão de evolução em PNG com prévia e indicadores escolhidos pelo utilizador, sem partilha automática. Silencioso cancela também uma amostra de voz pendente.

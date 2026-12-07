@@ -8,6 +8,7 @@ O rasto das fases e dos testes está em [Auditoria em etapas](docs/AUDITORIA_EM_
 - D04: melhores séries e sessões por apoio identificado em Evolução; comparação das duas últimas semanas completas sem misturar variantes.
 - B06: desafios pessoais ligados a sessões guardadas; Tempo sob tensão tem uma rotina dedicada, sem alegar medição de cadência. Temporada mensal pessoal com progresso local, sem XP adicional. Desafios de comunidade e temporadas com regras configuráveis continuam fora deste piloto.
 - A01: atalho para toque ou enquadramento em Hoje, com retorno manual e retoma prioritária. Medir tempo até à primeira flexão em Android; o objetivo de 30–60 s ainda não está demonstrado.
+- A02: Hoje distingue treino ativo, rascunho retomável e treino a verificar. Sessão prevista, último treino e comparação semanal já existem; aprofundar a agenda de descanso sem substituir o plano.
 - D08: cartão de evolução com indicadores escolhidos e prévia. Guardar PNG pelo seletor Android; teste instalado pendente.
 - D07: estimativa opt-in do tempo de uma repetição clássica acompanhada, em memória. Amplitude, diário/exportação e comparação física com referência estão pendentes.
 - Próximo: migração SQLite reversível do histórico e rascunhos, foco e TalkBack reais, variantes de exercício e revisão de planos e desafios. Medir CameraX, resolução de análise, latência e calor num conjunto físico antes de prometer melhoria geral.
