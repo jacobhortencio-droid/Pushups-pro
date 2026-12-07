@@ -102,17 +102,58 @@ Future<HttpClientResponse> _response(
   throw const HttpException('Redirecionamento de atualização inválido');
 }
 
+/// Only the explicitly compiled lab can obtain the native fixture directory.
+Future<Uint8List?> readAndroidLabManifest(String fixturePath) async {
+  final file = File('$fixturePath/flexoes-update.json');
+  final type = await FileSystemEntity.type(file.path, followLinks: false);
+  if (type == FileSystemEntityType.notFound) return null;
+  if (type != FileSystemEntityType.file) {
+    throw const FormatException('Metadados locais inválidos');
+  }
+  final limit = AndroidUpdateManifest.maxManifestBytes;
+  final bytes = await file
+      .openRead(0, limit + 1)
+      .fold(BytesBuilder(copy: false), (buffer, chunk) => buffer..add(chunk));
+  if (bytes.length > limit) {
+    throw const FormatException('Metadados locais demasiado grandes');
+  }
+  return bytes.takeBytes();
+}
+
 Future<String> downloadAndroidUpdateToken({
   required AndroidUpdateManifest release,
   required String privateCachePath,
   required String installedPackage,
   required int installedCode,
+  String? localFixturePath,
 }) async {
-  final file = await downloadAndroidUpdate(
-    release: release,
-    privateCache: Directory(privateCachePath),
-    installedPackage: installedPackage,
-    installedCode: installedCode,
-  );
+  final labPackage = installedPackage.endsWith('.upgradelab');
+  if (labPackage != (localFixturePath != null) ||
+      !release.isNewerFor(
+          installedPackage: installedPackage, installedCode: installedCode)) {
+    throw const FormatException('Canal ou oferta incompatível');
+  }
+  final cache = Directory(privateCachePath);
+  final File file;
+  if (localFixturePath == null) {
+    file = await downloadAndroidUpdate(
+      release: release,
+      privateCache: cache,
+      installedPackage: installedPackage,
+      installedCode: installedCode,
+    );
+  } else {
+    final apk = File('$localFixturePath/${AndroidUpdateManifest.releaseAsset}');
+    if (await FileSystemEntity.type(apk.path, followLinks: false) !=
+            FileSystemEntityType.file ||
+        await apk.length() != release.sizeBytes) {
+      throw const FormatException('APK local ausente ou com tamanho inválido');
+    }
+    file = await stageAndroidUpdate(
+      release: release,
+      privateCache: cache,
+      chunks: apk.openRead(0, release.sizeBytes + 1),
+    );
+  }
   return file.parent.uri.pathSegments.where((part) => part.isNotEmpty).last;
 }

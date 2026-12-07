@@ -1,6 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <application>
+        <meta-data
+            android:name="com.flexoespro.UPDATE_LAB"
+            android:value="${flexUpdateLab}" />
         <provider
             android:name="com.example.flexoes_pro.UpdateFileProvider"
             android:authorities="${applicationId}.update_files"

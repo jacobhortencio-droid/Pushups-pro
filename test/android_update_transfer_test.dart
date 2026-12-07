@@ -89,4 +89,59 @@ void main() {
       expect(offer.allowsDownloadRequest(Uri.parse(url)), isFalse);
     }
   });
+
+  final labOffer = AndroidUpdateManifest.decode(utf8.encode(jsonEncode({
+    'format': AndroidUpdateManifest.format,
+    'packageName': 'ao.flexoespro.android.upgradelab',
+    'versionName': '1.12.0',
+    'versionCode': 2016,
+    'sizeBytes': 3,
+    'sha256': offer.sha256,
+  })));
+
+  test('manifesto local tem nome fixo e leitura limitada', () async {
+    expect(await readAndroidLabManifest(cache.path), isNull);
+    final file = File('${cache.path}/flexoes-update.json');
+    await file.writeAsString('abc');
+    expect(await readAndroidLabManifest(cache.path), utf8.encode('abc'));
+    await file.writeAsBytes(
+        List.filled(AndroidUpdateManifest.maxManifestBytes + 1, 1));
+    await expectLater(
+        readAndroidLabManifest(cache.path), throwsFormatException);
+    final renamed = await file.rename('${cache.path}/different.json');
+    await Link(file.path).create(renamed.path);
+    await expectLater(
+        readAndroidLabManifest(cache.path), throwsFormatException);
+  });
+
+  test('só o laboratório prepara ficheiros locais, com o mesmo hash', () async {
+    final fixture = await Directory('${cache.path}/fixture').create();
+    final staging = await Directory('${cache.path}/stage').create();
+    final apk = File('${fixture.path}/${AndroidUpdateManifest.releaseAsset}');
+    await apk.writeAsString('abc');
+
+    Future<String> stage(AndroidUpdateManifest version, String? source) =>
+        downloadAndroidUpdateToken(
+          release: version,
+          privateCachePath: staging.path,
+          installedPackage: version.packageName,
+          installedCode: 2015,
+          localFixturePath: source,
+        );
+
+    await expectLater(stage(offer, fixture.path), throwsFormatException);
+    await expectLater(stage(labOffer, null), throwsFormatException);
+    expect(await staging.list().isEmpty, isTrue);
+    await apk.writeAsString('abd');
+    await expectLater(stage(labOffer, fixture.path), throwsFormatException);
+    expect(await staging.list().isEmpty, isTrue);
+    await apk.writeAsString('abc');
+    final token = await stage(labOffer, fixture.path);
+    expect(token, matches(r'^flex-update-[A-Za-z0-9]{6,24}$'));
+    expect(
+        await File(
+                '${staging.path}/$token/${AndroidUpdateManifest.releaseAsset}')
+            .readAsString(),
+        'abc');
+  });
 }

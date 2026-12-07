@@ -17,6 +17,8 @@ plugins {
 val flexRecoveryLab = providers.gradleProperty("flexRecoveryLab").orNull == "true"
 
 val flexReleaseInstaller = providers.gradleProperty("flexReleaseInstaller").orNull == "true"
+val flexUpdateLab = providers.gradleProperty("flexUpdateLab").orNull == "true"
+require(!flexUpdateLab || flexReleaseInstaller) { "The update lab requires the sideload build." }
 
 // Only the opt-in distribution build can use these inputs. The ordinary
 // quality/beta release and the SQLite debug lab retain their existing IDs.
@@ -100,7 +102,11 @@ val flexReleaseIdentity = if (flexReleaseInstaller) {
         { providers.environmentVariable(it).orNull },
         providers.gradleProperty("dart-defines").orNull,
         rootProject.projectDir.parentFile,
-    )
+    ).also {
+        require(it.packageName.endsWith(".upgradelab") == flexUpdateLab) {
+            "The local update lab requires a separate .upgradelab application ID."
+        }
+    }
 } else null
 
 android {
@@ -127,6 +133,9 @@ android {
         // flag during build.
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        if (flexReleaseInstaller) {
+            manifestPlaceholders["flexUpdateLab"] = flexUpdateLab.toString()
+        }
         if (flexRecoveryLab) {
             testInstrumentationRunner = "com.example.flexoes_pro.RecoveryLabInstrumentation"
         }

@@ -40,6 +40,16 @@ abstract final class AndroidUpdateCheck {
       _package.isNotEmpty &&
       _signer.length == 64;
 
+  static bool get localLab => _package.endsWith('.upgradelab');
+
+  static Future<String> _fixtureDirectory() async {
+    final path = await _installer.invokeMethod<String>('localFixtureDirectory');
+    if (path == null || path.isEmpty) {
+      throw const FormatException('Canal local de ensaio indisponível');
+    }
+    return path;
+  }
+
   static Future<AndroidUpdateResult> check() async {
     if (!enabled) return _unconfigured;
     final identity =
@@ -48,7 +58,9 @@ abstract final class AndroidUpdateCheck {
       identity: identity,
       approvedPackage: _package,
       approvedSigner: _signer,
-      fetch: fetchAndroidUpdateManifest,
+      fetch: localLab
+          ? () async => readAndroidLabManifest(await _fixtureDirectory())
+          : fetchAndroidUpdateManifest,
     );
   }
 
@@ -78,6 +90,7 @@ abstract final class AndroidUpdateCheck {
         privateCachePath: directory,
         installedPackage: _package,
         installedCode: installedCode,
+        localFixturePath: localLab ? await _fixtureDirectory() : null,
       );
       return AndroidStagedUpdate(offer, token);
     } finally {

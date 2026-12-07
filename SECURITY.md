@@ -25,3 +25,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - O instalador opcional fica fora da compilação padrão. O Android revê integridade, pacote, versão e certificado antes de abrir um instalador do sistema, com acesso temporário de leitura só ao APK; não há instalação silenciosa. A confirmação e a preservação de dados requerem ensaio no dispositivo.
 
 - A distribuição Android opt-in recusa credenciais incompletas, certificado Android Debug e divergência de ID ou certificado entre a compilação e o atualizador. Segredos de assinatura não entram nos parâmetros Flutter nem no repositório.
+
+- O canal local de ensaio exige um APK opt-in com ID `.upgradelab` e configuração de laboratório no manifesto. A build de distribuição não lê essa pasta. O ficheiro local é considerado não confiável e passa pelos mesmos limites, SHA-256, assinatura, pacote, versão e confirmação Android.

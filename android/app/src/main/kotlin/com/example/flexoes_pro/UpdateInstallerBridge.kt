@@ -48,6 +48,7 @@ internal class UpdateInstallerBridge(
                             result.success(prepareDownload(size).path)
                         }
                     }
+                    "localFixtureDirectory" -> result.success(localFixtureDirectory()?.path)
                     "openInstallSettings" -> result.success(openInstallSettings())
                     "install" -> {
                         val args = call.arguments as? Map<*, *>
@@ -66,6 +67,16 @@ internal class UpdateInstallerBridge(
                 result.error("update_unavailable", null, null)
             }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun localFixtureDirectory(): File? {
+        if (!activity.packageName.endsWith(".upgradelab") ||
+            manager.getApplicationInfo(activity.packageName, PackageManager.GET_META_DATA)
+                .metaData?.getBoolean("com.flexoespro.UPDATE_LAB", false) != true) return null
+        val external = activity.getExternalFilesDir(null)?.canonicalFile ?: return null
+        val folder = File(external, "update-fixture")
+        return folder.takeIf { it.canonicalFile == it }
     }
 
     private fun cacheRoot(): File {

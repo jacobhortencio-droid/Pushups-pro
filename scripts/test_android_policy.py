@@ -130,7 +130,7 @@ class AndroidPolicyTest(TestCase):
             [p.get(ANDROID + "name") for p in manifest.findall("uses-permission")],
             ["android.permission.REQUEST_INSTALL_PACKAGES"],
         )
-        self.assertEqual(len(manifest.findall("application/*")), 1)
+        self.assertCountEqual([el.tag for el in manifest.findall("application/*")], ["provider", "meta-data"])
         provider = manifest.find("application/provider")
         self.assertEqual(provider.get(ANDROID + "authorities"), "${applicationId}.update_files")
         self.assertEqual(provider.get(ANDROID + "exported"), "false")
@@ -146,6 +146,22 @@ class AndroidPolicyTest(TestCase):
             if variant.exists():
                 self.assertNotIn("REQUEST_INSTALL_PACKAGES", variant.read_text())
                 self.assertNotIn("update_files", variant.read_text())
+
+    def test_local_fixtures_require_lab_opt_in_and_separate_package(self):
+        app = ROOT / "android/app"
+        build = (app / "build.gradle.kts").read_text()
+        self.assertIn('providers.gradleProperty("flexUpdateLab").orNull == "true"', build)
+        self.assertIn('require(!flexUpdateLab || flexReleaseInstaller)', build)
+        self.assertIn('it.packageName.endsWith(".upgradelab") == flexUpdateLab', build)
+        manifest = ElementTree.parse(app / "src/sideload/AndroidManifest.xml").getroot()
+        flag = manifest.find("application/meta-data")
+        self.assertEqual(flag.get(ANDROID + "name"), "com.flexoespro.UPDATE_LAB")
+        self.assertEqual(flag.get(ANDROID + "value"), "${flexUpdateLab}")
+        native = (SOURCE / "kotlin/com/example/flexoes_pro/UpdateInstallerBridge.kt").read_text()
+        self.assertIn('!activity.packageName.endsWith(".upgradelab")', native)
+        self.assertIn('.metaData?.getBoolean("com.flexoespro.UPDATE_LAB", false) != true', native)
+        self.assertIn('val folder = File(external, "update-fixture")', native)
+        self.assertNotIn("com.flexoespro.UPDATE_LAB", (SOURCE / "AndroidManifest.xml").read_text())
 
     def test_distribution_has_no_debug_signing_fallback(self):
         build = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")

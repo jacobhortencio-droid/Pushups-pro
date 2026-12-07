@@ -118,6 +118,25 @@ disponíveis se essa beta tiver retoma. Nenhum destes passos exige
 desinstalar ou limpar dados. Faz a cópia dos treinos concluídos antes
 de passar à instalação estável lado a lado.
 
+**Canal local de laboratório (sem GitHub nem dados reais):** quando
+for altura do ensaio, os dois builds opt-in usam o mesmo ID isolado
+com sufixo `.upgradelab` e a mesma chave efémera de teste, com códigos
+A < B. Ativar `ORG_GRADLE_PROJECT_flexUpdateLab=true` além das opções
+de assinatura e sideload; a compilação recusa o sufixo em distribuição
+normal. Não há acesso à Internet nesse percurso do atualizador.
+
+No emulador de ensaio, abrir a app A e tocar em «Verificar atualização»
+para inicializar a diretório específico da app (criar o subdiretório `update-fixture` com ADB). Usar o verificador de par
+para criar `flexoes-update.json` para B. Copiar para
+`/sdcard/Android/data/<id-isolado.upgradelab>/files/update-fixture/`
+apenas o manifesto e B com o nome `Flexoes-Pro-Android.apk`, usando
+`adb -s <emulador>` no perfil inicial. Se não houver acesso a essa
+pasta no emulador, parar o ensaio; não alterar permissões gerais
+nem usar o telefone pessoal. O manifesto não contém caminhos:
+o laboratório usa nomes fixos. O APK transita pela mesma cache,
+verificação de assinatura e confirmação Android da distribuição.
+Isto não testa a entrega por GitHub nem a compatibilidade em ARM64.
+
 **Ensaio de distribuição (dois APKs aprovados):**
 
 1. Num emulador descartável, instalar A com sufixo `.upgradelab`, sem
