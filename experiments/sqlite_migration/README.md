@@ -74,3 +74,20 @@ Usar instalações de desenvolvimento e dados fictícios. O limite contabiliza
 reservas interrompidas, que podem ser reutilizadas para a mesma origem.
 Este mecanismo não atribui estado ativo a nenhuma cópia e não é uma promoção
 ou reversão de armazenamento de produção.
+
+
+## Falta de espaço sem ativar a migração
+
+Se o SQLite recusar a escrita por falta de espaço, o diagnóstico devolve
+`shadow_no_space` sem caminho, conteúdo, nem erro interno. Uma falha a
+terminar a transação não substitui a falha original. O histórico ativo e os
+rascunhos continuam em SharedPreferences. Não apagar bases ou dados de
+treino para forçar a migração: numa instalação de teste, libertar espaço e
+repetir a mesma operação. Se a origem mudou, só o candidato correspondente
+aos novos dados pode receber um recibo de verificação.
+
+O harness usa a quota de páginas da própria base SQLite para provocar
+`SQLITE_FULL` sem encher o disco do computador. Verifica a falha a gravar
+uma nova cópia e a criar o índice, a preservação da cópia anterior e
+o sucesso ao repetir sem quota. A falta de espaço do Android instalado
+não foi testada neste ensaio.

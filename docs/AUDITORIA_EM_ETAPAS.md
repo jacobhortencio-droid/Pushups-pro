@@ -743,3 +743,18 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   avisa uma vez; a retoma da câmara segue as regras da etapa anterior.
 - Testes avançam o relógio com e sem o temporizador em segundo plano,
   conservam o ID e a série anterior e voltam a contar por toque.
+
+
+## Evidência de fase: armazenamento SQLite cheio
+
+- O erro de espaço do SQLite podia ser ocultado por uma falha ao terminar
+  uma transação que o SQLite já tinha revertido. A ponte mantém a causa
+  original e devolve um código de diagnóstico sem dados privados.
+- Dois ensaios SQLite/JDBC impõem uma quota real ao ficheiro temporário:
+  o primeiro preserva a cópia anterior durante falha na escrita; o
+  segundo preserva os originais quando a criação do índice falha. Ao
+  remover a quota, ambos concluem sem aceitar escrita parcial.
+- O teste Flutter conserva os bytes do histórico e do rascunho pendente,
+  marcações e XP perante falha e repetição. O canal é simulado nesse teste
+  e o armazenamento ativo não mudou. Continua pendente o ensaio de falta
+  de espaço e de encerramento do processo num Android de teste.

@@ -2,6 +2,7 @@ package android.database.sqlite;
 
 import android.content.ContentValues;
 import android.database.Cursor;
+import org.sqlite.SQLiteErrorCode;
 
 import java.io.Closeable;
 import java.io.File;
@@ -25,6 +26,9 @@ public final class SQLiteDatabase implements Closeable {
     public static boolean haltAfterNextValue;
     public static boolean haltAfterCommit;
     public static boolean corruptBeforeNextReopen;
+    // SQLite's own page quota triggers SQLITE_FULL without filling the host disk.
+    public static int writablePageLimit;
+    public static int fullFailures;
 
     private SQLiteDatabase(String url) {
         try {
@@ -35,7 +39,11 @@ public final class SQLiteDatabase implements Closeable {
     }
 
     public static SQLiteDatabase openOrCreateDatabase(File file, CursorFactory factory) {
-        return new SQLiteDatabase("jdbc:sqlite:" + file);
+        final SQLiteDatabase database = new SQLiteDatabase("jdbc:sqlite:" + file);
+        if (writablePageLimit > 0) {
+            database.execSQL("PRAGMA max_page_count=" + writablePageLimit);
+        }
+        return database;
     }
 
     public static SQLiteDatabase openDatabase(String path, CursorFactory factory, int flags) {
@@ -147,7 +155,13 @@ public final class SQLiteDatabase implements Closeable {
         try { connection.close(); } catch (SQLException e) { throw hostError(e); }
     }
 
-    private static IllegalStateException hostError(SQLException failure) {
+    private static RuntimeException hostError(SQLException failure) {
+        if (failure.getErrorCode() == SQLiteErrorCode.SQLITE_FULL.code) {
+            fullFailures++;
+            SQLiteFullException full = new SQLiteFullException();
+            full.initCause(failure);
+            return full;
+        }
         return new IllegalStateException("host SQLite failure", failure);
     }
 }

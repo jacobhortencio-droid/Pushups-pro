@@ -300,6 +300,55 @@ void main() {
         [history, _training]);
   });
 
+  test('falta de espaço conserva histórico, rascunho pendente e XP', () async {
+    final training = File('test/fixtures/natal_transfer_training_v2.json')
+        .readAsStringSync();
+    final originalDraft =
+        File('test/fixtures/natal_migration_retired_draft_v2.json')
+            .readAsStringSync();
+    final draft = jsonEncode({
+      ...(jsonDecode(originalDraft) as Map<String, dynamic>),
+      'generation': 2,
+    });
+    final original = {_training: training, _draft: draft};
+    SharedPreferences.setMockInitialValues(original);
+    final before = await SqliteMigrationSource.capture();
+    expect(before.draftDisposition, MigrationDraftDisposition.pendingCommit);
+    expect(before.eligibleDraft?.totalReps, 5);
+    expect(before.gamification.xp, 30);
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final arguments = call.arguments as Map;
+      expect(arguments['fingerprint'], before.fingerprint);
+      expect(
+          (arguments['original'] as Map)
+              .cast<String, Uint8List>()
+              .map((key, bytes) => MapEntry(key, utf8.decode(bytes))),
+          original);
+      if (++calls == 1) throw PlatformException(code: 'shadow_no_space');
+      return _receipt(call, 'created');
+    });
+    await expectLater(
+      SqliteMigrationShadow.stageCurrent(),
+      throwsA(isA<PlatformException>()
+          .having((e) => e.code, 'code', 'shadow_no_space')),
+    );
+    expect(
+        await SqliteMigrationShadow.stageCurrent(), ShadowStageOutcome.created);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(prefs.getKeys(), original.keys.toSet());
+    for (final entry in original.entries) {
+      expect(prefs.getString(entry.key), entry.value);
+    }
+    final recovered = await SqliteMigrationSource.capture();
+    expect(recovered.rows.map((row) => row.record.id),
+        before.rows.map((row) => row.record.id));
+    expect(recovered.gamification.xp, 30);
+    expect(recovered.natalDone, before.natalDone);
+    expect(recovered.eligibleDraft?.encode(), before.eligibleDraft?.encode());
+  });
+
   test('conflito, recibo incorreto e concorrência terminam sem falso sucesso',
       () async {
     SharedPreferences.setMockInitialValues({history: '[]'});

@@ -4,6 +4,7 @@ import android.content.ContentValues;
 import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteFullException;
 import io.flutter.plugin.common.BinaryMessenger;
 import io.flutter.plugin.common.MethodChannel;
 import io.flutter.plugin.common.StandardMethodCodec;
@@ -121,33 +122,30 @@ final class TrainingShadowBridge {
     static boolean stage(File destination, TrainingShadowPayload payload)
             throws TrainingShadowPayload.Rejected {
         boolean created;
-        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null)) {
-            // Exclusive transaction serializes attempts, including other Flutter engines.
-            database.beginTransaction();
-            try {
-                database.execSQL(BASE_SQL);
-                database.execSQL(VALUE_SQL);
-                created = !verifyMarker(database, payload);
-                if (created) {
-                    if (countValues(database) != 0) throw corrupt();
-                    for (Map.Entry<String, byte[]> entry : payload.originals.entrySet()) {
-                        ContentValues row = new ContentValues(2);
-                        row.put("source_key", entry.getKey());
-                        row.put("original", entry.getValue());
-                        database.insertOrThrow("migration_value", null, row);
-                    }
-                    ContentValues marker = new ContentValues(3);
-                    marker.put("singleton", 1);
-                    marker.put("fingerprint", payload.fingerprint);
-                    marker.put("source_version", payload.sourceVersion);
-                    database.insertOrThrow("migration_base", null, marker);
+        // Exclusive transaction serializes attempts, including other Flutter engines.
+        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null);
+             ShadowTransaction transaction = new ShadowTransaction(database)) {
+            database.execSQL(BASE_SQL);
+            database.execSQL(VALUE_SQL);
+            created = !verifyMarker(database, payload);
+            if (created) {
+                if (countValues(database) != 0) throw corrupt();
+                for (Map.Entry<String, byte[]> entry : payload.originals.entrySet()) {
+                    ContentValues row = new ContentValues(2);
+                    row.put("source_key", entry.getKey());
+                    row.put("original", entry.getValue());
+                    database.insertOrThrow("migration_value", null, row);
                 }
-                verifyValues(database, payload);
-                database.setTransactionSuccessful();
-            } finally {
-                // Any exception before setTransactionSuccessful rolls back marker and rows.
-                database.endTransaction();
+                ContentValues marker = new ContentValues(3);
+                marker.put("singleton", 1);
+                marker.put("fingerprint", payload.fingerprint);
+                marker.put("source_version", payload.sourceVersion);
+                database.insertOrThrow("migration_base", null, marker);
             }
+            verifyValues(database, payload);
+            transaction.commit();
+        } catch (SQLiteFullException full) {
+            throw noSpace();
         }
         // Do not return a receipt until a separate connection verifies committed data.
         try (SQLiteDatabase reopened = SQLiteDatabase.openDatabase(
@@ -162,16 +160,14 @@ final class TrainingShadowBridge {
                              List<TrainingShadowHistory.Row> rows)
             throws TrainingShadowPayload.Rejected {
         stage(destination, payload);
-        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null)) {
-            database.beginTransaction();
-            try {
-                if (!verifyMarker(database, payload)) throw corrupt();
-                verifyValues(database, payload);
-                TrainingShadowHistory.stage(database, payload.fingerprint, rows);
-                database.setTransactionSuccessful();
-            } finally {
-                database.endTransaction();
-            }
+        try (SQLiteDatabase database = SQLiteDatabase.openOrCreateDatabase(destination, null);
+             ShadowTransaction transaction = new ShadowTransaction(database)) {
+            if (!verifyMarker(database, payload)) throw corrupt();
+            verifyValues(database, payload);
+            TrainingShadowHistory.stage(database, payload.fingerprint, rows);
+            transaction.commit();
+        } catch (SQLiteFullException full) {
+            throw noSpace();
         }
         // Reopen under the same source stamp. Both sets of rows are immutable
         // by design; a missing or modified shadow is a failing diagnostic.
@@ -181,6 +177,30 @@ final class TrainingShadowBridge {
             verifyValues(reopened, payload);
             return TrainingShadowHistory.verify(reopened, payload.fingerprint, rows);
         }
+    }
+
+    // Preserve the original write failure if SQLite has already rolled back
+    // and ending the transaction also reports an error. Java keeps the
+    // cleanup error suppressed instead of replacing the primary exception.
+    private static final class ShadowTransaction implements AutoCloseable {
+        private final SQLiteDatabase database;
+
+        private ShadowTransaction(SQLiteDatabase database) {
+            this.database = database;
+            database.beginTransaction();
+        }
+
+        private void commit() {
+            database.setTransactionSuccessful();
+        }
+
+        @Override public void close() {
+            database.endTransaction();
+        }
+    }
+
+    private static TrainingShadowPayload.Rejected noSpace() {
+        return new TrainingShadowPayload.Rejected("shadow_no_space");
     }
 
     private static boolean verifyMarker(SQLiteDatabase database, TrainingShadowPayload expected)

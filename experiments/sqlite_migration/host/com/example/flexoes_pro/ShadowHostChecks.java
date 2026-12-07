@@ -85,6 +85,56 @@ public final class ShadowHostChecks {
             require(!TrainingShadowBridge.stage(file, initial), "retry lost written values");
         });
 
+        check("SQLite FULL rejects a partial snapshot without touching an older candidate", () -> {
+            File candidates = new File(directory, "full-candidates");
+            require(candidates.mkdir(), "test candidates folder");
+            TrainingShadowPayload prior = payload(originals, KNOWN_SHA, 1);
+            File previous = TrainingShadowBridge.candidate(candidates, prior);
+            require(TrainingShadowBridge.stage(previous, prior), "earlier copy not staged");
+            TrainingShadowPayload next = payload(Map.of(
+                    HISTORY, utf8("[]"),
+                    TRAINING, utf8("{\"history\":[]" + " ".repeat(256 * 1024) + "}")));
+            File target = TrainingShadowBridge.candidate(candidates, next);
+            int before = SQLiteDatabase.fullFailures;
+            SQLiteDatabase.writablePageLimit = 8;
+            try {
+                reject("shadow_no_space", () -> TrainingShadowBridge.stage(target, next));
+            } finally {
+                SQLiteDatabase.writablePageLimit = 0;
+            }
+            require(SQLiteDatabase.fullFailures > before, "real SQLite FULL not observed");
+            require(!TrainingShadowBridge.stage(previous, prior), "earlier copy changed");
+            require(TrainingShadowBridge.stage(target, next), "partial snapshot persisted");
+            require(!TrainingShadowBridge.stage(target, next), "retry failed exact readback");
+        });
+
+        check("SQLite FULL during index creation leaves verified originals usable", () -> {
+            File file = new File(directory, "full-index.sqlite");
+            TrainingShadowPayload initial = payload(Map.of(HISTORY, utf8("""
+                    [{"id":"wk","dateISO":"2026-12-05","routineName":"Sintético",
+                    "setsCompleted":[2],"totalReps":2}]
+                    """)));
+            var rows = TrainingShadowHistory.parseRows(List.of(List.of(0, "2026-12-05", "wk", 2)));
+            require(TrainingShadowBridge.stage(file, initial), "originals not staged");
+            int pages;
+            try (SQLiteDatabase db = SQLiteDatabase.openDatabase(
+                    file.getPath(), null, SQLiteDatabase.OPEN_READONLY);
+                 var cursor = db.rawQuery("PRAGMA page_count", null)) {
+                require(cursor.moveToFirst(), "page count missing");
+                pages = cursor.getInt(0);
+            }
+            int before = SQLiteDatabase.fullFailures;
+            SQLiteDatabase.writablePageLimit = pages;
+            try {
+                reject("shadow_no_space", () -> TrainingShadowBridge.verifyHistory(file, initial, rows));
+            } finally {
+                SQLiteDatabase.writablePageLimit = 0;
+            }
+            require(SQLiteDatabase.fullFailures > before, "real SQLite FULL not observed");
+            require(!TrainingShadowBridge.stage(file, initial), "verified originals changed");
+            require(TrainingShadowBridge.verifyHistory(file, initial, rows) == 1, "index retry failed");
+        });
+
         check("abrupt process loss before commit rolls back on restart", () -> {
             File file = new File(directory, "halt-before.sqlite");
             haltChild(file, "before");
