@@ -731,3 +731,15 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   de o guardar, mas antes de limpar o rascunho, preserva a sessão e
   contabiliza XP uma única vez após confirmação. Fluidez da lente e
   durabilidade após terminar o processo Android ainda exigem aparelho.
+
+
+## Evidência de fase: temporizador suspenso em segundo plano
+
+- O primeiro plano recalcula o descanso pelo mesmo prazo monotónico que
+  o temporizador usa. Uma pausa expirada não bloqueia a série seguinte
+  até chegar outro toque do temporizador.
+- Se o prazo passar enquanto a app não está ativa, não há sinal sonoro
+  ou vibração em atraso. O fim de uma pausa em primeiro plano ainda
+  avisa uma vez; a retoma da câmara segue as regras da etapa anterior.
+- Testes avançam o relógio com e sem o temporizador em segundo plano,
+  conservam o ID e a série anterior e voltam a contar por toque.

@@ -99,7 +99,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
   VoidCallback? _interruptCameraRest;
   ValueChanged<bool>? _onCameraRestFinished;
 
-  bool get _cameraForeground {
+  bool get _appForeground {
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     return lifecycle == null || lifecycle == AppLifecycleState.resumed;
   }
@@ -194,12 +194,14 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state != AppLifecycleState.resumed) {
-      _interruptCameraRest?.call();
+    if (state == AppLifecycleState.resumed) {
+      // Android may have suspended the periodic timer. Treat a deadline that
+      // passed away from the workout as already elapsed, without a late cue.
+      _syncRest(announceExpiry: false);
+      return;
     }
-    if (state != AppLifecycleState.resumed &&
-        !_mustResolveDraft &&
-        _totalRepsSession > 0) {
+    _interruptCameraRest?.call();
+    if (!_mustResolveDraft && _totalRepsSession > 0) {
       _checkpoint();
     }
   }
@@ -500,7 +502,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
   Future<void> _openCamera({bool startWithFraming = false}) async {
     if (_cameraRouteActive ||
         !_variantAllowsCamera ||
-        !_cameraForeground ||
+        !_appForeground ||
         _isResting ||
         _mustResolveDraft) {
       return;
@@ -537,7 +539,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
     ValueChanged<PushUpPoseResult> forSegment(int cameraSegment) => (result) {
           if (!mounted ||
-              !_cameraForeground ||
+              !_appForeground ||
               !route.isCurrent ||
               widget.draftGeneration != generation ||
               cameraSegment != segment ||
@@ -564,7 +566,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
           }
           if (_isResting) {
             betweenSets = true;
-            cameraRestInterrupted = !_cameraForeground;
+            cameraRestInterrupted = !_appForeground;
             // Discard any final in-flight result from this camera segment.
             segment++;
           }
@@ -575,7 +577,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
     bool canStartNextSegment() =>
         mounted &&
-        _cameraForeground &&
+        _appForeground &&
         route.isCurrent &&
         betweenSets &&
         !_isResting &&
@@ -647,7 +649,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                 pausedContent: pausedContent,
                 canActivate: () =>
                     mounted &&
-                    _cameraForeground &&
+                    _appForeground &&
                     !betweenSets &&
                     widget.draftGeneration == generation,
                 startWithFraming: startWithFraming,
@@ -714,17 +716,21 @@ class WorkoutScreenState extends State<WorkoutScreen>
   void _scheduleRestTimer() {
     _restTimer?.cancel();
     _restTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      final deadline = _restDeadline;
-      final remaining = deadline == null
-          ? _restRemaining
-          : (deadline.difference(_now()).inMilliseconds / 1000).ceil();
-      if (remaining <= 0) {
-        _endRest(timerElapsed: true);
-      } else {
-        setState(() => _restRemaining = remaining);
-        _refreshCameraRoute?.call();
-      }
+      _syncRest(announceExpiry: _appForeground);
     });
+  }
+
+  void _syncRest({required bool announceExpiry}) {
+    final deadline = _restDeadline;
+    if (!_isResting || deadline == null) return;
+    final remaining =
+        (deadline.difference(_now()).inMilliseconds / 1000).ceil();
+    if (remaining <= 0) {
+      _endRest(timerElapsed: announceExpiry, announce: announceExpiry);
+    } else if (remaining != _restRemaining) {
+      setState(() => _restRemaining = remaining);
+      _refreshCameraRoute?.call();
+    }
   }
 
   void _adjustRest(int seconds) {
@@ -746,7 +752,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     _checkpoint();
   }
 
-  void _endRest({bool timerElapsed = false}) {
+  void _endRest({bool timerElapsed = false, bool announce = true}) {
     if (!_isResting) return;
     _restTimer?.cancel();
     _restTimer = null;
@@ -758,7 +764,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
     final finishCameraRest = _onCameraRestFinished;
     if (finishCameraRest != null) {
       finishCameraRest(timerElapsed);
-    } else {
+    } else if (announce) {
       unawaited(widget.feedback.onRestFinished(widget.settings));
     }
     _checkpoint();

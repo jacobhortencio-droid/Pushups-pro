@@ -49,6 +49,13 @@ class _Clock {
   }
 }
 
+class _RestFeedback extends FeedbackService {
+  int alerts = 0;
+
+  @override
+  Future<void> onRestFinished(AppSettings settings) async => alerts++;
+}
+
 typedef _Save = Future<void> Function(WorkoutDraft);
 
 Future<void> _open(
@@ -56,6 +63,7 @@ Future<void> _open(
   _Clock clock, {
   PushUpRoutine initial = _original,
   required _Save onPersist,
+  FeedbackService? feedback,
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(420, 1000);
@@ -70,7 +78,7 @@ Future<void> _open(
             activeRoutine: activeRoutine,
             routines: [initial],
             settings: AppSettings(vibrate: false, soundMode: SoundMode.mute),
-            feedback: FeedbackService(),
+            feedback: feedback ?? FeedbackService(),
             clock: clock.now,
             wallClock: clock.now,
             onPersistWorkout: onPersist,
@@ -187,6 +195,69 @@ void main() {
     expect(
         persisted.single.attribution?.toJson(), stored.attribution?.toJson());
     expect(await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
+    await _close(tester);
+  });
+
+  for (final timerRunsInBackground in [false, true]) {
+    testWidgets(
+        'retoma sincroniza o prazo sem repetir aviso: timer em fundo=$timerRunsInBackground',
+        (tester) async {
+      final binding = tester.binding;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      final clock = _Clock();
+      final feedback = _RestFeedback();
+      await _open(tester, clock, feedback: feedback, onPersist: (_) async {});
+      await _tap(tester, '+1 flexão');
+      await clock.forward(tester, const Duration(milliseconds: 650));
+      await _tap(tester, '+1 flexão');
+      expect(find.text('01:00'), findsOneWidget);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      clock.current = clock.current.add(const Duration(seconds: 12));
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('00:48'), findsOneWidget);
+      expect(feedback.alerts, 0);
+
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      clock.current = clock.current.add(const Duration(seconds: 48));
+      if (timerRunsInBackground) {
+        await tester.pump(const Duration(seconds: 1));
+      }
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(find.text('TEMPO DE PAUSA'), findsNothing);
+      expect(feedback.alerts, 0);
+      final draft = (await SharedPreferencesWorkoutDraftStore.instance.load())!;
+      expect(draft.restMs, 0);
+      expect(draft.completedSets, [2]);
+      await _tap(tester, '+1 flexão');
+      final resumed =
+          (await SharedPreferencesWorkoutDraftStore.instance.load())!;
+      expect(resumed.sessionId, draft.sessionId);
+      expect(resumed.resultSets, [2, 1]);
+      await _close(tester);
+    });
+  }
+
+  testWidgets('fim de uma pausa em primeiro plano avisa exatamente uma vez',
+      (tester) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final clock = _Clock();
+    final feedback = _RestFeedback();
+    await _open(tester, clock, feedback: feedback, onPersist: (_) async {});
+    await _tap(tester, '+1 flexão');
+    await clock.forward(tester, const Duration(milliseconds: 650));
+    await _tap(tester, '+1 flexão');
+
+    await clock.forward(tester, const Duration(seconds: 59));
+    expect(find.text('00:01'), findsOneWidget);
+    expect(feedback.alerts, 0);
+    await clock.forward(tester, const Duration(seconds: 1));
+    expect(find.text('TEMPO DE PAUSA'), findsNothing);
+    expect(feedback.alerts, 1);
+    await clock.forward(tester, const Duration(seconds: 2));
+    expect(feedback.alerts, 1);
     await _close(tester);
   });
 

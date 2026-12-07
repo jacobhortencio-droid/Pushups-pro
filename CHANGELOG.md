@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Ao regressar à app, o descanso mostra logo o tempo certo. Se acabou em segundo plano, a série seguinte fica disponível sem um aviso atrasado.
+
 - Se a app perder o foco enquanto a câmara está a voltar automaticamente, a próxima série espera por confirmação manual, sem perder a série anterior.
 
 - O contador manual apresenta uma ação única ao leitor de ecrã. No primeiro teste de enquadramento só se começa a contar depois de a câmara fornecer imagem.
