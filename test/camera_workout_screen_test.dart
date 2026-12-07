@@ -6,7 +6,10 @@ import 'dart:typed_data';
 // ignore: depend_on_referenced_packages
 import 'package:camera_platform_interface/camera_platform_interface.dart';
 import 'package:flexoes_pro/core/workout/push_up_pose_counter.dart';
+import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/models/workout_models.dart';
+import 'package:flexoes_pro/services/storage_service.dart';
+import 'package:flexoes_pro/services/workout_draft_store.dart';
 import 'package:flexoes_pro/screens/camera_workout_screen.dart';
 import 'package:flexoes_pro/screens/workout_screen.dart';
 import 'package:flexoes_pro/services/feedback_service.dart';
@@ -15,6 +18,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart'
     show DeviceOrientation, MethodChannel, PlatformException, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _FakeCamera extends CameraPlatform {
   final disposedIds = <int>[];
@@ -218,6 +222,89 @@ void main() {
       MaterialApp(home: CameraWorkoutScreen(onPoseResult: (_) {})),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final deny in [false, true]) {
+    testWidgets('primeiro treino com câmara: permissão negada=$deny',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        ScreenAwake.channel,
+        (_) async => null,
+      );
+      camera.denyPermission = deny;
+      var clock = DateTime.utc(2026, 12, 7);
+      await tester
+          .pumpWidget(MaterialApp(home: HomeShell(workoutClock: () => clock)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Treinar'));
+      await tester.pumpAndSettle();
+      expect(camera.openedIds, isEmpty);
+
+      await tester.tap(find.text('Testar enquadramento'));
+      await tester.pumpAndSettle();
+      expect(camera.openedIds, [1]);
+      expect(find.byType(CameraWorkoutScreen), findsOneWidget);
+      expect(find.byTooltip('Voltar à contagem'), findsNothing);
+      if (deny) {
+        expect(find.textContaining('não tem permissão'), findsOneWidget);
+      } else {
+        var angle = 172.0;
+        binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          detectorChannel,
+          (call) async => call.method == 'vision#startPoseDetector'
+              ? [_sidePose(angle)]
+              : null,
+        );
+        Future<void> simulateRep() async {
+          for (final value in [172.0, 90.0, 172.0]) {
+            await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 170)));
+            angle = value;
+            camera.emitFrame(1);
+            await tester.pumpAndSettle();
+          }
+        }
+
+        await simulateRep();
+        expect(
+            await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
+        final start = find.widgetWithText(FilledButton, 'Começar a contar');
+        await tester.ensureVisible(start);
+        expect(tester.widget<FilledButton>(start).onPressed, isNotNull);
+        await tester.tap(start);
+        await tester.pumpAndSettle();
+        expect(find.text('Série 1 · 0 repetições'), findsOneWidget);
+        expect(camera.openedIds, [1]);
+        await simulateRep();
+        expect(find.text('Série 1 · 1 repetição'), findsOneWidget);
+        expect(
+            (await SharedPreferencesWorkoutDraftStore.instance.load())
+                ?.totalReps,
+            1);
+        clock = clock.add(const Duration(seconds: 1));
+      }
+
+      final manual = find.text('Usar modo manual');
+      await tester.tap(manual);
+      await tester.pumpAndSettle();
+      expect(find.byType(CameraWorkoutScreen), findsNothing);
+      expect(
+          (await SharedPreferencesWorkoutDraftStore.instance.load())?.totalReps,
+          deny ? null : 1);
+      expect((await StorageService().loadTrainingState()).history, isEmpty);
+      final add = find.text('+1 flexão');
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pumpAndSettle();
+      expect(
+          (await SharedPreferencesWorkoutDraftStore.instance.load())?.totalReps,
+          deny ? 1 : 2);
+      expect(camera.openedIds, [1]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
   }
 
   testWidgets(
@@ -487,7 +574,10 @@ void main() {
 
     await tester.tap(find.byTooltip('Qualidade da câmara'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Estimar cadência pela câmara'));
+    final estimate = find.text('Estimar cadência pela câmara');
+    await tester.ensureVisible(estimate);
+    await tester.pumpAndSettle();
+    await tester.tap(estimate);
     await tester.pumpAndSettle();
 
     Future<void> frame(double value, int delta) async {

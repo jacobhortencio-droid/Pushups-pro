@@ -102,6 +102,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
 
   _RepSource? _lastRepSource;
   DateTime? _lastRepAt;
+  final GlobalKey _repSurfaceKey = GlobalKey();
   final TouchCounterController _touchCounter = TouchCounterController();
   DateTime? _sessionStartedAt;
   DateTime? _restDeadline;
@@ -491,7 +492,26 @@ class WorkoutScreenState extends State<WorkoutScreen>
     );
   }
 
-  Future<void> _openCamera() async {
+  bool get canStartQuickly =>
+      !hasActiveSession && !_cameraRouteActive && !_isResting;
+
+  bool get canQuickStartCamera => canStartQuickly && _variantAllowsCamera;
+
+  Future<void> quickStart(CountingMode mode) async {
+    if (!canStartQuickly) return;
+    if (mode == CountingMode.camera && canQuickStartCamera) {
+      await _openCamera(startWithFraming: true);
+    }
+    if (!mounted || _mustResolveDraft || _isResting || _cameraRouteActive) {
+      return;
+    }
+    final target = _repSurfaceKey.currentContext;
+    if (target != null && target.mounted) {
+      await Scrollable.ensureVisible(target, alignment: .1);
+    }
+  }
+
+  Future<void> _openCamera({bool startWithFraming = false}) async {
     if (_cameraRouteActive ||
         !_variantAllowsCamera ||
         !_cameraForeground ||
@@ -619,6 +639,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                 onPoseResult: onPoseResult,
                 progress: state.progress,
                 pausedContent: pausedContent,
+                startWithFraming: startWithFraming,
                 suggestedDescentSeconds:
                     _routine.id == PushUpChallenge.tempoRoutine.id
                         ? PushUpChallenge.tempoDescentSeconds
@@ -1167,6 +1188,7 @@ class WorkoutScreenState extends State<WorkoutScreen>
                       ),
                       const SizedBox(height: 12),
                       _RepSurface(
+                        key: _repSurfaceKey,
                         count: _currentReps,
                         prompt:
                             (_attribution?.bodyPart ?? widget.settings.bodyPart)
@@ -1334,6 +1356,7 @@ class _RepSurface extends StatelessWidget {
   final VoidCallback? onTap;
 
   const _RepSurface({
+    super.key,
     required this.count,
     required this.prompt,
     required this.subtitle,

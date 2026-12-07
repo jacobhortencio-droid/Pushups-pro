@@ -97,6 +97,7 @@ class CameraWorkoutScreen extends StatefulWidget {
   /// camera and inference are stopped until the workout route resumes it.
   final Widget? pausedContent;
   final int suggestedDescentSeconds;
+  final bool startWithFraming;
   @visibleForTesting
   final Duration Function()? frameElapsed;
 
@@ -106,6 +107,7 @@ class CameraWorkoutScreen extends StatefulWidget {
     this.progress,
     this.pausedContent,
     this.suggestedDescentSeconds = 2,
+    this.startWithFraming = false,
     this.frameElapsed,
   }) : assert(suggestedDescentSeconds > 0);
 
@@ -138,7 +140,9 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
   int _idleTicks = 0;
   int _inferenceTicks = 0;
   int _viewRevision = 0;
-  bool _framingLab = false;
+  late bool _framingLab = widget.startWithFraming;
+  // This introductory choice is used once, even if a later set pauses.
+  late bool _introFraming = widget.startWithFraming;
   final _framingAdvice = StableFramingAdvice();
   CameraImageLight? _light;
   Duration? _lastLightSample;
@@ -512,6 +516,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     _geometry.reset();
     setState(() {
       _framingLab = !_framingLab;
+      _introFraming = false;
       _resetFraming();
       _lastResult = _initialResult;
       _hudConfidence = 0;
@@ -799,10 +804,13 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
     final controller = _controller;
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-            _framingLab ? 'Laboratório de câmara' : 'Contagem inteligente'),
+        title: Text(_introFraming
+            ? 'Testar enquadramento'
+            : _framingLab
+                ? 'Laboratório de câmara'
+                : 'Contagem inteligente'),
         actions: [
-          if (controller != null)
+          if (controller != null && !_introFraming)
             IconButton(
               tooltip:
                   _framingLab ? 'Voltar à contagem' : 'Testar enquadramento',
@@ -996,6 +1004,18 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
                               icon: const Icon(Icons.refresh),
                               label: const Text('Reiniciar câmara'),
                             ),
+                          if (_introFraming) ...[
+                            const Text(
+                                'Apoia o telemóvel de lado para a câmara ver o corpo inteiro. Neste teste não são contadas flexões.'),
+                            FilledButton(
+                              onPressed:
+                                  _streamHealth == _StreamHealth.receiving
+                                      ? _toggleFramingLab
+                                      : null,
+                              child: const Text('Começar a contar',
+                                  textAlign: TextAlign.center),
+                            ),
+                          ],
                           if (_framingLab)
                             ..._framingDetails(camera, previewSize)
                           else
@@ -1021,7 +1041,7 @@ class _CameraWorkoutScreenState extends State<CameraWorkoutScreen>
         : 'Série ${progress.setNumber}';
     final target = progress.target;
     final reps = target == null
-        ? '${progress.accepted} repetições'
+        ? '${progress.accepted} ${progress.accepted == 1 ? 'repetição' : 'repetições'}'
         : '${progress.accepted} / $target repetições';
     return Semantics(
       container: true,

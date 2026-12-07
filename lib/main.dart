@@ -672,6 +672,67 @@ class _HomeShellState extends State<HomeShell> {
     super.dispose();
   }
 
+  Future<void> _startFromDashboard() async {
+    final workout = _workoutKey.currentState;
+    if (_history.isNotEmpty || workout == null || !workout.canStartQuickly) {
+      _selectTab(1);
+      return;
+    }
+    final mode = await showModalBottomSheet<CountingMode>(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        top: false,
+        minimum: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('A primeira flexão',
+                  style: Theme.of(context).textTheme.headlineSmall),
+              const SizedBox(height: 8),
+              const Text(
+                  'Escolhe como contar. O treino só começa na primeira flexão registada.'),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(context, CountingMode.manual),
+                icon: const Icon(Icons.touch_app_outlined),
+                label:
+                    const Text('Contar por toque', textAlign: TextAlign.center),
+              ),
+              if (workout.canQuickStartCamera) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(context, CountingMode.camera),
+                  icon: const Icon(Icons.center_focus_weak),
+                  label: const Text('Testar enquadramento',
+                      textAlign: TextAlign.center),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                    'Experimenta a câmara de lado. Nada conta até escolheres começar.'),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    if (!mounted || mode == null || _tabIndex != 0) return;
+    _selectTab(1);
+    // Make the counter visible before scrolling it or pushing the camera.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          _tabIndex != 1 ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+      unawaited(_workoutKey.currentState?.quickStart(mode));
+    });
+  }
+
   Future<void> _openRoutine(PushUpRoutine routine) async {
     if ((_activeRoutine.id != routine.id ||
             !listEquals(_activeRoutine.sets, routine.sets)) &&
@@ -734,7 +795,7 @@ class _HomeShellState extends State<HomeShell> {
         gamification: _gamification,
         foundation: _training.foundation,
         onOpenFoundation: () => _selectTab(3),
-        onStartWorkout: () => _selectTab(1),
+        onStartWorkout: _startFromDashboard,
         onStartPlan: (plan) => plan.id == FoundationEnrollment.planId
             ? _selectTab(3)
             : _openRoutine(plan.starterRoutine),

@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Atalho para o primeiro treino em Hoje: contagem por toque ou teste de enquadramento antes de contar. A retoma de um rascunho tem prioridade.
+
 - Cartão de evolução em PNG com prévia e indicadores escolhidos pelo utilizador, sem partilha automática. Silencioso cancela também uma amostra de voz pendente.
 
 - Voz portuguesa opcional para repetições e avisos, usando uma voz local já instalada ou o som do sistema como reserva. Ajustados os seletores das Definições para texto grande.

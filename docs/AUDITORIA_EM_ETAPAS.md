@@ -669,3 +669,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - Regressão automatizada: abrir amostra, mudar para Silencioso e só
   então libertar a resposta anterior. Falta confirmar com motor real
   a interromper um aviso já a tocar.
+
+## Evidência de fase: primeiro treino (A01)
+
+- Hoje oferece escolha de modo quando não existem treinos guardados nem
+  rascunho ativo ou por resolver. O toque leva ao contador, não altera
+  preferências e só regista uma repetição por ação no contador.
+- A opção de câmara entra no enquadramento, sem passar resultados ao treino.
+  A ação «Começar a contar» descarta a análise iniciada nessa prévia e passa
+  à contagem sem reabrir a lente. Recusar permissão ou sair da câmara deixa
+  o contador manual disponível e preserva as repetições já aceites.
+- Os testes automatizados incluem 320 × 640 dp e texto a 200%, retoma após
+  reconstrução, prévia com uma sequência de poses sintéticas, transição
+  para contagem real do motor e alternativa manual. Continua por medir
+  o tempo de 30–60 s e por verificar a lente e a permissão em Android real.

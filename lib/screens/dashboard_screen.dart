@@ -123,6 +123,7 @@ class DashboardScreen extends StatelessWidget {
             _TrainingHero(
               wide: wide,
               compactArtwork: largeText || constraints.maxWidth < 360,
+              prioritizeAction: largeText,
               repsToday: dailyReps.last,
               sessionsToday: dailySessions.last,
               latestPrior: latestPrior,
@@ -290,6 +291,7 @@ class _ResponsivePair extends StatelessWidget {
 class _TrainingHero extends StatelessWidget {
   final bool wide;
   final bool compactArtwork;
+  final bool prioritizeAction;
   final int repsToday;
   final int sessionsToday;
   final DateTime? latestPrior;
@@ -300,6 +302,7 @@ class _TrainingHero extends StatelessWidget {
   const _TrainingHero({
     required this.wide,
     required this.compactArtwork,
+    required this.prioritizeAction,
     required this.repsToday,
     required this.sessionsToday,
     required this.latestPrior,
@@ -312,12 +315,24 @@ class _TrainingHero extends StatelessWidget {
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
     final prior = latestPrior;
+    final action = SizedBox(
+      width: wide ? null : double.infinity,
+      child: FilledButton.icon(
+        onPressed: onStartWorkout,
+        icon: const Icon(Icons.bolt_rounded),
+        label: const Text('Treinar'),
+      ),
+    );
     final copy = Padding(
       padding: const EdgeInsets.fromLTRB(22, 19, 22, 22),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
+          if (prioritizeAction) ...[
+            action,
+            const SizedBox(height: 12),
+          ],
           const _Eyebrow(
             'O teu treino de hoje',
             Icons.bolt_rounded,
@@ -337,15 +352,10 @@ class _TrainingHero extends StatelessWidget {
                 : 'Hoje já registaste: $repsToday ${repsToday == 1 ? 'flexão' : 'flexões'} em ${_sessions(sessionsToday)}.',
             style: text.bodyLarge?.copyWith(color: AppColors.muted),
           ),
-          const SizedBox(height: 17),
-          SizedBox(
-            width: wide ? null : double.infinity,
-            child: FilledButton.icon(
-              onPressed: onStartWorkout,
-              icon: const Icon(Icons.bolt_rounded),
-              label: const Text('Treinar'),
-            ),
-          ),
+          if (!prioritizeAction) ...[
+            const SizedBox(height: 17),
+            action,
+          ],
           if (prior != null) ...[
             const SizedBox(height: 12),
             DecoratedBox(
@@ -411,11 +421,12 @@ class _TrainingHero extends StatelessWidget {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (prioritizeAction) copy,
                     SizedBox(
                       height: compactArtwork ? 125 : 184,
                       child: artwork,
                     ),
-                    copy,
+                    if (!prioritizeAction) copy,
                   ],
                 ),
         ),

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/storage_service.dart';
+import 'package:flexoes_pro/services/workout_draft_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flexoes_pro/main.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +21,55 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Hidratação'), findsNothing);
+  });
+
+  testWidgets('primeiro treino manual em ecrã compacto e retoma prioritária',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    Future<void> open() async {
+      await tester.pumpWidget(const FlexoesProApp());
+      await tester.pumpAndSettle();
+      final start = find.text('Treinar');
+      expect(start.hitTestable(), findsOneWidget);
+      await tester.tap(start);
+      await tester.pumpAndSettle();
+    }
+
+    await open();
+    expect(find.text('A primeira flexão'), findsOneWidget);
+    final manual = find.text('Contar por toque');
+    await tester.ensureVisible(manual);
+    await tester.tap(manual);
+    await tester.pumpAndSettle();
+    expect(find.text('A primeira flexão'), findsNothing);
+    expect(await SharedPreferencesWorkoutDraftStore.instance.load(), isNull);
+    expect((await StorageService().loadTrainingState()).history, isEmpty);
+
+    final prompt = find.text(AppSettings().bodyPart.instruction).hitTestable();
+    expect(prompt, findsOneWidget);
+    await tester.tap(prompt);
+    await tester.pumpAndSettle();
+    expect(
+        (await SharedPreferencesWorkoutDraftStore.instance.load())?.totalReps,
+        1);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+
+    await open();
+    expect(find.text('A primeira flexão'), findsNothing);
+    expect(find.text('Retomar treino'), findsOneWidget);
+    expect(
+        (await SharedPreferencesWorkoutDraftStore.instance.load())?.totalReps,
+        1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
   });
 
   testWidgets('resumo cabe num ecrã pequeno com letra a 200%', (tester) async {
