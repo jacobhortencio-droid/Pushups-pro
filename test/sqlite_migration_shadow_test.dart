@@ -300,6 +300,26 @@ void main() {
         [history, _training]);
   });
 
+  test('origem acima do teto real não abre o canal nem muda as preferências',
+      () async {
+    final oversized = ' ' * (SqliteMigrationSource.maxOriginalBytes + 1);
+    SharedPreferences.setMockInitialValues({history: oversized});
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (_) async {
+      calls++;
+      return null;
+    });
+    await expectLater(
+      SqliteMigrationShadow.stageCurrent(),
+      throwsA(isA<MigrationSourceException>().having(
+          (e) => e.reason, 'reason', MigrationSourceFailure.sourceTooLarge)),
+    );
+    expect(calls, 0);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getKeys(), {history});
+    expect(prefs.getString(history), oversized);
+  });
+
   test('falta de espaço conserva histórico, rascunho pendente e XP', () async {
     final training = File('test/fixtures/natal_transfer_training_v2.json')
         .readAsStringSync();

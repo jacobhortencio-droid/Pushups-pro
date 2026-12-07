@@ -14,7 +14,6 @@ typedef ShadowHistoryCheck = ({int rowCount, int pageCount});
 /// activation API and no source changes. A receipt is not a cutover permit.
 abstract final class SqliteMigrationShadow {
   static const channel = MethodChannel('flexoes_pro/training_sqlite_shadow');
-  static const maxBytes = 32 * 1024 * 1024;
   static const _maxHistoryRows = 50000;
   static const _maxIdBytes = 1024;
   static const _maxTotalIdBytes = 8 * 1024 * 1024;
@@ -122,15 +121,6 @@ abstract final class SqliteMigrationShadow {
     try {
       final snapshot = await SqliteMigrationSource.capture();
       if (snapshot.original.isEmpty) return noSource;
-      final bytes = snapshot.original.values.fold<int>(
-        0,
-        (sum, value) => sum + value.length,
-      );
-      if (bytes > maxBytes) {
-        throw const FormatException(
-            'O snapshot excede o limite de cópia em sombra');
-      }
-
       // Both reads wait for queued app writes. Do not freeze workouts during
       // native I/O; a new source invalidates the receipt, never promotes it.
       await SqliteMigrationSource.verifyStillCurrent(snapshot);

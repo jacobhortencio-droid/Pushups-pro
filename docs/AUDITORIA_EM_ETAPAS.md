@@ -758,3 +758,14 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   marcações e XP perante falha e repetição. O canal é simulado nesse teste
   e o armazenamento ativo não mudou. Continua pendente o ensaio de falta
   de espaço e de encerramento do processo num Android de teste.
+
+
+## Evidência de fase: limite da origem antes da conversão
+
+- O teto de 32 MiB agora é aplicado ao total das chaves, em bytes UTF-8,
+  antes de alocar os buffers de exportação ou decodificar JSON. O Dart
+  não duplica o buffer criado pelo codificador; o Android continua a
+  verificar os limites por si. A leitura das preferências ainda carrega
+  os valores originais.
+- Os testes validam o limite exato, acentos, emoji, Unicode malformado e
+  uma origem acima do teto real, que não chama a ponte nem muda a origem.

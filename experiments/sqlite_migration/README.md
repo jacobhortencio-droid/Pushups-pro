@@ -91,3 +91,10 @@ O harness usa a quota de páginas da própria base SQLite para provocar
 uma nova cópia e a criar o índice, a preservação da cópia anterior e
 o sucesso ao repetir sem quota. A falta de espaço do Android instalado
 não foi testada neste ensaio.
+
+
+O limite total de 32 MiB é verificado em UTF-8 antes de criar os buffers
+da cópia, decodificar o JSON ou chamar o canal Android. Os bytes já lidos
+pelo serviço de preferências continuam em memória. Os testes distinguem
+caracteres multibyte de unidades UTF-16, rejeitam pares incompletos e mantêm
+a mesma impressão digital para uma origem aceite.

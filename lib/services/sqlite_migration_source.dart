@@ -17,6 +17,7 @@ enum MigrationSourceFailure {
   recoveryRequired,
   futureDraftGeneration,
   sourceChanged,
+  sourceTooLarge,
 }
 
 /// Diagnostic codes only. Parser exceptions can include private source text;
@@ -98,6 +99,7 @@ abstract final class SqliteMigrationSource {
   static const natal = 'flexoes_pro_natal_v1';
   static const gamification = 'flexoes_pro_gamification_v1';
   static const draft = SharedPreferencesWorkoutDraftStore.key;
+  static const maxOriginalBytes = 32 * 1024 * 1024;
   static const sourceKeys = {training, history, natal, gamification, draft};
 
   static Future<ValidatedMigrationSource> capture() async {
@@ -126,22 +128,32 @@ abstract final class SqliteMigrationSource {
     }
   }
 
-  static ValidatedMigrationSource validate(Map<String, Object?> raw) {
+  static ValidatedMigrationSource validate(
+    Map<String, Object?> raw, {
+    int byteLimit = maxOriginalBytes,
+  }) {
+    RangeError.checkValueInInterval(
+        byteLimit, 0, maxOriginalBytes, 'byteLimit');
     if (raw.keys.any((key) => !sourceKeys.contains(key))) {
       throw const MigrationSourceException(
           MigrationSourceFailure.unexpectedKey);
     }
 
-    final encoded = <String, Uint8List>{};
     final values = <String, String>{};
+    var remaining = byteLimit;
     for (final key in (raw.keys.toList()..sort())) {
       final value = raw[key];
       if (value is! String) _invalid(key);
-      final bytes = Uint8List.fromList(utf8.encode(value));
-      if (utf8.decode(bytes) != value) _invalid(key);
-      encoded[key] = bytes.asUnmodifiableView();
+      remaining -= _boundedUtf8Length(key, value, remaining);
       values[key] = value;
     }
+    // Check the complete budget before allocating any UTF-8 copies or
+    // decoding JSON. The encoder returns its own buffer; do not copy it again.
+    final encoded = {
+      for (final entry in values.entries)
+        entry.key:
+            const Utf8Encoder().convert(entry.value).asUnmodifiableView(),
+    };
 
     final saved = values[training];
     final oldHistory = values[history];
@@ -298,6 +310,32 @@ abstract final class SqliteMigrationSource {
       }
     }
   }
+
+  static int _boundedUtf8Length(String key, String value, int available) {
+    // Even a surrogate pair needs at least one output byte per UTF-16 unit.
+    if (value.length > available) _tooLarge();
+    var bytes = 0;
+    for (var i = 0; i < value.length; i++) {
+      final unit = value.codeUnitAt(i);
+      if (unit < 0x80) {
+        bytes++;
+      } else if (unit < 0x800) {
+        bytes += 2;
+      } else if (unit < 0xd800 || unit > 0xdfff) {
+        bytes += 3;
+      } else {
+        if (unit > 0xdbff || ++i == value.length) _invalid(key);
+        final low = value.codeUnitAt(i);
+        if (low < 0xdc00 || low > 0xdfff) _invalid(key);
+        bytes += 4;
+      }
+      if (bytes > available) _tooLarge();
+    }
+    return bytes;
+  }
+
+  static Never _tooLarge() => throw const MigrationSourceException(
+      MigrationSourceFailure.sourceTooLarge);
 
   static Never _invalid(String key) => throw MigrationSourceException(
         MigrationSourceFailure.invalidValue,

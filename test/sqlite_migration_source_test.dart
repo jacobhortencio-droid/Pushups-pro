@@ -127,6 +127,40 @@ void main() {
     expect(() => staged.original.clear(), throwsUnsupportedError);
   });
 
+  test('limite é partilhado pelas chaves e mede bytes UTF-8, não caracteres',
+      () {
+    final source = {history: '[ ]', natal: '{"manhã ① 💪":true}'};
+    final bytes =
+        source.values.fold<int>(0, (n, value) => n + utf8.encode(value).length);
+    expect(source.values.fold<int>(0, (n, value) => n + value.length),
+        lessThan(bytes - 1));
+    final bounded = SqliteMigrationSource.validate(source, byteLimit: bytes);
+    expect(bounded.fingerprint,
+        SqliteMigrationSource.validate(source).fingerprint);
+    expect(bounded.original[natal], utf8.encode(source[natal]!));
+    expect(() => SqliteMigrationSource.validate(source, byteLimit: bytes - 1),
+        _blocked(MigrationSourceFailure.sourceTooLarge));
+    expect(
+        () => SqliteMigrationSource.validate(source,
+            byteLimit: SqliteMigrationSource.maxOriginalBytes + 1),
+        throwsRangeError);
+  });
+
+  test('preflight rejeita UTF-16 sem par mas mantém o carácter de substituição',
+      () {
+    for (final units in [
+      [0xd800],
+      [0xdc00],
+      [0xd800, 0x0061],
+    ]) {
+      final text = String.fromCharCodes(units);
+      expect(() => SqliteMigrationSource.validate({natal: '{"$text":true}'}),
+          _blocked(MigrationSourceFailure.invalidValue, natal));
+    }
+    final valid = SqliteMigrationSource.validate({natal: '{"�":true}'});
+    expect(valid.natalDone['�'], isTrue);
+  });
+
   test('v2 é a fonte ativa; legado saudável, Plano e Natal são retidos', () {
     final plan = FoundationEnrollment.create(DateTime(2026, 12, 5), true);
     final source = {
