@@ -270,7 +270,8 @@ void main() {
     expect(controller.commands.last, (0.0, 82.0, 106.0));
     await press(find.text('Ver uma repetição'));
     expect(controller.commands.last, ('InclinePushUp', 1));
-    expect(find.textContaining('As mãos ficam no apoio'), findsOneWidget);
+    expect(find.textContaining('Mantém as mãos no apoio e os pés no chão'),
+        findsOneWidget);
     controller.unavailable = true;
     await press(find.text('Vista diagonal'));
     await tester.pump();

@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Atleta estilizado com rosto, cabelo e roupa de treino no guia de apoio elevado, com um modelo mais leve.
+
 - Novo modelo 3D do apoio elevado, com mãos assentes numa superfície firme e reprodução independente da contagem.
 
 - Guia 3D abre de lado, alterna para diagonal e pode voltar à posição inicial sem reiniciar a reprodução.

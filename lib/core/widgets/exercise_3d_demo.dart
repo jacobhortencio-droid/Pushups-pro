@@ -29,7 +29,7 @@ enum _GuideModel {
     side: (theta: 0, phi: 82, radius: 106),
     diagonal: (theta: 30, phi: 65, radius: 112),
     cue:
-        'As mãos ficam no apoio. De lado, acompanha ombros, anca e pés a moverem-se em conjunto.',
+        'Mantém as mãos no apoio e os pés no chão. De lado, vê como os ombros e a anca descem juntos.',
   );
 
   const _GuideModel(this.label, this.asset, this.clip,

@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 
 import bpy
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 
 args = sys.argv[sys.argv.index("--") + 1:]
 if len(args) not in (1, 2):
@@ -35,18 +35,30 @@ def material(name, rgb, metal=0.0, roughness=0.48):
     return mat
 
 
-lime = material("Citrus | torso", (0.52, 0.83, 0.075), 0.08)
-lavender = material("Ultraviolet | arms", (0.27, 0.115, 0.58), 0.12)
-dark = material("Graphite | lower body", (0.043, 0.056, 0.10), 0.14)
-sand = material("Porcelain | face and hands", (0.62, 0.49, 0.37))
+lime = material("Citrus | training jersey", (0.33, 0.63, 0.035), roughness=.72)
+seam = material("Pale lime | jersey trim", (0.60, 0.83, 0.17), roughness=.78)
+dark = material("Graphite | shorts", (0.037, 0.047, 0.084), roughness=.81)
+skin = material("Warm umber | skin", (0.48, 0.245, 0.139), roughness=.60)
+skin_shadow = material("Warm umber | facial detail", (0.24, 0.089, 0.055))
+hair = material("Espresso | cropped hair", (0.027, 0.014, 0.011), roughness=.70)
+sole = material("Slate rubber | sole", (0.17, 0.19, 0.24), roughness=.81)
 pad = material("Violet | stable bench", (0.093, 0.055, 0.19), 0.15)
 worktop = material("Slate | contact surface", (0.21, 0.16, 0.34), 0.08)
 floor_mat = material("Floor | dark stage", (0.035, 0.041, 0.073), 0.12)
 
+# Each material shares its unit mesh. Add detail without duplicating geometry
+# for every arm, hand or shoe, and retain standard glTF materials.
+orbs = {}
+
 
 def primitive(name, mat, kind="orb", location=(0, 0, 0), scale=(1, 1, 1)):
+    if kind == "orb" and mat.name in orbs:
+        ob = bpy.data.objects.new(name, orbs[mat.name])
+        scene.collection.objects.link(ob)
+        ob.location, ob.scale = location, scale
+        return ob
     if kind == "orb":
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16, ring_count=10)
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=20, ring_count=12)
     else:
         bpy.ops.mesh.primitive_cube_add()
     ob = bpy.context.object
@@ -55,6 +67,7 @@ def primitive(name, mat, kind="orb", location=(0, 0, 0), scale=(1, 1, 1)):
     ob.location = location
     ob.scale = scale
     if kind == "orb":
+        orbs[mat.name] = ob.data
         for face in ob.data.polygons:
             face.use_smooth = True
     else:
@@ -65,6 +78,63 @@ def primitive(name, mat, kind="orb", location=(0, 0, 0), scale=(1, 1, 1)):
             bevel.segments = 3
             bpy.ops.object.modifier_apply(modifier=bevel.name)
     return ob
+
+
+def create_head():
+    anchor = bpy.data.objects.new("Head", None)
+    scene.collection.objects.link(anchor)
+    anchor.rotation_mode = "QUATERNION"
+
+    def detail(name, mat, position, scale):
+        ob = primitive(name, mat, location=position, scale=scale)
+        ob.parent = anchor
+        return ob
+
+    face = detail("Face | head and jaw", skin, (0, 0, 0), (1, 1, 1))
+    face.data = face.data.copy()
+    for vertex in face.data.vertices:
+        x, y, z = vertex.co
+        lower = max(0.0, -z)
+        # Narrow the jaw, flatten the face slightly, and keep a distinct chin.
+        vertex.co.x = x*.095 + .020*lower + .009*max(0.0, x)
+        vertex.co.y = y*.076*(1-.25*lower)
+        vertex.co.z = z*.114
+    detail("Nose", skin, (.097, 0, -.013), (.020, .018, .023))
+    detail("Lower mouth", skin_shadow, (.093, 0, -.048), (.003, .020, .003))
+    for sign in (-1, 1):
+        detail("Ear", skin, (-.015, sign*.074, -.016), (.017, .013, .026))
+        detail("Eye contour", skin_shadow, (.087, sign*.039, .009),
+               (.004, .015, .003))
+        detail("Brow", hair, (.090, sign*.039, .023), (.004, .015, .003))
+
+    # Close-cropped cap: drape a hairline over the scalp rather than using a
+    # second sphere, which would produce a helmet-like ridge at the temple.
+    segments, rings = 28, 10
+    vertices = [(0, 0, .118)]
+    for r in range(1, rings+1):
+        for j in range(segments):
+            a = 2*math.pi*j/segments
+            cutoff = 1.51 - .54*math.cos(a)
+            polar = cutoff*r/rings
+            vertices.append((.103*math.sin(polar)*math.cos(a)-.006,
+                             .081*math.sin(polar)*math.sin(a),
+                             .119*math.cos(polar)))
+    faces = [(0, 1+j, 1+(j+1)%segments) for j in range(segments)]
+    for r in range(rings-1):
+        for j in range(segments):
+            u = 1+r*segments+j
+            v = 1+r*segments+(j+1)%segments
+            faces.append((u, u+segments, v+segments, v))
+    cap_mesh = bpy.data.meshes.new("Cropped hair surface")
+    cap_mesh.from_pydata(vertices, [], faces)
+    cap_mesh.update()
+    for face in cap_mesh.polygons:
+        face.use_smooth = True
+    cap_mesh.materials.append(hair)
+    cap = bpy.data.objects.new("Cropped hair", cap_mesh)
+    scene.collection.objects.link(cap)
+    cap.parent = anchor
+    return anchor
 
 
 def link(ob, a, b, rx, ry=None):
@@ -89,23 +159,43 @@ primitive("Anti-slip base", dark, "bevel", (1.69, 0, 0.025), (0.315, 0.40, 0.025
 primitive("Ground", floor_mat, "bevel", (0.90, 0, -0.028), (1.18, 0.60, 0.028))
 
 parts = {name: primitive(name, mat) for name, mat in [
-    ("Torso", lime), ("Waist", dark), ("Pelvis", dark),
-    ("Neck", sand), ("Head", sand), ("Visor", dark),
+    ("Torso", lime), ("Waist", lime), ("Pelvis", dark), ("Neck", skin),
 ]}
+parts["Head"] = create_head()
+torso = parts["Torso"]
+torso.data = torso.data.copy()
+for vertex in torso.data.vertices:
+    # Fill out the shoulder/waist silhouette instead of a spherical torso.
+    x, y, z = vertex.co
+    shape = 1 + .14*abs(z) + .20*z
+    vertex.co = (x*shape, y*shape, z)
 animated = list(parts.values())
 arms, legs = {}, {}
 for sign, side in ((-1, "L"), (1, "R")):
-    # These geometry-bearing objects never receive animation channels.
-    primitive("Palm_" + side, sand, location=(1.53, sign * .235, TOP+.030),
-              scale=(.082, .052, .030))
-    primitive("Shoe_" + side, dark, location=(.14, sign * .120, .045),
+    # Geometry-bearing contact points do not receive animation channels.
+    y = sign*.235
+    primitive("Palm_" + side, skin, location=(1.53, y, TOP+.030),
+              scale=(.072, .044, .030))
+    for digit, dy in enumerate((-.030, -.010, .010, .030)):
+        reach = (.039, .051, .048, .038)[digit]
+        primitive("Finger", skin, location=(1.577, y+dy, TOP+.015),
+                  scale=(reach, .011, .015))
+    primitive("Thumb", skin, location=(1.532, y-sign*.040, TOP+.018),
+              scale=(.036, .014, .018))
+    shoe_y = sign*.120
+    primitive("Shoe_" + side, dark, location=(.14, shoe_y, .045),
               scale=(.13, .055, .045))
+    primitive("Shoe sole", sole, location=(.143, shoe_y, .015),
+              scale=(.137,.059,.015))
+    primitive("Shoe laces", seam, location=(.199, shoe_y, .075),
+              scale=(.048,.033,.012))
     arms[sign] = tuple(primitive(f"{name}_{side}", mat) for name, mat in [
-        ("Upper_arm", lavender), ("Forearm", lavender),
-        ("Elbow", lavender), ("Shoulder", lime),
+        ("Upper_arm", skin), ("Forearm", skin),
+        ("Elbow", skin), ("Short sleeve", lime), ("Sleeve trim", seam),
     ])
-    legs[sign] = tuple(primitive(f"{name}_{side}", dark) for name in [
-        "Thigh", "Shin", "Knee",
+    legs[sign] = tuple(primitive(f"{name}_{side}", mat) for name, mat in [
+        ("Thigh", skin), ("Shorts leg", dark), ("Calf", skin),
+        ("Knee", skin), ("Sock", sole),
     ])
     animated.extend((*arms[sign], *legs[sign]))
 
@@ -134,30 +224,35 @@ for frame in range(1, LAST + 1):
     shoulder = heel_axis + Vector((math.sqrt(span**2 - dz**2), 0, dz))
     direction = (shoulder - heel_axis).normalized()
     hip = heel_axis.lerp(shoulder, .62)
-    head = shoulder + direction * .23 + Vector((0, 0, .02))
-    link(parts["Torso"], hip + direction*.10, shoulder, .160, .184)
-    link(parts["Waist"], hip - direction*.03, hip + direction*.17, .111, .133)
-    parts["Pelvis"].location, parts["Pelvis"].scale = hip, (.134, .151, .117)
-    link(parts["Neck"], shoulder, head, .057)
-    parts["Head"].location, parts["Head"].scale = head, (.109, .088, .104)
-    parts["Visor"].location = head + Vector((.070, 0, -.019))
-    parts["Visor"].scale = (.055, .087, .041)
+    head = shoulder + direction*.205 + Vector((.018, 0, .024))
+    link(parts["Torso"], hip + direction*.045, shoulder + direction*.025,
+         .123, .153)
+    link(parts["Waist"], hip - direction*.035, hip + direction*.12, .091, .126)
+    parts["Pelvis"].location, parts["Pelvis"].scale = hip, (.127, .141, .095)
+    link(parts["Neck"], shoulder + direction*.02,
+         head - Vector((.035, 0, .008)), .052)
+    parts["Head"].location = head
+    parts["Head"].rotation_quaternion = Quaternion((0, 1, 0), .42 - depth*.12)
     for sign in (-1, 1):
-        s = shoulder + Vector((0, sign*.163, 0))
-        w = Vector((1.49, sign*.235, TOP+.047))
-        e = elbow_for(s, w, sign)
-        upper, lower, joint, cap = arms[sign]
-        link(upper, s, e, .062)
-        link(lower, e, w, .052)
-        joint.location, joint.scale = e, (.057,)*3
-        cap.location, cap.scale = s, (.081,)*3
-        h = hip + Vector((0, sign*.105, 0))
+        shoulder_joint = shoulder + Vector((0, sign*.163, 0))
+        wrist = Vector((1.49, sign*.235, TOP+.047))
+        elbow = elbow_for(shoulder_joint, wrist, sign)
+        upper, lower, joint, sleeve, trim = arms[sign]
+        link(upper, shoulder_joint, elbow, .049)
+        link(lower, elbow, wrist, .041)
+        joint.location, joint.scale = elbow, (.045,)*3
+        link(sleeve, shoulder_joint, shoulder_joint.lerp(elbow, .50), .072)
+        link(trim, shoulder_joint.lerp(elbow,.47),
+             shoulder_joint.lerp(elbow,.52), .067)
+        leg_start = hip + Vector((0, sign*.097, 0))
         ankle = heel_axis + Vector((0, sign*.120, 0))
-        k = h.lerp(ankle, .51) + Vector((0, 0, .017))
-        thigh, shin, knee = legs[sign]
-        link(thigh, h, k, .086)
-        link(shin, k, ankle, .066)
-        knee.location, knee.scale = k, (.071,)*3
+        knee_position = leg_start.lerp(ankle, .51) + Vector((0, 0, .017))
+        thigh, shorts, shin, knee, sock = legs[sign]
+        link(thigh, leg_start, knee_position, .066)
+        link(shorts, leg_start, leg_start.lerp(knee_position,.65), .083)
+        link(shin, knee_position, ankle, .053)
+        knee.location, knee.scale = knee_position, (.056,)*3
+        link(sock, ankle, ankle.lerp(knee_position,.22), .046)
     for ob in animated:
         for attr in ("location", "rotation_quaternion", "scale"):
             if attr == "rotation_quaternion" and ob.rotation_mode != "QUATERNION":
@@ -198,7 +293,7 @@ if len(args) == 2:
         light.data.shape = "DISK"
         light.data.size = size
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 12
+    scene.cycles.samples = 24
     scene.cycles.use_denoising = False
     scene.render.resolution_x, scene.render.resolution_y = 720, 480
     scene.render.resolution_percentage = 100

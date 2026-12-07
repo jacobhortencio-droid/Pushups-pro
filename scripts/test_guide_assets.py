@@ -59,6 +59,15 @@ class InclineGuideTest(unittest.TestCase):
             self.assertNotIn(self.nodes[nm][0], targets)
         self.assertEqual(self.doc.get("extensionsRequired", []), [])
 
+    def test_stylised_human_details_reuse_meshes_without_external_textures(self):
+        for name in ("Face | head and jaw", "Cropped hair", "Nose",
+                     "Short sleeve_L", "Shorts leg_R", "Shoe sole"):
+            self.assertIn("mesh", self.nodes[name][1])
+        self.assertEqual(self.nodes["Forearm_L"][1]["mesh"],
+                         self.nodes["Forearm_R"][1]["mesh"])
+        self.assertEqual(self.doc.get("images", []), [])
+        self.assertLess(self.size, 280*1024)
+
     def test_hand_contacts_and_body_motion_after_export(self):
         # Export uses glTF Y-up. With sampled linear translation, equality
         # at every shared key also bounds the in-between wrist centres.

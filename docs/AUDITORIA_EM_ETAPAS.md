@@ -486,3 +486,17 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   validar sem Blender, executar `python3 scripts/test_guide_assets.py -v`.
   O WebView Android real e o desempenho em telemóvel não foram validados
   nesta fase.
+
+### B09 — atleta estilizado no guia de apoio elevado
+
+- O atleta passa a ter rosto, cabelo curto, roupa de treino e mãos
+  modeladas. A cena continua a ser uma ilustração, não a representar
+  um atleta real nem a medir postura. A clássica conserva o GLB anterior.
+- Foram reutilizadas geometrias entre peças com o mesmo material.
+  O novo GLB tem 255 040 bytes (antes: 297 432), sem texturas externas.
+  O teste mantém as 61 amostras de contacto dos pulsos, o clip único
+  e verifica que os detalhes continuam presentes no ficheiro exportado.
+- A instrução acompanha a animação: mãos no apoio, pés no chão e
+  ombros/anca a descer em conjunto. A imagem de revisão foi renderizada
+  no Blender; a reprodução e a libertação do visualizador no WebView
+  Android continuam a exigir teste instalado.
