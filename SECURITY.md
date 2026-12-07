@@ -19,3 +19,5 @@ Reportar vulnerabilidades por canal privado ao proprietário; não publicar dado
 - Os pacotes Android vendorizados têm versão, origem, licença e diferenças em [Dependências Android](docs/DEPENDENCIAS_ANDROID.md). O CI de qualidade valida a integridade sem executar o código dos arquivos de origem.
 
 - A voz opcional entrega apenas contagens e mensagens fixas ao motor do Android. A app seleciona vozes portuguesas que o motor declara instaladas e locais, e não solicita instalações. A opção não passa para outro aparelho ao importar a cópia portátil v2.
+
+- O cartão de evolução não seleciona métricas por defeito. A app entrega ao seletor de documentos um PNG limitado, com apenas os agregados escolhidos, sem nomes, datas exatas, imagens da câmara ou histórico detalhado. O fornecedor escolhido pode sincronizar o ficheiro.

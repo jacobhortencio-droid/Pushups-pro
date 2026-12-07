@@ -5,10 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/theme/app_theme.dart';
+import '../core/widgets/progress_share_card.dart';
 import '../models/workout_models.dart';
 import '../models/foundation_plan.dart';
 import '../services/history_index.dart';
+import '../services/training_backup_files.dart';
 import '../services/variant_progress.dart';
+import 'progress_card_dialog.dart';
 
 class StatsScreen extends StatefulWidget {
   final List<WorkoutRecord> history;
@@ -287,10 +290,12 @@ class _StatsScreenState extends State<StatsScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final today = DateTime.now();
+    final selectedPeriod = _days;
     final days = _daysInPeriod(today);
     final reps = days.fold(0, (sum, day) => sum + day.reps);
     final sessions = days.fold(0, (sum, day) => sum + day.sessions);
     final activeDays = days.where((day) => day.sessions > 0).length;
+    final peak = days.fold(0, (max, day) => math.max(max, day.reps));
     final progress = _progressFor(today);
     final bottomSafeArea = MediaQuery.paddingOf(context).bottom;
     final history = _index.records;
@@ -359,6 +364,26 @@ class _StatsScreenState extends State<StatsScreen> {
                       icon: const Icon(Icons.filter_list),
                       label: Text(_hasFilter ? 'Filtros ativos' : 'Filtrar'),
                     ),
+                    if (TrainingBackupFiles.supported)
+                      TextButton.icon(
+                        onPressed: sessions == 0
+                            ? null
+                            : () => showDialog<void>(
+                                  context: context,
+                                  builder: (_) => ProgressCardDialog(
+                                    days: selectedPeriod,
+                                    totals: {
+                                      ProgressCardMetric.repetitions: reps,
+                                      ProgressCardMetric.workouts: sessions,
+                                      ProgressCardMetric.activeDays: activeDays,
+                                      ProgressCardMetric.peak: peak,
+                                    },
+                                  ),
+                                ),
+                        icon:
+                            const Icon(Icons.photo_size_select_actual_outlined),
+                        label: const Text('Cartão de evolução'),
+                      ),
                   ],
                 ),
                 if (_variant != _VariantFilter.all)
@@ -368,7 +393,7 @@ class _StatsScreenState extends State<StatsScreen> {
                   repetitions: reps,
                   sessions: sessions,
                   activeDays: activeDays,
-                  peak: days.fold(0, (max, day) => math.max(max, day.reps)),
+                  peak: peak,
                 ),
                 const SizedBox(height: 12),
                 _ActivityCard(days: days, totalReps: reps),

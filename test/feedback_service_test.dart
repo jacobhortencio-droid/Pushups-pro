@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flexoes_pro/models/workout_models.dart';
 import 'package:flexoes_pro/services/feedback_service.dart';
 import 'package:flexoes_pro/screens/settings_screen.dart';
@@ -109,6 +111,65 @@ void main() {
     expect(
         AppSettings.fromJson({'soundMode': 'voice'}).soundMode, SoundMode.beep);
   });
+  testWidgets('Silencioso cancela amostra pendente e descarta som de reserva',
+      (tester) async {
+    final request = Completer<bool>();
+    final played = <String>[];
+    final fallback = <MethodCall>[];
+    final messenger = tester.binding.defaultBinaryMessenger;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    messenger.setMockMethodCallHandler(FeedbackService.voiceChannel,
+        (call) async {
+      played.add(call.method);
+      return call.method == 'play' ? request.future : null;
+    });
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemSound.play') fallback.add(call);
+      return null;
+    });
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      messenger.setMockMethodCallHandler(FeedbackService.voiceChannel, null);
+      messenger.setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final settings = AppSettings(soundMode: SoundMode.offlineVoice);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: StatefulBuilder(
+      builder: (context, update) => SettingsScreen(
+        settings: settings,
+        onChanged: () => update(() {}),
+        onClearHistory: () {},
+      ),
+    ))));
+    final preview = find.widgetWithText(TextButton, 'Ouvir amostra de voz');
+    await tester.scrollUntilVisible(preview, 160);
+    await tester.ensureVisible(preview);
+    await tester.pumpAndSettle();
+    await tester.tap(preview);
+    await tester.pump();
+    expect(played, ['play']);
+
+    final dropdown = find.byType(DropdownButtonFormField<SoundMode>);
+    await tester.ensureVisible(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(dropdown);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Silencioso').hitTestable().last);
+    await tester.pumpAndSettle();
+    expect(settings.soundMode, SoundMode.mute);
+    expect(played, ['play', 'stop']);
+    // Material's dropdown can play its own click while being used.
+    expect(fallback.map((call) => call.arguments),
+        everyElement('SystemSoundType.click'));
+    fallback.clear();
+    request.complete(false);
+    await tester.pumpAndSettle();
+    expect(fallback, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('voice is opt-in in Settings with a preview at 320 dp and 200%',
       (tester) async {
     final played = <MethodCall>[];

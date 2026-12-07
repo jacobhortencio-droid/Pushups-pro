@@ -36,6 +36,12 @@ internal class WorkoutVoiceBridge(context: Context, messenger: BinaryMessenger) 
 
     init {
         channel.setMethodCallHandler { call, result ->
+            if (call.method == "stop") {
+                finishPreview(true)
+                cancelSpeech()
+                result.success(null)
+                return@setMethodCallHandler
+            }
             if (call.method != "play") {
                 result.notImplemented()
                 return@setMethodCallHandler

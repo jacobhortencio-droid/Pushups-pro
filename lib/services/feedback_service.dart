@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -10,11 +12,31 @@ class FeedbackService {
   static bool get canUseOfflineVoice =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  static int _voiceRevision = 0;
+
+  static void stopVoice() {
+    _voiceRevision++;
+    if (canUseOfflineVoice) unawaited(_stopNativeVoice());
+  }
+
+  static Future<void> _stopNativeVoice() async {
+    try {
+      await voiceChannel.invokeMethod<void>('stop');
+    } on PlatformException {
+      // The local epoch already suppresses a stale Dart fallback.
+    } on MissingPluginException {
+      // Older app builds have no native voice to stop.
+    }
+  }
+
   Future<void> onRepCounted(int repNumber, AppSettings settings) async {
+    final revision = _voiceRevision;
     if (settings.vibrate) {
       await HapticFeedback.mediumImpact();
     }
-    await _play(settings, SystemSoundType.click, 'rep', number: repNumber);
+    if (revision != _voiceRevision) return;
+    await _playSoundForMode(settings.soundMode, SystemSoundType.click, 'rep',
+        number: repNumber);
   }
 
   Future<void> onRestFinished(AppSettings settings) =>
@@ -27,16 +49,13 @@ class FeedbackService {
       SoundMode.offlineVoice, SystemSoundType.alert, 'sample');
 
   Future<void> _startSignal(AppSettings settings, String kind) async {
+    final revision = _voiceRevision;
     if (settings.vibrate) {
       await HapticFeedback.heavyImpact();
     }
-    await _play(settings, SystemSoundType.alert, kind);
+    if (revision != _voiceRevision) return;
+    await _playSoundForMode(settings.soundMode, SystemSoundType.alert, kind);
   }
-
-  Future<void> _play(
-          AppSettings settings, SystemSoundType fallback, String kind,
-          {int? number}) =>
-      _playSoundForMode(settings.soundMode, fallback, kind, number: number);
 
   Future<void> _playSoundForMode(
     SoundMode mode,
@@ -46,6 +65,7 @@ class FeedbackService {
   }) async {
     if (mode == SoundMode.mute) return;
     if (mode == SoundMode.offlineVoice && canUseOfflineVoice) {
+      final revision = _voiceRevision;
       try {
         final handled = await voiceChannel.invokeMethod<bool>('play', {
           'kind': kind,
@@ -57,6 +77,7 @@ class FeedbackService {
       } on MissingPluginException {
         // Older Android builds do not expose this channel.
       }
+      if (revision != _voiceRevision) return;
     }
     await SystemSound.play(fallback);
   }

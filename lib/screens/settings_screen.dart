@@ -135,6 +135,10 @@ class SettingsScreen extends StatelessWidget {
               .toList(),
           onChanged: (v) {
             if (v != null) {
+              if (settings.soundMode == SoundMode.offlineVoice &&
+                  v != SoundMode.offlineVoice) {
+                FeedbackService.stopVoice();
+              }
               settings.soundMode = v;
               onChanged();
             }

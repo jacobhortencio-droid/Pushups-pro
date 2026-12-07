@@ -14,5 +14,9 @@ abstract final class TrainingBackupFiles {
       }) ??
       false;
 
+  static Future<bool> saveProgressCard(Uint8List image) async =>
+      await channel.invokeMethod<bool>('exportProgressCard', {'png': image}) ??
+      false;
+
   static Future<String?> open() => channel.invokeMethod<String>('import');
 }

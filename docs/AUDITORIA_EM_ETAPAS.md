@@ -641,3 +641,31 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
   compilação isolada da ponte contra Android API 35. Som real, qualidade,
   estado de instalação reportado pelo motor e TalkBack ainda precisam
   de teste em dispositivo. Não foi gerado APK.
+
+### D08 — cartão privado de evolução
+
+- Em Evolução, o cartão usa o período e os filtros atuais, mas não
+  escreve os detalhes dos filtros, nomes, datas exatas, histórico,
+  identificadores ou dados da câmara. Nenhum indicador vem marcado:
+  a pessoa escolhe flexões, treinos, dias ativos e/ou melhor dia.
+- A prévia e o PNG usam o mesmo desenho 4:5, 1080 × 1350. Sem métricas
+  selecionadas não há exportação. A imagem é criada localmente e
+  escrita apenas para o documento que a pessoa escolher no Android;
+  sem upload automático. O destino pode ser um fornecedor de ficheiros
+  que sincroniza por conta própria. Cancelar não indica sucesso.
+- A ponte nativa valida limite de 2 MiB, assinatura e cabeçalho com as
+  dimensões esperadas antes de abrir o seletor. Não descodifica imagens
+  externas nem pede acesso generalizado ao armazenamento.
+- Verificados PNG sem metadados pessoais, seleção e cópia do conjunto
+  certo, rejeições de cabeçalho e interface estreita com fonte a 200%.
+  Permanece o teste do seletor/ficheiro num Android instalado.
+
+### B08 — cancelar avisos de voz quando se muda de modo
+
+- Ao sair da voz em Ajustes ou por substituição de preferências, a
+  app descarta o pedido de amostra na fila e a emissão em curso. Uma
+  resposta tardia do motor não ativa o som de reserva depois de mudar
+  o modo.
+- Regressão automatizada: abrir amostra, mudar para Silencioso e só
+  então libertar a resposta anterior. Falta confirmar com motor real
+  a interromper um aviso já a tocar.

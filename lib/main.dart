@@ -501,6 +501,14 @@ class _HomeShellState extends State<HomeShell> {
     }
   }
 
+  void _replaceSettings(AppSettings next) {
+    if (_settings.soundMode == SoundMode.offlineVoice &&
+        next.soundMode != SoundMode.offlineVoice) {
+      FeedbackService.stopVoice();
+    }
+    _settings = next;
+  }
+
   Future<void> _importPreferences(PreferenceBackup backup) async {
     final settingsRevision = _settingsRevision;
     final routinesRevision = _routinesRevision;
@@ -534,7 +542,7 @@ class _HomeShellState extends State<HomeShell> {
           if (committed && mounted) {
             setState(() {
               if (changes != null) {
-                _settings = changes;
+                _replaceSettings(changes);
                 _settingsRevision++;
               }
               if (routines != null) {
@@ -549,7 +557,7 @@ class _HomeShellState extends State<HomeShell> {
                 settingsRevision == _settingsRevision &&
                 routinesRevision == _routinesRevision) {
               setState(() {
-                _settings = current.settings;
+                _replaceSettings(current.settings);
                 _routines = current.routines;
               });
               _applyWakelock();

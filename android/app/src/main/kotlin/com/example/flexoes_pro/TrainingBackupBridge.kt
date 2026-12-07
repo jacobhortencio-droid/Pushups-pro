@@ -29,6 +29,7 @@ internal class TrainingBackupBridge(
         var bytes: ByteBuffer? = null,
         var pickerOpen: Boolean = false,
         var exportTitle: String = "Flexoes-Pro-historico.json",
+        var exportMime: String = "application/json",
     )
 
     private class BackupException(val code: String) : IOException()
@@ -43,7 +44,7 @@ internal class TrainingBackupBridge(
     }
 
     private fun onMethod(call: MethodCall, result: MethodChannel.Result) {
-        if (call.method != "export" && call.method != "import") {
+        if (call.method !in setOf("export", "exportProgressCard", "import")) {
             result.notImplemented()
             return
         }
@@ -57,7 +58,7 @@ internal class TrainingBackupBridge(
         }
         val request = Pending(
             nextRequest.getAndUpdate { if (it == 0x46ff) 0x4600 else it + 1 },
-            call.method == "export",
+            call.method != "import",
             result,
         )
         if (!request.isExport) {
@@ -66,6 +67,21 @@ internal class TrainingBackupBridge(
             return
         }
         val args = call.arguments as? Map<*, *>
+        if (call.method == "exportProgressCard") {
+            val png = args?.get("png") as? ByteArray
+            if (png == null || !ProgressCardPng.isExpected(png)) {
+                result.error("invalid_card", "Progress card PNG is invalid", null)
+                return
+            }
+            request.exportTitle = "Flexoes-Pro-evolucao.png"
+            request.exportMime = "image/png"
+            request.bytes = ByteBuffer.wrap(png).also { buffer ->
+                (buffer as java.nio.Buffer).position(png.size)
+            }
+            pending = request
+            openPicker(request)
+            return
+        }
         val content = args?.get("content") as? String
         if (args?.get("kind") == "preferences") {
             request.exportTitle = "Flexoes-Pro-definicoes-e-rotinas.json"
@@ -94,7 +110,7 @@ internal class TrainingBackupBridge(
         val intent = Intent(if (request.isExport) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             // Providers can label an existing backup as text or octet-stream.
-            type = if (request.isExport) "application/json" else "*/*"
+            type = if (request.isExport) request.exportMime else "*/*"
             if (request.isExport) putExtra(Intent.EXTRA_TITLE, request.exportTitle)
         }
         try {
