@@ -448,3 +448,21 @@ Se a cópia ativa v2 de preferências estiver danificada, o arranque não altera
 - O teste de widget verifica a mensagem, a duração e o movimento reduzido,
   com pausa explícita sem celebração e avanço normal da série.
   Desempenho e TalkBack em Android físico continuam por validar.
+
+### B09 — enquadramento didático do Guia 3D
+
+- Na demonstração opcional da clássica, a vista inicial é lateral
+  (90°/82°). O botão diagonal (55°/65°) ajuda a ver a distância
+  entre as mãos. O arrasto e a pausa continuam disponíveis. Voltar
+  à posição inicial pára o clip em vez de o reproduzir novamente.
+  Sair do primeiro plano pausa, sem reprodução automática no regresso.
+- O ficheiro GLB local é o mesmo. Em Blender, a projeção de cinco
+  poses da animação mostra a extensão cabeça–pé de lado e a
+  separação dos pulsos na diagonal. Não equivale a verificar o
+  enquadramento real no WebView Android.
+- Testes Flutter simulam o controlador, verificam as chamadas, o
+  carregamento, o fallback quando um comando falha, o fecho e o
+  ecrã estreito com fonte a 200%. O guia 2D continua independente e
+  respeita reduzir movimento/navegação acessível. Outros apoios
+  continuam com instruções 2D; os respectivos modelos 3D não foram
+  incluídos nesta fase.

@@ -55,7 +55,8 @@ class _ExerciseFormStageState extends State<ExerciseFormStage> {
   @override
   Widget build(BuildContext context) {
     final phase = _phase;
-    final reducedMotion = MediaQuery.disableAnimationsOf(context);
+    final reducedMotion = MediaQuery.disableAnimationsOf(context) ||
+        MediaQuery.accessibleNavigationOf(context);
     final colors = Theme.of(context).colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

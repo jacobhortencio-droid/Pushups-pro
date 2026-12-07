@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Guia 3D abre de lado, alterna para diagonal e pode voltar à posição inicial sem reiniciar a reprodução.
+
 - Evolução mostra recordes por apoio e compara as duas últimas semanas completas de cada variante.
 
 - Tempo sob tensão passa a contar cinco sessões completas da rotina dedicada, com guia de descida de 3 s e sem medir a cadência real.

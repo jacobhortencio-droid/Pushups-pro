@@ -8,6 +8,22 @@ import '../theme/app_theme.dart';
 
 enum _ViewerState { closed, loading, ready, failed }
 
+enum _GuideView {
+  // The rig lies along Z in the packaged glTF. A positive 90° yaw shows
+  // its length in profile; the diagonal keeps both hand supports visible.
+  side(90, 82, 105),
+  diagonal(55, 65, 110);
+
+  const _GuideView(this.theta, this.phi, this.radius);
+
+  final double theta;
+  final double phi;
+  final double radius;
+
+  void apply(Flutter3DController controller) =>
+      controller.setCameraOrbit(theta, phi, radius);
+}
+
 /// The viewport is injectable so guide behaviour can be tested without WebView.
 typedef ExerciseViewportBuilder = Widget Function(
   BuildContext context,
@@ -20,17 +36,21 @@ class Exercise3DDemo extends StatefulWidget {
   const Exercise3DDemo({
     super.key,
     this.viewportBuilder,
+    this.controllerFactory,
     this.loadTimeout = const Duration(seconds: 12),
   });
 
   final ExerciseViewportBuilder? viewportBuilder;
+  @visibleForTesting
+  final Flutter3DController Function()? controllerFactory;
   final Duration loadTimeout;
 
   @override
   State<Exercise3DDemo> createState() => _Exercise3DDemoState();
 }
 
-class _Exercise3DDemoState extends State<Exercise3DDemo> {
+class _Exercise3DDemoState extends State<Exercise3DDemo>
+    with WidgetsBindingObserver {
   _ViewerState _state = _ViewerState.closed;
   Flutter3DController? _controller;
   Timer? _timeout;
@@ -45,7 +65,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo> {
     final generation = ++_generation;
     _timeout?.cancel();
     setState(() {
-      _controller = Flutter3DController();
+      _controller = widget.controllerFactory?.call() ?? Flutter3DController();
       _state = _ViewerState.loading;
       _timedOut = false;
     });
@@ -61,6 +81,19 @@ class _Exercise3DDemoState extends State<Exercise3DDemo> {
     }
     _timeout?.cancel();
     setState(() => _state = _ViewerState.ready);
+    _command(_GuideView.side.apply);
+  }
+
+  void _command(void Function(Flutter3DController) apply) {
+    final controller = _controller;
+    if (_state != _ViewerState.ready || controller == null) return;
+    final generation = _generation;
+    try {
+      apply(controller);
+    } on Exception {
+      // The WebView can become unavailable between load and the next action.
+      _fail(generation);
+    }
   }
 
   void _fail(int generation, {bool timedOut = false}) {
@@ -88,7 +121,23 @@ class _Exercise3DDemoState extends State<Exercise3DDemo> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Pause on the first transition away from the foreground. Returning does
+    // not start playback; the next repetition always needs a user action.
+    if (state == AppLifecycleState.inactive) {
+      _command((controller) => controller.pauseAnimation());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _timeout?.cancel();
     super.dispose();
   }
@@ -142,7 +191,7 @@ class _Exercise3DDemoState extends State<Exercise3DDemo> {
           const _ViewerNote(
             icon: Icons.swipe_outlined,
             text:
-                'Arrasta para mudar de ângulo. A demonstração só se move quando pedires.',
+                'De lado, segue ombros e anca. Na diagonal, observa o apoio das duas mãos. Também podes arrastar o modelo.',
           ),
         if (_state == _ViewerState.failed)
           _ViewerNote(
@@ -173,22 +222,41 @@ class _Exercise3DDemoState extends State<Exercise3DDemo> {
                 ),
               ),
             if (ready) ...[
+              OutlinedButton.icon(
+                onPressed: () => _command(_GuideView.side.apply),
+                icon: const Icon(Icons.straighten_rounded),
+                label: const Text('Vista lateral'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _command(_GuideView.diagonal.apply),
+                icon: const Icon(Icons.view_in_ar_outlined),
+                label: const Text('Vista diagonal'),
+              ),
               FilledButton.tonalIcon(
-                onPressed: () {
+                onPressed: () => _command(
                   // Use the articulated clip in the GLB, not the mesh clip.
-                  _controller!
-                      .playAnimation(animationName: 'Human.rig', loopCount: 1);
-                },
+                  (controller) => controller.playAnimation(
+                    animationName: 'Human.rig',
+                    loopCount: 1,
+                  ),
+                ),
                 icon: const Icon(Icons.play_arrow_rounded),
                 label: const Text('Ver uma repetição'),
               ),
               IconButton(
-                onPressed: () => _controller!.pauseAnimation(),
+                onPressed: () =>
+                    _command((controller) => controller.pauseAnimation()),
                 tooltip: 'Pausar a demonstração 3D',
                 style: IconButton.styleFrom(
                   minimumSize: const Size.square(48),
                 ),
                 icon: const Icon(Icons.pause_rounded),
+              ),
+              TextButton.icon(
+                onPressed: () =>
+                    _command((controller) => controller.stopAnimation()),
+                icon: const Icon(Icons.restart_alt_rounded),
+                label: const Text('Voltar à posição inicial'),
               ),
             ],
             if (active)

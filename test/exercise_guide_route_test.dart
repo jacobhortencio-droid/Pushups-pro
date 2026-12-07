@@ -5,7 +5,30 @@ import 'package:flexoes_pro/main.dart';
 import 'package:flexoes_pro/screens/guide_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_3d_controller/flutter_3d_controller.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+class _GuideController extends Flutter3DController {
+  final commands = <Object>[];
+  bool unavailable = false;
+
+  @override
+  void setCameraOrbit(double theta, double phi, double radius) {
+    if (unavailable) throw Exception('WebView fechado');
+    commands.add((theta, phi, radius));
+  }
+
+  @override
+  void playAnimation({String? animationName, int loopCount = 0}) {
+    commands.add((animationName, loopCount));
+  }
+
+  @override
+  void pauseAnimation() => commands.add('pause');
+
+  @override
+  void stopAnimation() => commands.add('stop');
+}
 
 void main() {
   testWidgets('Mais opções → Guia: instruções e passos com fonte a 200%',
@@ -148,12 +171,27 @@ void main() {
     var mounts = 0;
     late VoidCallback loaded;
     late VoidCallback failed;
+    final controller = _GuideController();
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+    Future<void> press(Finder target) async {
+      await tester.ensureVisible(target);
+      await tester.pumpAndSettle();
+      await tester.tap(target);
+      await tester.pump();
+    }
 
     await tester.pumpWidget(MaterialApp(
       theme: AppTheme.dark(),
       home: Scaffold(
         body: ListView(children: [
           Exercise3DDemo(
+            controllerFactory: () => controller,
             loadTimeout: const Duration(seconds: 1),
             viewportBuilder: (context, controller, onLoad, onError) {
               ++mounts;
@@ -169,7 +207,7 @@ void main() {
     final viewport = find.byKey(const ValueKey('fake-viewport'));
     expect(mounts, 0);
     expect(viewport, findsNothing);
-    await tester.tap(find.text('Abrir demonstração 3D'));
+    await press(find.text('Abrir demonstração 3D'));
     await tester.pump();
     expect(viewport, findsOneWidget);
     expect(find.textContaining('Não é preciso descarregar'), findsOneWidget);
@@ -179,7 +217,7 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
     expect(viewport, findsNothing);
     expect(find.textContaining('O 3D demorou a abrir'), findsOneWidget);
-    await tester.tap(find.text('Tentar 3D novamente'));
+    await press(find.text('Tentar 3D novamente'));
     await tester.pump();
     obsoleteLoad();
     await tester.pump();
@@ -189,17 +227,38 @@ void main() {
     await tester.pump();
     expect(viewport, findsOneWidget);
     expect(find.text('Ver uma repetição'), findsOneWidget);
+    expect(controller.commands, [(90.0, 82.0, 105.0)]);
+    await press(find.text('Vista diagonal'));
+    await press(find.text('Vista lateral'));
+    await press(find.text('Ver uma repetição'));
+    await press(find.byTooltip('Pausar a demonstração 3D'));
+    await press(find.text('Voltar à posição inicial'));
+    expect(controller.commands, [
+      (90.0, 82.0, 105.0),
+      (55.0, 65.0, 110.0),
+      (90.0, 82.0, 105.0),
+      ('Human.rig', 1),
+      'pause',
+      'stop',
+    ]);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    expect(controller.commands.skip(6), ['pause']);
     final obsoleteFailure = failed;
-    await tester.tap(find.text('Fechar 3D'));
+    await press(find.text('Fechar 3D'));
     await tester.pump();
     obsoleteFailure();
     await tester.pump();
     expect(viewport, findsNothing);
     expect(find.text('Abrir demonstração 3D'), findsOneWidget);
 
-    await tester.tap(find.text('Abrir demonstração 3D'));
+    await press(find.text('Abrir demonstração 3D'));
     await tester.pump();
-    failed();
+    loaded();
+    await tester.pump();
+    controller.unavailable = true;
+    await press(find.text('Vista diagonal'));
     await tester.pump();
     expect(viewport, findsNothing);
     expect(find.textContaining('ilustração e as instruções'), findsOneWidget);
