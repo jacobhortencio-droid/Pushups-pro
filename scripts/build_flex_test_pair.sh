@@ -45,6 +45,19 @@ if [[ "${1:-}" == smoke ]]; then
     python3 scripts/flex_test_update_ui.py "$serial" "$pkg" confirm "$emu"
     for i in {1..10}; do
         if observe confirmed; then
+            # The platform keeps the success dialog in front after installation.
+            # Dismiss only that known system activity before reopening the app.
+            for wait in {1..6}; do
+                focus=$(adb -s "$serial" shell dumpsys activity activities | grep -E 'topResumedActivity|mResumedActivity' || true)
+                if grep -Eq 'com\.(google\.)?android\.packageinstaller/[^ ]*InstallSuccess' <<<"$focus"; then
+                    adb -s "$serial" shell input keyevent KEYCODE_BACK
+                    break
+                fi
+                if grep -Fq "$pkg/com.example.flexoes_pro.MainActivity" <<<"$focus"; then
+                    break
+                fi
+                sleep 1
+            done
             launch
             echo "Android installer cancellation preserved A; in-app installer confirmation installed B."
             exit 0
