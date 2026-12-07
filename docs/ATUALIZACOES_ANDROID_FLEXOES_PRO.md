@@ -41,7 +41,26 @@ O botão «Descarregar atualização» requer ainda
 `-PflexReleaseInstaller=true` no APK fora da Play Store. As duas opções
 são independentes e vêm desativadas. O manifesto especial é aplicado
 apenas ao build type `release` com essa opção. Não usar esta variante
-na Play Store. A opção **não** configura assinatura nem altera o ID.
+na Play Store. A compilação opt-in exige um ID estável aprovado e um certificado
+de distribuição que coincida com o ID e o SHA-256 configurados no
+Flutter. O ID base das compilações normais permanece inalterado.
+Apenas a variante release existe nesse modo; é incompatível com o
+laboratório debug de recuperação. Não usar esta variante na Play Store.
+
+**Configuração do operador de lançamento:** no ambiente seguro de
+compilação, associar `ORG_GRADLE_PROJECT_flexReleaseInstaller=true` a
+`FLEXOES_RELEASE_PACKAGE`, `FLEXOES_RELEASE_SIGNER_SHA256`,
+`FLEXOES_RELEASE_KEYSTORE` (caminho absoluto fora do repositório),
+`FLEXOES_RELEASE_KEY_ALIAS`, `FLEXOES_RELEASE_STORE_PASSWORD` e
+`FLEXOES_RELEASE_KEY_PASSWORD`. Passar ao Flutter apenas os quatro
+`dart-define` públicos: os dois indicadores com valor `true`, o ID
+e a impressão digital. Nunca passar passwords em argumentos ou
+`dart-define`, nem guardar ou imprimir os segredos. O Gradle recusa
+configuração incompleta, ID de exemplo, certificado Android Debug,
+impressão divergente e opções Flutter duplicadas ou divergentes.
+Um ficheiro de teste com um ID de laboratório deve usar uma chave
+efémera e ficar fora da distribuição.
+
 Antes de publicar, conferir o manifesto final de ambas as compilações:
 a normal não deve ter permissão de instalação nem o fornecedor do APK;
 a sideload deve ter apenas o fornecedor privado na cache dedicada.

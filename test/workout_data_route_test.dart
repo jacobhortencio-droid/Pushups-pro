@@ -142,7 +142,8 @@ void main() {
     });
   }
 
-  testWidgets('fixture Android retoma a gravação uma única vez',
+  testWidgets(
+      'fixture Android preserva o estado em arranques frios e grava uma vez',
       (tester) async {
     tallScreen(tester);
     final training = File('test/fixtures/natal_transfer_training_v2.json')
@@ -159,32 +160,42 @@ void main() {
       SqliteMigrationSource.natal: '{"ensaio":false}',
       SqliteMigrationSource.gamification: '{"xp":1}',
     });
-    final store = StorageService();
-    final drafts = SharedPreferencesWorkoutDraftStore();
+    Future<Map<String, Object>> snapshot() async {
+      final prefs = await SharedPreferences.getInstance();
+      return {for (final key in prefs.getKeys()) key: prefs.get(key)!};
+    }
 
-    await _open(tester, storage: store, drafts: drafts);
+    final source = await snapshot();
+    await _open(tester);
     await _tapText(tester, 'Verificar treino');
-    final before = await store.loadTrainingState();
+    final before = await StorageService().loadTrainingState();
     expect(before.history, hasLength(3));
     expect(before.gamification.xp, 30);
-    expect((await drafts.load())?.resultSets, [2, 3]);
+    expect((await SharedPreferencesWorkoutDraftStore().load())?.resultSets,
+        [2, 3]);
     await _close(tester);
-
-    await _open(tester, storage: store, drafts: drafts);
+    final afterOpening = await snapshot();
+    for (final key in source.keys) {
+      expect(afterOpening[key], source[key], reason: key);
+    }
+    SharedPreferences.setMockInitialValues(afterOpening);
+    await _open(tester);
     await _tapText(tester, 'Verificar treino');
     await _tapText(tester, 'Concluir gravação');
     await _close(tester);
-
-    await _open(tester, storage: store, drafts: drafts);
-    final after = await store.loadTrainingState();
+    SharedPreferences.setMockInitialValues(await snapshot());
+    await _open(tester);
+    final after = await StorageService().loadTrainingState();
     expect(after.history, hasLength(4));
     final workout = after.history.first;
+    expect(after.history.skip(1).map((entry) => entry.toJson()),
+        before.history.map((entry) => entry.toJson()));
     expect(workout.id, draftJson['sessionId']);
     expect(workout.setsCompleted, [2, 3]);
     expect(workout.totalReps, 5);
     expect(after.gamification.xp, 40);
     expect(after.natalDone, before.natalDone);
-    expect(await drafts.load(), isNull);
+    expect(await SharedPreferencesWorkoutDraftStore().load(), isNull);
     expect(find.text('Verificar treino'), findsNothing);
     await _close(tester);
   });

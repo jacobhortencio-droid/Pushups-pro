@@ -147,6 +147,17 @@ class AndroidPolicyTest(TestCase):
                 self.assertNotIn("REQUEST_INSTALL_PACKAGES", variant.read_text())
                 self.assertNotIn("update_files", variant.read_text())
 
+    def test_distribution_has_no_debug_signing_fallback(self):
+        build = (ROOT / "android/app/build.gradle.kts").read_text(encoding="utf-8")
+        self.assertIn("val flexReleaseIdentity = if (flexReleaseInstaller)", build)
+        self.assertIn("checkedReleaseIdentity(", build)
+        self.assertIn("require(!flexRecoveryLab)", build)
+        self.assertIn('if (flexReleaseIdentity != null) "flexDistribution" else "debug"', build)
+        self.assertIn('if (variant.buildType != "release") variant.enable = false', build)
+        self.assertIn('require(!debugName && fingerprint == signer)', build)
+        self.assertIn('providers.gradleProperty("dart-defines").orNull', build)
+        self.assertNotIn('FLEXOES_RELEASE_STORE_PASSWORD', (ROOT / "lib/services/android_update_check.dart").read_text())
+
     def test_recovery_runner_is_opt_in_and_targets_only_isolated_debug(self):
         app = ROOT / "android/app"
         gradle = (app / "build.gradle.kts").read_text(encoding="utf-8")

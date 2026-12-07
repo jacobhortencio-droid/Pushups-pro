@@ -2,6 +2,8 @@
 
 ## Em desenvolvimento
 
+- Assinatura da distribuição Android opt-in exige ID estável, chave fora do projeto e impressão digital correspondente; não recorre à assinatura debug. O teste Flutter reabre a fixture com preferências persistidas e verifica que o rascunho só é concluído uma vez.
+
 - Canal Android opt-in: descarregar e instalar por ações separadas. O Android verifica a assinatura e confirma a instalação; a compilação padrão permanece sem a permissão. Ainda sem publicação nem teste físico de atualização.
 
 - Ao regressar à app, o descanso mostra logo o tempo certo. Se acabou em segundo plano, a série seguinte fica disponível sem um aviso atrasado.
