@@ -109,6 +109,16 @@ perda de foco e presença/ausência do manifesto nas variantes. Não publicar, a
 ativa como efeito da consulta. O APK da próxima versão é gerado apenas
 para uma entrega validada, não para cada commit.
 
+## Triagem da compilação antes de gerar APK
+
+O workflow `flex-android-preflight.yml` na branch de trabalho
+resolve o projeto Gradle e verifica o manifesto Android para as
+variantes normal, de distribuição e de laboratório com uma chave
+efémera. Executa só `:app:processReleaseMainManifest`; não empacota
+nem publica um APK. Uma execução aprovada verifica a configuração
+do build. A instalação, o armazenamento dos treinos e as ABIs
+continuam a exigir o ensaio separado abaixo.
+
 ## Roteiro para testar sem perder treinos
 
 **Beta instalada:** ainda não testa a atualização interna. Se quiseres

@@ -1,0 +1,48 @@
+name: Flexões Pro Android preflight (no APK)
+
+on:
+  push:
+    branches: [jacob/flexoes-pro-plano-integral]
+    paths:
+      - '.github/workflows/flex-android-preflight.yml'
+      - 'scripts/check_android_release_configuration.sh'
+      - 'android/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: flex-android-preflight-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  preflight:
+    if: github.ref == 'refs/heads/jacob/flexoes-pro-plano-integral'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2
+        with:
+          flutter-version: '3.50.1'
+          channel: stable
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - name: Resolve the pinned Gradle distribution
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip="$RUNNER_TEMP/flex-gradle.zip"
+          curl --fail --silent --show-error --location --max-time 90 \
+            https://downloads.gradle.org/distributions/gradle-9.5.0-bin.zip -o "$zip"
+          echo "553c78f50dafcd54d65b9a444649057857469edf836431389695608536d6b746  $zip" | sha256sum -c
+          unzip -q "$zip" -d "$RUNNER_TEMP"
+      - name: Verify Gradle configuration and Android manifests
+        run: bash scripts/check_android_release_configuration.sh "$RUNNER_TEMP/gradle-9.5.0/bin/gradle"
