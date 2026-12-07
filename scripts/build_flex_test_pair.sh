@@ -6,9 +6,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 [[ "${GITHUB_RUN_ID:-}" =~ ^[0-9]+$ && "${GITHUB_RUN_ATTEMPT:-}" =~ ^[0-9]+$ ]]
 pkg="ao.flexoes.preview.r${GITHUB_RUN_ID}a${GITHUB_RUN_ATTEMPT}.upgradelab"
 sdk="${ANDROID_SDK_ROOT:-${ANDROID_HOME:?}}"
-buildtools="$(find "$sdk/build-tools" -type f -name apksigner | sort -V | tail -1)"
-test -x "$buildtools"
-toolsdir="$(dirname "$buildtools")"
+# The certificate reader deliberately accepts the pinned Build Tools output.
+# Newer SDK images may list certificates by signature scheme instead.
+toolsdir="$sdk/build-tools/35.0.0"
+buildtools="$toolsdir/apksigner"
+test -x "$buildtools" && test -x "$toolsdir/aapt"
 arm="${RUNNER_TEMP:?}/flex-test-arm64"
 emu="$RUNNER_TEMP/flex-test-x86"
 if [[ "${1:-}" == smoke ]]; then
