@@ -54,6 +54,14 @@ class Emulator:
     def adb(self, *tokens):
         return run(self.serial, *tokens)
 
+    def require_connected(self):
+        try:
+            state = self.adb("get-state")
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise RuntimeError("Lost ADB transport to the test emulator") from exc
+        if state != "device":
+            raise RuntimeError(f"Unexpected emulator transport state: {state!r}")
+
     def find(self, labels, packages=None, *, scroll=False, attempts=9):
         for i in range(attempts):
             try:
@@ -64,7 +72,7 @@ class Emulator:
                 if point:
                     return point
             except (ElementTree.ParseError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
-                pass
+                self.require_connected()
             if scroll and i < attempts - 1:
                 size = re.findall(r"(\d+)x(\d+)", self.adb("shell", "wm", "size"))
                 w, h = map(int, size[-1])
@@ -90,18 +98,35 @@ class Emulator:
         self.find((re.compile(r".*· " + str(reps) + r" reps · 1 série"),),
                   scroll=True, attempts=20)
 
+    def assert_daily_totals(self, reps, sessions):
+        self.press(("Ver detalhe diário",), scroll=True, attempts=12)
+        self.find(("Detalhe diário",))
+        rep_label = "repetição" if reps == 1 else "repetições"
+        session_label = "sessão" if sessions == 1 else "sessões"
+        self.find((f"{reps} {rep_label} · {sessions} {session_label}",))
+        self.adb("shell", "input", "keyevent", "KEYCODE_BACK")
+        self.find(("Ver detalhe diário",))
+
+    def assert_xp(self):
+        self.find(("10 / 250 XP para o próximo nível",), scroll=True, attempts=12)
+
     def draft(self, reps):
         self.press(("Treino",))
         self.find(("Treino por terminar",))
         self.find((re.compile(r".*· " + str(reps) + r" flexões"),))
 
     def seed_training(self):
+        print("Retention: recording the first manual workout on A.", flush=True)
         self.press(("Treino",))
         self.press(("+1 flexão",), scroll=True)
         self.press(("Finalizar",), scroll=True)
         # Wait for the asynchronous workout save to land before the next workout.
         self.press(("Progresso",))
+        self.assert_daily_totals(1, 1)
         self.history_entry(1)
+        self.press(("Hoje",))
+        self.assert_xp()
+        print("Retention: A has exactly one workout and 10 XP; creating the draft.", flush=True)
         self.press(("Treino",))
         self.press(("+1 flexão",), scroll=True)
         self.press(("+1 flexão",), scroll=True)
@@ -112,10 +137,13 @@ class Emulator:
         print("Synthetic history and two-repetition draft confirmed before Android replacement.")
 
     def verify_retention(self):
+        print("Retention: checking stored values on B before saving anything.", flush=True)
+        self.assert_xp()
         self.press(("Progresso",))
+        self.assert_daily_totals(1, 1)
         self.history_entry(1)
         self.draft(2)
-        print("Android replacement preserved the previous history and the two-repetition draft.")
+        print("Android replacement preserved one workout, the prior 10 XP and the two-repetition draft.", flush=True)
         self.press(("Retomar treino",))
         self.press(("Finalizar",), scroll=True)
         self.press(("Progresso",))
@@ -123,18 +151,21 @@ class Emulator:
         self.cold_start()
         # In the same day there must be no extra XP, even after finishing
         # a second workout and reopening the updated app.
-        self.find(("10 / 250 XP para o próximo nível",), scroll=True, attempts=12)
+        self.assert_xp()
         self.press(("Progresso",))
+        self.assert_daily_totals(3, 2)
         self.history_entry(2)
         self.history_entry(1)
-        print("The retained draft was recorded; both workouts and the expected XP survive a cold start.")
+        print("The retained draft was recorded once: exactly two workouts, three reps and 10 XP survive a cold start.", flush=True)
 
 
 def main():
     serial, package, stage, fixture_directory = sys.argv[1:]
     if os.environ.get("GITHUB_ACTIONS") != "true":
         raise RuntimeError("This test drives only the disposable CI emulator")
+    print(f"Starting laboratory UI stage: {stage}", flush=True)
     device = Emulator(serial, package)
+    device.require_connected()
     if stage == "seed-training":
         device.seed_training()
     elif stage == "verify-training":
